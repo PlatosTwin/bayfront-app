@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { changeCount, countRange, startCountHold, type CountName, type Counts } from "@/lib/counter";
 import { locate, type LocationResult } from "@/lib/locate";
 import Link from "next/link";
 import { addDays, LIMITS, PARK } from "@/lib/park";
@@ -131,9 +132,9 @@ function LogForm({ onNewVisit, draft, setDraft }: {
   const [date, setDate] = useState(init.date);
   const [start, setStart] = useState(init.start);
   const [end, setEnd] = useState(init.end);
-  const [people, setPeople] = useState(0);
-  const [withDogs, setWithDogs] = useState(0);
-  const [dogs, setDogs] = useState(0);
+  const [counts, setCounts] = useState<Counts>({ people: 0, peopleWithDogs: 0, dogs: 0 });
+  const { people, peopleWithDogs: withDogs, dogs } = counts;
+  const [countHint, setCountHint] = useState("");
   const [notes, setNotes] = useState("");
   const [photos, setPhotos] = useState<VisitPhotos>({ files: [], shared: false, busy: false });
   const [loc, setLoc] = useState<LocState>({ kind: "off" });
@@ -206,6 +207,7 @@ function LogForm({ onNewVisit, draft, setDraft }: {
     if (end <= start) return invalid("end", "Choose an end time after the start time.");
     if (!people) return invalid("people", "Include at least one person in the total. Count yourself, too.");
     if (withDogs > people) return invalid("peopleWithDogs", "People with dogs can’t exceed the total number of people.");
+    if (dogs && !withDogs) return invalid("dogs", "Count at least one person with a dog first.");
     if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       return invalid("email", "Check your email address or leave it blank.");
     }
@@ -266,6 +268,11 @@ function LogForm({ onNewVisit, draft, setDraft }: {
     setDraft(true);
     setError(null);
   };
+  const updateCount = (name: CountName, value: React.SetStateAction<number>, hint = "") => {
+    edit();
+    setCountHint(hint);
+    setCounts(current => changeCount(current, name, value, LIMITS.maxCount));
+  };
   const problem = <p className="error" role="alert" id="error">{error?.message}</p>;
 
   return (
@@ -296,12 +303,15 @@ function LogForm({ onNewVisit, draft, setDraft }: {
         <section className="card tally">
           <h2>Who did you see?</h2>
           <p className="hint">Include yourself. Estimates are fine.</p>
-          <Counter name="people" icon="people" label="Total people" value={people} onChange={setPeople}
-            invalid={fieldError("people")} onEdit={edit} />
-          <Counter name="peopleWithDogs" icon="walker" label="People with dogs" value={withDogs} onChange={setWithDogs}
-            invalid={fieldError("peopleWithDogs")} onEdit={edit} />
-          <Counter name="dogs" icon="paw" label="Dogs" value={dogs} onChange={setDogs} onEdit={edit} />
-          {(fieldError("people") || fieldError("peopleWithDogs")) && problem}
+          {counterFields.map(field => (
+            <Counter key={field.name} {...field} counts={counts} onChange={updateCount}
+              invalid={fieldError(field.name)} onHint={setCountHint} />
+          ))}
+          <p id="count-help" className="count-help" role="status">
+            <Icon name={countHint ? "message" : "keyboard"} size={18} />
+            {countHint || "Tap a number to type, or hold + or −."}
+          </p>
+          {counterFields.some(field => fieldError(field.name)) && problem}
         </section>
 
         <section className="card extras" aria-label="Optional details">
@@ -389,30 +399,121 @@ function TimeField({ name, label, value, onChange, invalid }: {
   );
 }
 
-function Counter({ name, icon, label, value, onChange, invalid, onEdit }: {
-  name: string; icon: IconName; label: string; value: number; onChange: (n: number) => void;
-  invalid?: boolean; onEdit: () => void;
+function CountButton({ label, direction, disabled, step }: {
+  label: string; direction: 1 | -1; disabled: boolean; step: () => void;
 }) {
-  function set(n: number) {
-    onEdit();
-    onChange(Math.min(LIMITS.maxCount, Math.max(0, n)));
+  const press = useRef<{ pointer: number; stop: () => boolean } | null>(null);
+  const skipClick = useRef(false);
+
+  function end(cancel = false) {
+    if (!press.current) return;
+    skipClick.current = press.current.stop() || cancel;
+    press.current = null;
+  }
+
+  useEffect(() => {
+    const cancel = () => end(true);
+    if (disabled) return cancel();
+    window.addEventListener("blur", cancel);
+    document.addEventListener("visibilitychange", cancel);
+    window.addEventListener("hashchange", cancel);
+    return () => {
+      cancel();
+      window.removeEventListener("blur", cancel);
+      document.removeEventListener("visibilitychange", cancel);
+      window.removeEventListener("hashchange", cancel);
+    };
+  }, [disabled]);
+
+  function outside(e: React.PointerEvent<HTMLButtonElement>) {
+    const box = e.currentTarget.getBoundingClientRect();
+    return e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom;
+  }
+
+  return (
+    <button type="button" disabled={disabled}
+      aria-label={`${direction === 1 ? "One more" : "One fewer"}: ${label}`}
+      onPointerDown={e => {
+        if (!e.isPrimary || e.button !== 0) return;
+        end(true);
+        skipClick.current = false;
+        const button = e.currentTarget;
+        button.setPointerCapture(e.pointerId);
+        const stop = startCountHold(() => {
+          if (button.matches(":disabled") || !button.getClientRects().length) end(true);
+          else step();
+        });
+        press.current = { pointer: e.pointerId, stop };
+      }}
+      onPointerMove={e => { if (press.current?.pointer === e.pointerId && outside(e)) end(true); }}
+      onPointerUp={e => { if (press.current?.pointer === e.pointerId) end(outside(e)); }}
+      onPointerCancel={() => end(true)}
+      onLostPointerCapture={() => end(true)}
+      onContextMenu={e => e.preventDefault()}
+      onClick={e => {
+        if (!skipClick.current || e.detail === 0) step();
+        skipClick.current = false;
+      }}>
+      <Icon name={direction === 1 ? "plus" : "minus"} size={22} />
+    </button>
+  );
+}
+
+const counterFields = [
+  { name: "people", icon: "people", label: "Total people" },
+  { name: "peopleWithDogs", icon: "walker", label: "People with dogs" },
+  { name: "dogs", icon: "paw", label: "Dogs" },
+] as const;
+
+function Counter({ name, icon, label, counts, onChange, invalid, onHint }: {
+  name: CountName; icon: IconName; label: string; counts: Counts;
+  onChange: (name: CountName, next: React.SetStateAction<number>, hint?: string) => void;
+  invalid: boolean; onHint: (text: string) => void;
+}) {
+  const value = counts[name];
+  const { min, max } = countRange(name, counts, LIMITS.maxCount);
+  const lowerHint = name === "people" ? `Total people must be at least ${min}.` : "Set Dogs to 0 first.";
+  const upperHint = max === LIMITS.maxCount ? `The maximum is ${max}.`
+    : name === "dogs" ? "Count people with dogs first." : "Increase Total people first.";
+  // A partial number can be below the minimum while replacing, for example, 15 with 20.
+  const [partial, setPartial] = useState<string | null>(null);
+  function step(by: number) {
+    setPartial(null);
+    onChange(name, current => current + by);
   }
   return (
-    <div className="counter">
+    <div className="counter" onPointerDownCapture={e => {
+      const target = e.target as HTMLElement;
+      if (!max || target.matches("button:disabled:last-child")) onHint(upperHint);
+      else if (min && target.matches("button:disabled:first-child")) onHint(lowerHint);
+    }}>
       <label htmlFor={name}><Icon name={icon} size={26} /> {label}</label>
       <div className="stepper">
-        <button type="button" aria-label={`One fewer: ${label}`} onClick={() => set(value - 1)} disabled={!value}>
-          <Icon name="minus" size={22} />
-        </button>
+        <CountButton label={label} direction={-1} step={() => step(-1)} disabled={value <= min} />
         <input
-          name={name} id={name} inputMode="numeric" pattern="[0-9]*" value={value}
-          onFocus={e => e.target.select()}
-          onChange={e => set(Number(e.target.value.replace(/\D/g, "")))}
-          aria-invalid={invalid} aria-describedby={invalid ? "error" : undefined}
+          name={name} id={name} inputMode="numeric" pattern="[0-9]*" autoComplete="off"
+          value={partial ?? value} placeholder={String(min)} disabled={!max} title={!max ? upperHint : undefined}
+          onFocus={e => {
+            if (!value) setPartial("");
+            const field = e.currentTarget;
+            requestAnimationFrame(() => { if (field === document.activeElement) field.select(); });
+          }}
+          onBlur={() => setPartial(null)}
+          onKeyDown={e => {
+            if (e.key === "Enter" && min > 0 && partial !== null) {
+              e.preventDefault();
+              e.currentTarget.blur();
+            }
+          }}
+          onChange={e => {
+            const digits = e.target.value.replace(/\D/g, "");
+            const next = Number(digits);
+            setPartial(!digits ? "" : next > 0 && next < min ? String(next) : null);
+            onChange(name, next, next < min ? lowerHint : next > max ? upperHint : "");
+          }}
+          aria-invalid={invalid} aria-describedby={invalid ? "error" : "count-help"}
         />
-        <button type="button" aria-label={`One more: ${label}`} onClick={() => set(value + 1)} disabled={value >= LIMITS.maxCount}>
-          <Icon name="plus" size={22} />
-        </button>
+        <CountButton label={label} direction={1} step={() => step(1)} disabled={value >= max} />
       </div>
     </div>
   );

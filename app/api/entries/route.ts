@@ -88,6 +88,8 @@ export async function POST(req: Request) {
   if (people < 1) return bad("Count at least one person.");
   if (withDogs > people)
     return bad("People with dogs can't be more than the total number of people.");
+  if (dogs > 0 && withDogs === 0)
+    return bad("Count at least one person with a dog first.");
 
   const notes = text(body.notes, LIMITS.notes);
   const name = text(body.name, 120);
@@ -119,7 +121,6 @@ export async function POST(req: Request) {
   if (distance !== null && distance > PARK.radiusM) flags.push("outside_park");
   if (start < "05:00" || end > "22:00") flags.push("odd_hour");
   if (people > LIMITS.largeCount || dogs > LIMITS.largeCount) flags.push("large_count");
-  if (dogs > 0 && withDogs === 0) flags.push("dogs_without_owners");
 
   const ipHash = ipHashFor(req);
   const ua = req.headers.get("user-agent")?.slice(0, 300) ?? null;

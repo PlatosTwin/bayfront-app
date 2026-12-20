@@ -16,7 +16,8 @@ Neighbors count people and dogs outdoors, often with one hand. Keep the three co
 
 ## Interaction
 
-- Keep tap targets at least 44px tall. Each number can be entered directly with the numeric keyboard. Allow pinch zoom.
+- Keep tap targets at least 44px tall. Frame each count as a numeric input. A tap changes the count by one. Holding repeats until release, sliding away or reaching a limit. Allow pinch zoom.
+- Limit each counter using the other two counts. Explain blocked changes and leave the other counts intact. One person can have several dogs.
 - Use park time and a short list of valid dates. Stack the date above the times on the narrowest phones. Leave enough space for iPhone safe areas.
 - Keep contact and location in one optional disclosure. Save stays in the flow so it never covers a field. Preserve unfinished visits across views and start each new visit with empty private fields.
 - Give visit notes their own optional section. Keep notes private even if the visitor shares photos. Let people send feedback from either tab without leaving the page.

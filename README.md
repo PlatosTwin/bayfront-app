@@ -2,7 +2,7 @@
 
 A phone-first web app where neighbors log who they see at Bayfront Park in Mill Valley. People reach it from a QR code at the park or from a short address such as `survey.savebayfrontdogpark.org`.
 
-- **Log a visit** with a date, time window, total people, people with dogs, and dogs. Optional visit notes and contact details stay private to organizers.
+- **Log a visit** with a date, time window, total people, people with dogs, and dogs. Tap a number to type or hold a button to count faster. People with dogs cannot exceed the total. Count at least one person with a dog before adding dogs. Optional visit notes and contact details stay private to organizers.
 - **Photos** are optional. On phones, tap **Take photo** to use the camera or **Add photos** to choose several at once. Attach up to 10 per visit. Tap a thumbnail to review it or the × to remove it.
 - **Past Days** shows visit times, counts and photos visitors chose to share. A camera beside the report total counts shared photos even when the day is collapsed. The 14-day chart shows the highest count each day.
 - **Feedback** opens a private form below either tab. Visitors can describe an issue, suggest an idea or share feedback. They can leave an email for a reply. Sending feedback preserves any unfinished visit.
@@ -27,7 +27,7 @@ Each report is saved with flags for later review. Organizers can see flags under
 | `outside_park` | The shared location is more than 500 m from the park |
 | `odd_hour` | The visit starts before 5am or ends after 10pm |
 | `large_count` | More than 150 people or dogs |
-| `dogs_without_owners` | Dogs were counted but no people with dogs |
+| `dogs_without_owners` | An older report counted dogs without any people with dogs. New reports reject this combination. |
 
 The server keeps a salted hash of the IP address and the browser name with each report. Each IP address can submit up to 20 reports and 10 feedback messages per hour.
 

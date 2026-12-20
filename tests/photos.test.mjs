@@ -315,3 +315,77 @@ test("canceling location sharing ignores late permission and position callbacks"
   later();
   assert.equal(calls, 1);
 });
+
+test("typed counts and repeated steps respect the other fields in either edit order", async () => {
+  const { changeCount } = await import("../lib/counter.ts");
+  let counts = { people: 0, peopleWithDogs: 0, dogs: 0 };
+  function change(name, value) {
+    counts = changeCount(counts, name, value, 500);
+  }
+  const add = n => n + 1;
+  const subtract = n => n - 1;
+  change("peopleWithDogs", 10);
+  change("dogs", add);
+  assert.deepEqual(counts, { people: 0, peopleWithDogs: 0, dogs: 0 });
+  change("people", 12);
+  change("dogs", 3);
+  assert.equal(counts.dogs, 0);
+  change("peopleWithDogs", 14);
+  change("peopleWithDogs", add);
+  change("people", subtract);
+  change("people", 5);
+  assert.deepEqual(counts, { people: 12, peopleWithDogs: 12, dogs: 0 });
+  change("dogs", 4);
+  change("peopleWithDogs", 0);
+  change("peopleWithDogs", subtract);
+  assert.deepEqual(counts, { people: 12, peopleWithDogs: 1, dogs: 4 });
+  change("dogs", 0);
+  change("peopleWithDogs", subtract);
+  change("people", 501);
+  change("people", add);
+  assert.deepEqual(counts, { people: 500, peopleWithDogs: 0, dogs: 0 });
+});
+
+test("quick taps leave the click intact and holds repeat only until released", async t => {
+  const { startCountHold } = await import("../lib/counter.ts");
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let count = 0;
+  const tap = startCountHold(() => count++);
+  t.mock.timers.tick(399);
+  assert.equal(tap(), false);
+  t.mock.timers.tick(1000);
+  assert.equal(count, 0);
+  const release = startCountHold(() => count++);
+  t.mock.timers.tick(400);
+  assert.equal(count, 1);
+  for (let i = 0; i < 5; i++) t.mock.timers.tick(140);
+  assert.equal(count, 6);
+  t.mock.timers.tick(90);
+  assert.equal(count, 7);
+  assert.equal(release(), true);
+  t.mock.timers.tick(1000);
+  assert.equal(count, 7);
+});
+
+test("invalid counts never reach Past Days, but one person can have several dogs", async () => {
+  const submit = (people, peopleWithDogs, dogs, withPhoto = false) => {
+    const entry = JSON.stringify({ date, start: "10:00", end: "10:30", people, peopleWithDogs, dogs });
+    const data = new FormData();
+    data.set("entry", entry);
+    data.append("photo", photo, "visit.jpg");
+    return fetch(origin + "/api/entries", {
+      method: "POST", body: withPhoto ? data : entry,
+      headers: { "fly-client-ip": "192.0.2.8", ...(!withPhoto && { "content-type": "application/json" }) },
+    });
+  };
+  const before = await history();
+  for (const withPhoto of [false, true]) {
+    assert.equal((await submit(4, 5, 2, withPhoto)).status, 400);
+    assert.equal((await submit(4, 0, 1, withPhoto)).status, 400);
+  }
+  assert.deepEqual(await history(), before);
+  assert.equal((await submit(1, 1, 3)).status, 201);
+  assert.equal((await submit(4, 0, 0)).status, 201);
+  const visits = (await history()).days[0].entries;
+  assert.ok(visits.some(v => v.people === 1 && v.peopleWithDogs === 1 && v.dogs === 3));
+});
