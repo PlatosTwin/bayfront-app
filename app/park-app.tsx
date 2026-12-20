@@ -483,6 +483,16 @@ function DayCard({ day, today }: { day: Day; today: string }) {
         <span>{plural(day.reports, "report")}</span>
       </div>
       {day.reports > 1 && <p className="hint">Peak of {plural(day.peakPeople, "person", "people")}</p>}
+      <div className="timeline-head" aria-hidden="true">
+        <span>Visit time</span>
+        <div className="time-scale">
+          <span>12 AM</span>
+          <span>6 AM</span>
+          <span>Noon</span>
+          <span>6 PM</span>
+          <span>12 AM</span>
+        </div>
+      </div>
       <ul className="entries">
         {day.entries.map((entry, i) => {
           const start = minutes(entry.start);
@@ -490,7 +500,7 @@ function DayCard({ day, today }: { day: Day; today: string }) {
           return (
             <li key={i}>
               <div className="report-time">
-                {fmtRange(entry.start, entry.end)}
+                <span>{fmtRange(entry.start, entry.end)}</span>
                 <div className="track" aria-hidden="true">
                   <div style={{ left: `${100 * start / DAY_MINUTES}%`, width: `${100 * duration / DAY_MINUTES}%` }} />
                 </div>

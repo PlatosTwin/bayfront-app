@@ -406,7 +406,7 @@ summary span {
 
 /* Public history */
 .chart-card { padding-block: 16px; }
-.chart-head, .metrics, .chart-caption, .day-head, .report-time, .counts {
+.chart-head, .metrics, .chart-caption, .day-head, .counts {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -451,21 +451,49 @@ summary span {
 .chart-caption { border-top: 1px solid var(--line); padding-top: 12px; }
 .no-reports { padding: 36px 0; text-align: center; }
 .day-head h2 { font-size: 18px; letter-spacing: -.02em; }
-.entries { margin: 12px 0 0; }
-.entries li { border-top: 1px solid var(--line); padding-block: 14px; }
+.timeline-head, .report-time {
+  display: grid;
+  grid-template-columns: 11rem minmax(0, 1fr);
+  align-items: center;
+  column-gap: 12px;
+}
+.timeline-head {
+  margin-top: 12px;
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.time-scale {
+  display: grid;
+  /* Center the three interior labels over the quarter-day ticks. */
+  grid-template-columns: 12.5% repeat(3, 25%) 12.5%;
+  justify-items: center;
+  white-space: nowrap;
+}
+.time-scale span:first-child { justify-self: start; }
+.time-scale span:last-child { justify-self: end; }
+.entries { margin: 0; }
+.entries li { padding-block: 8px 14px; }
+.entries li + li { border-top: 1px solid var(--line); padding-top: 14px; }
 .entries li:last-child { padding-bottom: 0; }
-.report-time { font-weight: 600; gap: 16px; }
+.report-time { font-weight: 600; }
 .track {
   position: relative;
-  flex: 1;
   height: 8px;
   border-radius: 4px;
   overflow: hidden;
-  background: repeating-linear-gradient(to right, var(--tint) 0 calc(25% - 1px), #cad6cb calc(25% - 1px) 25%);
+  background: repeating-linear-gradient(to right, var(--tint) 0 calc(25% - 1px), #a7beb0 calc(25% - 1px) 25%);
 }
 .track div { position: absolute; height: 100%; min-width: 2px; background: var(--green); border-radius: inherit; }
 .counts { flex-wrap: wrap; justify-content: start; color: var(--muted); font-size: 15px; gap: 4px 0; margin-top: 5px; }
 .counts span + span::before { content: "·"; margin-inline: 8px; }
+@media (max-width: 539px) {
+  .timeline-head, .report-time { grid-template-columns: minmax(0, 1fr); row-gap: 8px; }
+  .timeline-head > span { display: none; }
+  .track { grid-row: 1; }
+}
 @media (max-width: 500px) {
   .chart { font-size: 12px; }
   .chart-head h2 { font-size: 19px; }
