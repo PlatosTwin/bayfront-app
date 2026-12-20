@@ -1,6 +1,11 @@
 # Bayfront Park Count
 
-Neighbors count people and dogs outdoors, often with one hand. Keep the three counters and Save count together. Use one column up to 560px wide. The illustrated shoreline in `public/bayfront.svg` spans the screen. The app and QR sign share the same heading and artwork.
+Neighbors count people and dogs outdoors, often with one hand. Keep the three counters and Save count together. Use one column up to 560px wide. The app and QR sign share the same heading and artwork.
+
+## Park artwork
+
+- The cover is a painted study of the supplied Bayfront Park photo. Keep the proportions of `public/bayfront-park.webp` and its smaller phone version. Frame the ridge below the title and keep both dogs above the tabs.
+- The browser and iPhone icons use the dark paw on ivory from [Save Bayfront Dog Park](https://www.savebayfrontdogpark.org/).
 
 ## Color and type
 
