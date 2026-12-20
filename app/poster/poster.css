@@ -23,7 +23,7 @@
   background-position: 85% bottom;
 }
 .poster h1 { font-size: min(8cqw, 36px); }
-.poster .park-header p { margin-top: 6px; font-size: 14px; }
+.poster .park-header p { margin-top: 6px; font-size: clamp(10px, 3cqw, 12px); }
 .poster-content { padding: 24px 6% 32px; font-size: clamp(16px, 4cqw, 20px); text-wrap: balance; }
 .poster h2 { font-size: clamp(24px, 6cqw, 32px); margin-bottom: 8px; }
 .poster .qr { width: min(100%, 316px); aspect-ratio: 1; margin: 8px auto 0; }

@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { changeCount, countRange, startCountHold, type CountName, type Counts } from "@/lib/counter";
 import { locate, type LocationResult } from "@/lib/locate";
 import Link from "next/link";
-import { addDays, LIMITS, PARK, TEST_VISIT_MARKER } from "@/lib/park";
+import { addDays, LIMITS, TEST_VISIT_MARKER, visitTimes } from "@/lib/park";
 import { Icon, type IconName } from "./icons";
 import ParkHeader from "./park-header";
 import { PhotoGrid, PhotoPicker, type VisitPhotos } from "./visit-photos";
@@ -55,6 +55,7 @@ export default function ParkApp() {
   const view = useSyncExternalStore(subscribeHash, currentView, () => null);
   const [visit, setVisit] = useState(0);
   const [draft, setDraft] = useState(false);
+  const newVisit = useCallback(() => setVisit(key => key + 1), []);
 
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -75,12 +76,10 @@ export default function ParkApp() {
         <main>
           {view === null ? <Loading /> : (
             <>
-              {/* Keep the unfinished report in memory while the visitor checks past counts. */}
-              {(view === "log" || draft) && (
-                <div hidden={view === "past"}>
-                  <LogForm key={visit} onNewVisit={() => setVisit(visit + 1)} draft={draft} setDraft={setDraft} />
-                </div>
-              )}
+              {/* Keep the opening time and unfinished report intact across tab changes. */}
+              <div hidden={view === "past"}>
+                <LogForm key={visit} onNewVisit={newVisit} draft={draft} setDraft={setDraft} />
+              </div>
               {/* Refresh history if a pending save finishes while it is open. */}
               {view === "past" && <PastDays key={draft ? "draft" : "saved"} />}
             </>
@@ -96,30 +95,15 @@ export default function ParkApp() {
             <Feedback />
             <Link href="/admin" prefetch={false} className="admin-link">Admin</Link>
           </div>
+          <a className="github-link" href="https://github.com/PlatosTwin/bayfront-app"
+            target="_blank" rel="noopener noreferrer" title="View source on GitHub"
+            aria-label="View Bayfront Park Count on GitHub (opens in a new tab)">
+            <Icon name="github" size={18} />
+          </a>
         </footer>
       </div>
     </>
   );
-}
-
-// Use park time, even if the visitor's phone is set to a different time zone.
-function defaults() {
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone: PARK.timeZone, year: "numeric", month: "2-digit", day: "2-digit",
-    hour: "2-digit", minute: "2-digit", hourCycle: "h23",
-  }).formatToParts(new Date());
-  const clock = Object.fromEntries(parts.map(({ type, value }) => [type, value]));
-  const today = `${clock.year}-${clock.month}-${clock.day}`;
-  const end = Math.floor(minutes(`${clock.hour}:${clock.minute}`) / 15) * 15;
-  const time = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
-
-  // The API only accepts intervals within one calendar day.
-  return {
-    today,
-    date: end === 0 ? addDays(today, -1) : today,
-    start: end === 0 ? "23:30" : time(Math.max(0, end - 30)),
-    end: end === 0 ? "23:59" : time(end),
-  };
 }
 
 type FormError = { field?: string; message: string };
@@ -127,8 +111,8 @@ type FormError = { field?: string; message: string };
 function LogForm({ onNewVisit, draft, setDraft }: {
   onNewVisit: () => void; draft: boolean; setDraft: (draft: boolean) => void;
 }) {
-  const [init] = useState(defaults);
-  const [today, setToday] = useState(init.today);
+  const [init] = useState(visitTimes);
+  const [today, setToday] = useState(init.date);
   const [date, setDate] = useState(init.date);
   const [start, setStart] = useState(init.start);
   const [end, setEnd] = useState(init.end);
@@ -136,6 +120,7 @@ function LogForm({ onNewVisit, draft, setDraft }: {
   const { people, peopleWithDogs: withDogs, dogs } = counts;
   const [countHint, setCountHint] = useState("");
   const [notes, setNotes] = useState("");
+  const [panel, setPanel] = useState<"notes" | "contact" | null>(null);
   const testVisit = notes.includes(TEST_VISIT_MARKER);
   const [photos, setPhotos] = useState<VisitPhotos>({ files: [], shared: false, busy: false });
   const [loc, setLoc] = useState<LocState>({ kind: "off" });
@@ -148,16 +133,25 @@ function LogForm({ onNewVisit, draft, setDraft }: {
 
   // A phone may reopen this tab the next day. Keep any edited visit intact.
   useEffect(() => {
-    if (status !== "idle") return;
+    if (status === "sending") return;
     function refresh() {
       if (document.hidden) return;
-      const current = defaults();
-      setToday(current.today);
+      if (status === "done") {
+        if (currentView() === "past") onNewVisit();
+        return;
+      }
+      const current = visitTimes();
+      if (current.date === today) return;
+      setToday(current.date);
       if (!draft) {
         setDate(current.date);
         setStart(current.start);
         setEnd(current.end);
       }
+    }
+    if (status === "done" && currentView() === "past") {
+      onNewVisit();
+      return;
     }
     window.addEventListener("hashchange", refresh);
     document.addEventListener("visibilitychange", refresh);
@@ -165,9 +159,16 @@ function LogForm({ onNewVisit, draft, setDraft }: {
       window.removeEventListener("hashchange", refresh);
       document.removeEventListener("visibilitychange", refresh);
     };
-  }, [draft, status]);
+  }, [draft, status, today, onNewVisit]);
 
   useEffect(() => () => locationRequest.current?.abort(), []);
+
+  useEffect(() => {
+    if (panel) {
+      const target = panel === "notes" ? "visit-notes" : "contact-info";
+      document.getElementById(target)?.scrollIntoView({ block: "nearest" });
+    }
+  }, [panel]);
 
   useEffect(() => {
     if (loc.kind === "error" && currentView() === "log")
@@ -197,10 +198,11 @@ function LogForm({ onNewVisit, draft, setDraft }: {
     function invalid(field: string, message: string) {
       setError({ field, message });
       const input = form.elements.namedItem(field) as HTMLElement;
-      const section = input.closest("details");
-      if (section) section.open = true;
-      input.focus({ preventScroll: true });
-      input.scrollIntoView({ block: "center" });
+      if (field === "email") setPanel("contact");
+      requestAnimationFrame(() => {
+        input.focus({ preventScroll: true });
+        input.scrollIntoView({ block: "center" });
+      });
     }
 
     if (expired) return invalid("date", "Choose a visit date in the past week.");
@@ -270,6 +272,14 @@ function LogForm({ onNewVisit, draft, setDraft }: {
     setDraft(true);
     setError(null);
   };
+  const setNow = (field: "start" | "end") => {
+    const current = visitTimes();
+    setToday(current.date);
+    if (date !== current.date) return;
+    edit();
+    if (field === "start") setStart(current.end);
+    else setEnd(current.end);
+  };
   const updateCount = (name: CountName, value: React.SetStateAction<number>, hint = "") => {
     edit();
     setCountHint(hint);
@@ -280,11 +290,11 @@ function LogForm({ onNewVisit, draft, setDraft }: {
   return (
     <form onSubmit={submit} onChange={edit} noValidate>
       <fieldset disabled={sending} className="stack">
-        <section className="card when" aria-label="Visit date and time">
-          <label className="field date">
-            Date
-            <span className="picker">
-              <Icon name="calendar" size={18} />
+        <div className="card visit">
+          <section className="when" aria-label="Visit date and time">
+            <label className="picker date">
+              <span><Icon name="calendar" size={15} /> Date</span>
+              <Icon name="down" size={14} />
               <select name="date" value={date} onChange={e => setDate(e.target.value)}
                 aria-invalid={fieldError("date")} aria-describedby={fieldError("date") ? "error" : undefined}>
                 {expired && <option value={date} disabled>{shortDate(date)}</option>}
@@ -294,99 +304,100 @@ function LogForm({ onNewVisit, draft, setDraft }: {
                   return <option key={day} value={day}>{i ? label : `Today, ${label}`}</option>;
                 })}
               </select>
-              <Icon name="down" size={16} />
-            </span>
-          </label>
-          <TimeField name="start" label="From" value={start} onChange={setStart} invalid={fieldError("start")} />
-          <TimeField name="end" label="To" value={end} onChange={setEnd} invalid={fieldError("end")} />
-          {(fieldError("date") || fieldError("start") || fieldError("end")) && problem}
-        </section>
-
-        <section className="card tally">
-          <h2>Who did you see?</h2>
-          <p className="hint">Include yourself. Estimates are fine.</p>
-          {counterFields.map(field => (
-            <Counter key={field.name} {...field} counts={counts} onChange={updateCount}
-              invalid={fieldError(field.name)} onHint={setCountHint} />
-          ))}
-          <p id="count-help" className="count-help" role="status">
-            <Icon name={countHint ? "message" : "keyboard"} size={18} />
-            {countHint || "Tap a number to type, or hold + or −."}
-          </p>
-          {counterFields.some(field => fieldError(field.name)) && problem}
-        </section>
+            </label>
+            <TimeField name="start" label="From" value={start} onChange={setStart} invalid={fieldError("start")}
+              onNow={date === today ? () => setNow("start") : undefined} />
+            <TimeField name="end" label="To" value={end} onChange={setEnd} invalid={fieldError("end")}
+              onNow={date === today ? () => setNow("end") : undefined} />
+            {date === today && start && end && end <= start && !error && (
+              <p className="time-hint" role="status">When you finish counting, tap Now beside the end time.</p>
+            )}
+            {(fieldError("date") || fieldError("start") || fieldError("end")) && problem}
+          </section>
+          <section className="tally">
+            <header>
+              <h2>Who did you see?</h2>
+              <p className="hint">Include yourself. Estimates are fine.</p>
+            </header>
+            {counterFields.map(field => (
+              <Counter key={field.name} {...field} counts={counts} onChange={updateCount}
+                invalid={fieldError(field.name)} onHint={setCountHint} />
+            ))}
+            <p id="count-help" className="count-help" role="status">
+              <Icon name={countHint ? "message" : "keyboard"} size={17} />
+              {countHint || "Tap a number to type, or hold + or −."}
+            </p>
+            {counterFields.some(field => fieldError(field.name)) && problem}
+          </section>
+        </div>
 
         <section className="card extras" aria-label="Optional details">
           <PhotoPicker value={photos} testVisit={testVisit} onChange={next => { edit(); setPhotos(next); }} />
-          <details className="optional">
-            <summary>
-              <Icon name="note" size={21} />
-              Visit notes
-              <span>{testVisit ? "Test visit" : notes.trim() ? "Added" : "Optional"}</span>
-              <Icon name="down" size={18} />
-            </summary>
-            <div className="contact">
-              <label className="field">
-                What did you notice?
-                <textarea name="notes" rows={3} value={notes} onChange={e => {
-                  const text = e.target.value;
-                  setNotes(text);
-                  if (photos.shared && text.includes(TEST_VISIT_MARKER))
-                    setPhotos(current => ({ ...current, shared: false }));
-                }}
-                  placeholder="Weather, unusual activity, or anything else…" maxLength={LIMITS.notes}
-                  aria-describedby="notes-hint" />
-              </label>
-              <p id="notes-hint" className="hint" role="status">
-                {testVisit ? "Only organizers can see this test visit. It won’t appear in Past Days."
-                  : "Only organizers can read your notes."}
+          <button type="button" className="extra-button" aria-controls="visit-notes" aria-expanded={panel === "notes"}
+            onClick={() => setPanel(panel === "notes" ? null : "notes")}>
+            <Icon name="note" size={19} /> {testVisit ? "Test visit" : "Visit notes"}
+            <Icon name={notes.trim() && panel !== "notes" ? "check" : "down"} size={15} />
+          </button>
+          <button type="button" className="extra-button" aria-controls="contact-info" aria-expanded={panel === "contact"}
+            onClick={() => setPanel(panel === "contact" ? null : "contact")}>
+            <Icon name={loc.kind === "on" ? "pin" : "user"} size={19} />
+            {loc.kind === "on" && panel !== "contact" ? "Location attached" : "Contact & location"}
+            <Icon name="down" size={15} />
+          </button>
+          <div className="contact" id="visit-notes" hidden={panel !== "notes"}>
+            <label className="field">
+              What did you notice?
+              <textarea name="notes" rows={3} value={notes} onChange={e => {
+                const text = e.target.value;
+                setNotes(text);
+                if (photos.shared && text.includes(TEST_VISIT_MARKER))
+                  setPhotos(current => ({ ...current, shared: false }));
+              }}
+                placeholder="Weather, unusual activity, or anything else…" maxLength={LIMITS.notes}
+                aria-describedby="notes-hint" />
+            </label>
+            <p id="notes-hint" className="hint" role="status">
+              {testVisit ? "Only organizers can see this test visit. It won’t appear in Past Days."
+                : "Only organizers can read your notes."}
+            </p>
+          </div>
+          <div className="contact" id="contact-info" hidden={panel !== "contact"}>
+            <p className="hint">Only the organizers can see these details. You can skip any of them.</p>
+            <label className="field">Name<input name="name" autoComplete="name" maxLength={120} /></label>
+            <label className="field">
+              Email
+              <input name="email" type="email" autoComplete="email" maxLength={200}
+                aria-invalid={fieldError("email")} aria-describedby={fieldError("email") ? "error" : undefined} />
+            </label>
+            {fieldError("email") && problem}
+            <label className="field">Phone<input name="phone" type="tel" autoComplete="tel" maxLength={40} /></label>
+            <div className="switch-row">
+              <span><Icon name="pin" /> Share current location</span>
+              <button type="button" role="switch" aria-checked={loc.kind === "on" || loc.kind === "asking"}
+                aria-label="Share current location" aria-describedby="location-status" onClick={toggleLocation} />
+            </div>
+            <div ref={locationNotice} className={loc.kind === "error" ? "location-notice" : "location-status"}>
+              <p role="status" id="location-status" className="hint">
+                {loc.kind === "asking" ? "Finding your location… Allow access if prompted." :
+                  loc.kind === "on" ? "Location attached. Only organizers can see it." :
+                  loc.kind === "error" ? locationHelp[loc.reason] :
+                  "This helps organizers check that counts come from the park."}
               </p>
+              {loc.kind === "error" && <>
+                {loc.reason === "blocked" && <p className="hint">
+                  On iPhone, check Settings → Privacy &amp; Security → Location Services.
+                  Allow your browser access while using the app. If you opened a link in another app, try Safari.
+                </p>}
+                <div><button type="button" onClick={toggleLocation}>Try again</button>
+                  <span>You can save without location.</span></div>
+              </>}
             </div>
-          </details>
-          <details className="optional">
-            <summary>
-              <Icon name="user" size={21} />
-              Contact &amp; location
-              <span>{loc.kind === "on" ? "Location on" : "Optional"}</span>
-              <Icon name="down" size={18} />
-            </summary>
-            <div className="contact">
-              <p className="hint">Only the organizers can see these details. You can skip any of them.</p>
-              <label className="field">Name<input name="name" autoComplete="name" maxLength={120} /></label>
-              <label className="field">
-                Email
-                <input name="email" type="email" autoComplete="email" maxLength={200}
-                  aria-invalid={fieldError("email")} aria-describedby={fieldError("email") ? "error" : undefined} />
-              </label>
-              {fieldError("email") && problem}
-              <label className="field">Phone<input name="phone" type="tel" autoComplete="tel" maxLength={40} /></label>
-              <div className="switch-row">
-                <span><Icon name="pin" /> Share current location</span>
-                <button type="button" role="switch" aria-checked={loc.kind === "on" || loc.kind === "asking"}
-                  aria-label="Share current location" aria-describedby="location-status" onClick={toggleLocation} />
-              </div>
-              <div ref={locationNotice} className={loc.kind === "error" ? "location-notice" : "location-status"}>
-                <p role="status" id="location-status" className="hint">
-                  {loc.kind === "asking" ? "Finding your location… Allow access if prompted." :
-                    loc.kind === "on" ? "Location attached. Only organizers can see it." :
-                    loc.kind === "error" ? locationHelp[loc.reason] :
-                    "This helps organizers check that counts come from the park."}
-                </p>
-                {loc.kind === "error" && <>
-                  {loc.reason === "blocked" && <p className="hint">
-                    On iPhone, check Settings → Privacy &amp; Security → Location Services.
-                    Allow your browser access while using the app. If you opened a link in another app, try Safari.
-                  </p>}
-                  <div><button type="button" onClick={toggleLocation}>Try again</button>
-                    <span>You can save without location.</span></div>
-                </>}
-              </div>
-            </div>
-          </details>
+          </div>
         </section>
         {error && !error.field && problem}
-        <button className="btn primary save" type="submit" disabled={photos.busy}>
-          {!sending && !photos.busy && loc.kind !== "asking" && <Icon name="check" size={22} />}
+        <button className="btn primary save" type="submit" disabled={photos.busy} aria-busy={sending || photos.busy}>
+          {sending || photos.busy ? <span className="spinner" aria-hidden="true" /> :
+            loc.kind !== "asking" && <Icon name="check" size={22} />}
           {photos.busy ? "Preparing photos…" : sending ? "Saving…" : loc.kind === "asking" ? "Save without location"
             : testVisit ? "Save test visit" : "Save count"}
         </button>
@@ -395,18 +406,23 @@ function LogForm({ onNewVisit, draft, setDraft }: {
   );
 }
 
-function TimeField({ name, label, value, onChange, invalid }: {
-  name: string; label: string; value: string; onChange: (time: string) => void; invalid: boolean;
+function TimeField({ name, label, value, onChange, invalid, onNow }: {
+  name: "start" | "end"; label: string; value: string; onChange: (time: string) => void;
+  invalid: boolean; onNow?: () => void;
 }) {
   return (
-    <label className="field time-field">
-      {label}
-      <span className="picker">
-        <Icon name="clock" size={18} />
+    <div className="time-field">
+      <label className="picker">
+        <span><Icon name="clock" size={15} /> {label}</span>
         <input type="time" name={name} value={value} onChange={e => onChange(e.target.value)}
           aria-invalid={invalid} aria-describedby={invalid ? "error" : undefined} required />
-      </span>
-    </label>
+      </label>
+      {onNow && (
+        <button type="button" className="now" aria-label={`Set ${name} time to now`} onClick={onNow}>
+          Now
+        </button>
+      )}
+    </div>
   );
 }
 
@@ -530,11 +546,27 @@ function Counter({ name, icon, label, counts, onChange, invalid, onHint }: {
   );
 }
 
-function Loading() {
+function Loading({ history = false }: { history?: boolean }) {
   return (
-    <div className="stack" aria-busy="true" aria-label="Loading">
-      <div className="card skeleton" style={{ height: 108 }} />
-      <div className="card skeleton" style={{ height: 270 }} />
+    <div className="stack">
+      <section className="card loading-card" role="status">
+        <p className="loading-label">
+          <span className="spinner" aria-hidden="true" />
+          {history ? "Loading past days…" : "Loading park counts…"}
+        </p>
+        {history && (
+          <div className="loading-chart skeleton" aria-hidden="true">
+            {Array.from({ length: 14 }, (_, i) => <span key={i} />)}
+          </div>
+        )}
+        {Array.from({ length: history ? 1 : 3 }, (_, i) => (
+          <div key={i} aria-hidden="true" className="loading-row skeleton" />
+        ))}
+      </section>
+      <div className="card loading-card" aria-hidden="true">
+        <div className="loading-row skeleton" />
+        {history && <div className="loading-row skeleton" />}
+      </div>
     </div>
   );
 }
@@ -563,14 +595,12 @@ function PastDays() {
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    let live = true;
-    fetch("/api/days?days=30", { cache: "no-store" })
+    const request = new AbortController();
+    fetch("/api/days?days=30", { cache: "no-store", signal: request.signal })
       .then((res) => (res.ok ? res.json() : Promise.reject()))
-      .then((j: DaysResponse) => live && setData(j))
-      .catch(() => live && setError("Couldn't load past days."));
-    return () => {
-      live = false;
-    };
+      .then((j: DaysResponse) => !request.signal.aborted && setData(j))
+      .catch(() => !request.signal.aborted && setError("Couldn’t load past days."));
+    return () => request.abort();
   }, [attempt]);
 
   const retry = () => {
@@ -588,7 +618,7 @@ function PastDays() {
     );
   }
 
-  if (!data) return <Loading />;
+  if (!data) return <Loading history />;
 
   if (!data.days.length) {
     return (
@@ -632,13 +662,15 @@ function Chart({ data, metric, setMetric, selected, select }: {
   return (
     <section className="card chart-card">
       <div className="chart-head">
-        <h2>Daily peaks</h2>
+        <div>
+          <h2>Daily peaks</h2>
+          <p className="hint">Highest count in one visit</p>
+        </div>
         <div className="metrics" role="group" aria-label="Show daily peaks for">
           <button aria-pressed={metric === "peakPeople"} onClick={() => setMetric("peakPeople")}>People</button>
           <button aria-pressed={metric === "peakDogs"} onClick={() => setMetric("peakDogs")}>Dogs</button>
         </div>
       </div>
-      <p className="hint">Highest count in a single visit each day</p>
       {reports ? (
         <ul className="chart" aria-label={metric === "peakPeople" ? "Most people" : "Most dogs"}
           onPointerLeave={() => setPreview(null)}

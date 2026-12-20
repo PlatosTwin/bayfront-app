@@ -75,7 +75,10 @@ export default function Feedback() {
                 <input type="email" name="email" autoComplete="email" maxLength={200} />
               </label>
               {error && <p className="error" role="alert">{error}</p>}
-              <button className="btn primary" type="submit">{sending ? "Sending…" : "Send feedback"}</button>
+              <button className="btn primary" type="submit" aria-busy={sending}>
+                {sending && <span className="spinner" aria-hidden="true" />}
+                {sending ? "Sending…" : "Send feedback"}
+              </button>
             </fieldset>
           </form>
         )}

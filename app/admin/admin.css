@@ -5,7 +5,7 @@
   font-variant-numeric: tabular-nums;
 }
 .organizer:has(.admin-login) { max-width: 440px; }
-.organizer h1 { font-size: clamp(23px, 6vw, 30px); letter-spacing: -.04em; margin: 14px 0 16px; line-height: 1.15; }
+.organizer h1 { font-size: clamp(24px, 6.8vw, 32px); margin: 10px 0 16px; line-height: 1.15; }
 .admin-bar, .record-tools, .record header, .record summary, .record-pages {
   display: flex;
   justify-content: space-between;
@@ -31,8 +31,9 @@
   height: clamp(76px, 16vh, 130px);
 }
 .admin-login-body { padding: clamp(16px, 4vw, 26px); }
-.admin-login h1 { margin: 0 0 6px; font-size: clamp(22px, 5vw, 26px); }
-.admin-login form { margin-top: 20px; }
+.admin-login h1 { margin: 0 0 6px; font-size: clamp(24px, 6vw, 28px); }
+.admin-login .hint { text-wrap: pretty; }
+.admin-login form { margin-top: 16px; }
 .admin-login input {
   height: 46px;
   padding: 0 12px;
@@ -41,7 +42,7 @@
   background: #fcfdfb;
   font-weight: 400;
 }
-.admin-login .field .hint { font-size: 13px; font-weight: 450; }
+.admin-login input:focus { outline: 2px solid var(--green); outline-offset: 0; }
 .admin-login .primary { margin-top: 4px; }
 .organizer .tabs { margin: 0; }
 .organizer .tabs button { font-size: 15px; gap: 7px; }
@@ -53,9 +54,9 @@
 }
 .organizer .tabs [aria-pressed=true] span { background: #ffffff29; }
 .record-tools { color: var(--muted); font-size: 13px; padding: 4px 2px; }
-.record { display: grid; grid-template-columns: minmax(0, 1fr); gap: 13px; overflow-wrap: anywhere; }
+.record { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; overflow-wrap: anywhere; }
 .record h2, .record-empty h2 { font-size: 18px; letter-spacing: -.025em; }
-.record header { flex-wrap: wrap; }
+.record header { flex-wrap: wrap; gap: 4px 10px; }
 .record header span { color: var(--muted); font-size: 14px; font-weight: 500; }
 .record header .test-label {
   display: inline-block;
@@ -81,14 +82,15 @@
 .record-counts { gap: 8px 20px; }
 .record svg, .record strong { color: var(--green); }
 .record .photo-viewer svg { color: white; }
-.record-note { background: #f2f6f1; padding: 11px 13px; border-radius: 10px; }
+.record-note { background: #f1f6f1; padding: 10px 12px; border-radius: 10px; }
 .record-note p { margin-top: 5px; }
 .record strong { font-weight: 620; }
-.record .privacy { font-size: 12px; padding: 2px 8px; border-radius: 12px; background: var(--tint); }
+.record .privacy { font-size: 12px; padding: 2px 8px; border-radius: 12px; background: var(--tint); font-weight: 560; }
 .record .photo-grid { margin-top: 9px; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); }
 .record details, .record-email { border-top: 1px solid var(--line); }
 .record details:not([open]) { margin-bottom: -10px; }
 .record summary { display: flex; list-style: none; }
+.record summary svg { margin-left: auto; }
 .record details[open] summary svg { transform: rotate(180deg); }
 .record details p, .record .record-email { color: var(--muted); font-size: 14px; }
 .record-email { padding-top: 12px; }

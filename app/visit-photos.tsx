@@ -43,10 +43,16 @@ export function PhotoPicker({ value, testVisit, onChange }: {
 }) {
   const camera = useRef<HTMLInputElement>(null);
   const library = useRef<HTMLInputElement>(null);
+  const previews = useRef<HTMLFieldSetElement>(null);
   const [message, setMessage] = useState("");
   const { files, busy, shared } = value;
   const full = files.length >= LIMITS.photos;
   const one = files.length === 1;
+
+  // Notes or contact fields can put the new photos below the phone viewport.
+  useEffect(() => {
+    if (files.length || message) previews.current?.scrollIntoView({ block: "nearest" });
+  }, [files.length, message]);
 
   async function add(event: React.ChangeEvent<HTMLInputElement>) {
     const selection = Array.from(event.currentTarget.files ?? []);
@@ -79,42 +85,40 @@ export function PhotoPicker({ value, testVisit, onChange }: {
   }
 
   return (
-    <fieldset className="photos" aria-label="Optional visit photos" disabled={busy}>
-      <input ref={camera} type="file" accept="image/*" capture="environment" hidden onChange={add} />
-      <input ref={library} type="file" accept="image/*" multiple hidden onChange={add} />
-      {!full && (
-        <div className="photo-actions">
-          <button type="button" className="take-photo" onClick={() => camera.current?.click()}>
-            <Icon name="camera" size={21} /> Take photo
-          </button>
-          <button type="button" onClick={() => library.current?.click()}>
-            <Icon name="image" size={21} /> Add photos
-            <span>Optional</span>
-            <Icon name="plus" size={18} />
-          </button>
+    <>
+      <fieldset className="photo-actions" aria-label="Optional visit photos" disabled={busy || full}>
+        <input ref={camera} type="file" accept="image/*" capture="environment" hidden onChange={add} />
+        <input ref={library} type="file" accept="image/*" multiple hidden onChange={add} />
+        <button type="button" className="take-photo" onClick={() => camera.current?.click()}>
+          <Icon name="camera" size={19} /> Take photo
+        </button>
+        <button type="button" onClick={() => library.current?.click()}>
+          <Icon name="image" size={19} /> Add photos
+        </button>
+      </fieldset>
+      <fieldset ref={previews} className="photos" disabled={busy}>
+        <div role="status" className="photo-status">
+          {busy ? "Preparing photos…" : files.length > 0 ? `${files.length} of ${LIMITS.photos} photos` : null}
         </div>
-      )}
-      <div role="status" className="photo-status">
-        {busy ? "Preparing photos…" : files.length > 0 ? `${files.length} of ${LIMITS.photos} photos` : null}
-      </div>
-      {message && <p role="alert" className="error">{message}</p>}
-      {files.length > 0 && (
-        <div className="attachments">
-          <PhotoGrid photos={files} onRemove={remove} />
-          <div className="switch-row">
-            <span id="share-label">{one ? "Make photo public" : "Make photos public"}</span>
-            <button type="button" role="switch" disabled={testVisit} aria-checked={shared && !testVisit}
-              aria-labelledby="share-label" aria-describedby="share-hint"
-              onClick={() => onChange({ ...value, shared: !shared })} />
+        {message && <p role="alert" className="error">{message}</p>}
+        {files.length > 0 && (
+          <div className="attachments">
+            <PhotoGrid photos={files} onRemove={remove} />
+            <div className="switch-row">
+              <span id="share-label">{one ? "Make photo public" : "Make photos public"}</span>
+              <button type="button" role="switch" disabled={testVisit} aria-checked={shared && !testVisit}
+                aria-labelledby="share-label" aria-describedby="share-hint"
+                onClick={() => onChange({ ...value, shared: !shared })} />
+            </div>
+            <p className="hint" id="share-hint">
+              {testVisit ? "Test photos are always private." : shared
+                ? `The ${one ? "photo" : "photos"} will be visible publicly under the Past Days tab.`
+                : `Only organizers can see ${one ? "this photo" : "these photos"}.`}
+            </p>
           </div>
-          <p className="hint" id="share-hint">
-            {testVisit ? "Test photos are always private." : shared
-              ? `The ${one ? "photo" : "photos"} will be visible publicly under the Past Days tab.`
-              : `Only organizers can see ${one ? "this photo" : "these photos"}.`}
-          </p>
-        </div>
-      )}
-    </fieldset>
+        )}
+      </fieldset>
+    </>
   );
 }
 
@@ -123,6 +127,7 @@ type Photo = string | Blob | { entry: string; position: number };
 
 function PhotoImage({ photo, small = false }: { photo: Photo; small?: boolean }) {
   const ref = useRef<HTMLImageElement>(null);
+  const [state, setState] = useState<"loading" | "ready" | "error">("loading");
   useEffect(() => {
     if (!(photo instanceof Blob) || !ref.current) return;
     const url = URL.createObjectURL(photo);
@@ -132,8 +137,19 @@ function PhotoImage({ photo, small = false }: { photo: Photo; small?: boolean })
 
   const src = typeof photo === "string" ? `/api/photos/${photo}${small ? "?thumb" : ""}`
     : "entry" in photo ? `/api/export?entry=${photo.entry}&photo=${photo.position}` : undefined;
-  // eslint-disable-next-line @next/next/no-img-element -- local object URLs or already sized JPEGs
-  return <img ref={ref} src={src} alt="" loading={small ? "lazy" : "eager"} />;
+  return (
+    <>
+      {/* eslint-disable-next-line @next/next/no-img-element -- local object URLs or already sized JPEGs */}
+      <img ref={ref} src={src} alt="" loading={small ? "lazy" : "eager"}
+        onLoad={() => setState("ready")} onError={() => setState("error")} />
+      {state === "loading" && !small && (
+        <span className="photo-wait" role="status">
+          <span className="spinner" aria-hidden="true" /> Loading photo…
+        </span>
+      )}
+      {state === "error" && <span className="photo-wait" role="status">Photo unavailable</span>}
+    </>
+  );
 }
 
 export function PhotoGrid({ photos, onRemove }: {

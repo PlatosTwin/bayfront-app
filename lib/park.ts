@@ -50,6 +50,18 @@ export function parkToday(now = new Date()) {
   }).format(now);
 }
 
+/** Visit times are local to the park, including for phones set to another time zone. */
+export function visitTimes(now = new Date()) {
+  const end = new Intl.DateTimeFormat("en-GB", {
+    timeZone: PARK.timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+  }).format(now);
+  const [hour, minute] = end.split(":").map(Number);
+  // A report covers one calendar day. Keep the suggested start on that day.
+  const from = Math.max(0, hour * 60 + minute - 30);
+  const start = [Math.floor(from / 60), from % 60].map(n => String(n).padStart(2, "0")).join(":");
+  return { date: parkToday(now), start, end };
+}
+
 export function addDays(date: string, n: number) {
   const d = new Date(`${date}T12:00:00Z`);
   d.setUTCDate(d.getUTCDate() + n);

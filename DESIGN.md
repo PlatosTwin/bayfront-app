@@ -11,14 +11,15 @@ Neighbors count people and dogs outdoors, often with one hand. Keep the three co
 ## Color and type
 
 - Use warm off-white `#f5f4ee` behind white cards, dark ink `#152922` for text and marsh green `#185844` for actions, selection and chart bars. Reserve red for errors.
-- Use the system font with tabular figures. Keep input text at 16px or larger. The park name is the largest type on screen.
+- Use Georgia for the park name and section headings. Keep labels, controls and report details in the system font with tabular figures. Keep input text at 16px or larger. The park name is the largest type on screen.
 - Cards use a 1px border, a short shadow and 16px corners. Inputs have 10px corners. Only repeated presses and loading indicators use motion. Respect reduced motion.
 
 ## Interaction
 
 - Keep tap targets at least 44px tall. Frame each count as a numeric input. A tap changes the count by one. Holding repeats until release, sliding away or reaching a limit. Allow pinch zoom.
 - Limit each counter using the other two counts. Explain blocked changes and leave the other counts intact. One person can have several dogs.
-- Use park time and a short list of valid dates. Stack the date above the times on the narrowest phones. Leave enough space for iPhone safe areas.
+- Keep date and time together at the top of the count card. Use park time and a short list of valid dates. Set the end time to the minute the form opens. Offer Now for each time only on today's visits. Stack the date above the times on phones. Leave enough space for iPhone safe areas.
+- Group the optional actions below the counters. Notes and contact details share the space below the buttons. Switching between them keeps the draft intact.
 - Keep contact and location in one optional disclosure. Save stays in the flow so it never covers a field. Preserve unfinished visits across views and start each new visit with empty private fields.
 - Give visit notes their own optional section. Keep notes private even if the visitor shares photos. Let people send feedback from either tab without leaving the page.
 - Show the camera and count beside the report total only for days with shared photos. Keep the count visible when the day is collapsed.

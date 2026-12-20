@@ -362,6 +362,19 @@ test("canceling location sharing ignores late permission and position callbacks"
   assert.equal(calls, 1);
 });
 
+test("opening a visit uses the exact park minute, including daylight saving time and midnight", async () => {
+  const { visitTimes } = await import("../lib/park.ts");
+  assert.deepEqual(visitTimes(new Date("2026-12-21T00:07:57Z")), {
+    date: "2026-12-20", start: "15:37", end: "16:07",
+  });
+  assert.deepEqual(visitTimes(new Date("2026-06-11T07:12:03Z")), {
+    date: "2026-06-11", start: "00:00", end: "00:12",
+  });
+  assert.deepEqual(visitTimes(new Date("2026-12-20T08:00:01Z")), {
+    date: "2026-12-20", start: "00:00", end: "00:00",
+  });
+});
+
 test("typed counts and repeated steps respect the other fields in either edit order", async () => {
   const { changeCount } = await import("../lib/counter.ts");
   let counts = { people: 0, peopleWithDogs: 0, dogs: 0 };

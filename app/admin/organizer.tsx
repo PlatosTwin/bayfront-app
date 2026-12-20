@@ -67,8 +67,8 @@ function SignIn({ onLogin }: { onLogin: () => void }) {
             <input type="password" name="password" required maxLength={256} autoComplete="current-password" />
           </label>
           {error && <p role="alert" className="error">{error}</p>}
-          <button disabled={busy} className="btn primary">
-            <Icon name="lock" size={17} />
+          <button disabled={busy} aria-busy={busy} className="btn primary">
+            {busy ? <span className="spinner" aria-hidden="true" /> : <Icon name="lock" size={17} />}
             {busy ? "Signing in…" : "Sign in"}
           </button>
         </form>
@@ -171,10 +171,12 @@ function Dashboard({ data, load }: { data: Records; load: (view: View, page: num
 export default function Organizer() {
   const [data, setData] = useState<Access | null>(null);
   const [problem, setProblem] = useState("");
+  const [loading, setLoading] = useState("Checking organizer access…");
   const [request, setRequest] = useState<{view: View; page: number}>({ view: "reports", page: 1 });
   const failedLogout = useRef(false);
 
   function load(view: View = "reports", page = 1) {
+    setLoading(view === "reports" ? "Loading reports…" : "Loading feedback…");
     setData(null);
     setProblem("");
     setRequest({ view, page });
@@ -212,6 +214,7 @@ export default function Organizer() {
   }, [data]);
 
   async function signOut() {
+    setLoading("Signing out…");
     failedLogout.current = false;
     setData(null);
     setProblem("");
@@ -235,7 +238,9 @@ export default function Organizer() {
       {problem ? <div className="card stack">
         <p role="alert">{problem}</p>
         <button className="btn primary" onClick={() => failedLogout.current ? signOut() : load()}>Retry</button>
-      </div> : !data ? <p className="hint" role="status">Checking organizer access…</p>
+      </div> : !data ? <p className="card loading-label" role="status">
+        <span className="spinner" aria-hidden="true" />{loading}
+      </p>
         : data.access === "unavailable" ? <p className="card">Organizer access hasn’t been configured yet.</p>
         : data.access === "granted" ? <Dashboard data={data} load={load} />
         : <SignIn onLogin={() => load()} />}
