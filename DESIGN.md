@@ -5,6 +5,7 @@ Neighbors count people and dogs outdoors, often with one hand. Keep the three co
 ## Park artwork
 
 - The cover is a painted study of the supplied Bayfront Park photo. Keep the proportions of `public/bayfront-park.webp` and its smaller phone version. Frame the ridge below the title and keep both dogs above the tabs.
+- Keep Mount Tamalpais recognizable from Bayfront Park. Its narrow, rounded summit drops to a short, level shoulder before the steep descent to the right. Keep that step distinct even at phone size.
 - The browser and iPhone icons use the dark paw on ivory from [Save Bayfront Dog Park](https://www.savebayfrontdogpark.org/).
 
 ## Color and type
