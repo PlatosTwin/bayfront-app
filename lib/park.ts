@@ -16,6 +16,10 @@ export const LIMITS = {
   largeCount: 150, // above this, flag "large_count"
   daysBack: 7, // how far back a person may log a visit
   perIpPerHour: 20, // simple spam limit
+  // Leave room for the form and multipart headers in a single Vercel request.
+  photos: 10,
+  photoBytes: 380_000,
+  photoEdge: 1440,
 };
 
 /** Distance in meters between two points (haversine). */

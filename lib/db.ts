@@ -31,6 +31,14 @@ const SCHEMA = [
   )`,
   `create index if not exists entries_visit_date on entries (visit_date)`,
   `create index if not exists entries_ip_created on entries (ip_hash, created_at)`,
+  `create table if not exists entry_photos (
+    entry_id bigint not null references entries(id) on delete cascade,
+    position smallint not null,
+    jpeg bytea not null,
+    public_id uuid unique,
+    thumbnail bytea,
+    primary key (entry_id, position)
+  )`,
 ];
 
 async function connect(): Promise<Query> {

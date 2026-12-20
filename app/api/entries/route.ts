@@ -1,9 +1,10 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { db } from "@/lib/db";
 import { LIMITS, PARK, addDays, distanceM, parkToday } from "@/lib/park";
 
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const MAX_REQUEST_BYTES = 4_000_000;
 
 function bad(message: string, status = 400) {
   return Response.json({ error: message }, { status });
@@ -30,12 +31,59 @@ function clientIp(req: Request) {
   );
 }
 
-export async function POST(req: Request) {
-  let body: Record<string, unknown>;
+async function cleanPhoto(file: FormDataEntryValue, shared: boolean) {
+  if (typeof file === "string" || file.type !== "image/jpeg" || file.size > LIMITS.photoBytes)
+    return null;
+  const bytes = Buffer.from(await file.arrayBuffer());
+  if (bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff) return null;
+
+  // Decode and re-encode on the server, too. Never store original metadata or filenames.
+  const { default: sharp } = await import("sharp");
   try {
-    body = await req.json();
+    const image = sharp(bytes, { limitInputPixels: LIMITS.photoEdge ** 2, failOn: "warning" }).autoOrient();
+    const jpeg = await image.clone()
+      .resize(LIMITS.photoEdge, LIMITS.photoEdge, { fit: "inside", withoutEnlargement: true })
+      .jpeg({ quality: 82 }).toBuffer();
+    const thumbnail = shared
+      ? await image.resize(240, 240, { withoutEnlargement: true }).jpeg().toBuffer()
+      : null;
+    return { jpeg, thumbnail, publicId: shared ? randomUUID() : null };
   } catch {
-    return bad("The request was not valid JSON.");
+    return null;
+  }
+}
+
+export async function POST(req: Request) {
+  const tooLarge = () => bad("This visit is too large. Try removing a photo.", 413);
+  if (Number(req.headers.get("content-length")) > MAX_REQUEST_BYTES) return tooLarge();
+
+  let received = 0;
+  let body: Record<string, unknown>;
+  let files: FormDataEntryValue[] = [];
+  try {
+    // Limit chunked uploads too, before parsing or buffering the whole form.
+    const stream = req.body?.pipeThrough(new TransformStream({
+      transform(chunk, controller) {
+        received += chunk.byteLength;
+        if (received > MAX_REQUEST_BYTES) throw new RangeError("Visit too large");
+        controller.enqueue(chunk);
+      },
+    }));
+    const type = req.headers.get("content-type") ?? "";
+    const payload = new Response(stream, { headers: { "content-type": type } });
+    if (type.startsWith("multipart/form-data")) {
+      const form = await payload.formData();
+      files = form.getAll("photo");
+      if (!files.length || files.length > LIMITS.photos)
+        return bad(`Attach between 1 and ${LIMITS.photos} photos.`);
+      body = JSON.parse(String(form.get("entry")));
+    } else {
+      body = await payload.json();
+    }
+    if (!body || typeof body !== "object" || Array.isArray(body)) return bad("Invalid visit.");
+  } catch {
+    if (received > MAX_REQUEST_BYTES) return tooLarge();
+    return bad("We couldn’t read this visit. Please try again.");
   }
 
   const today = parkToday();
@@ -106,14 +154,36 @@ export async function POST(req: Request) {
       return bad("Lots of reports from this device in the last hour. Try again later.", 429);
   }
 
-  await q(
-    `insert into entries
+  const photos = [];
+  for (const file of files) {
+    const photo = await cleanPhoto(file, body.sharePhotos === true);
+    if (!photo) return bad(`Remove or replace photo ${photos.length + 1} and try again.`);
+    photos.push(photo);
+  }
+
+  const insert = `insert into entries
       (visit_date, start_time, end_time, people, people_with_dogs, dogs,
        name, email, phone, lat, lng, accuracy_m, distance_m, ip_hash, user_agent, flags)
-     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
-    [date, start, end, people, withDogs, dogs, name, email, phone,
-     lat, lng, accuracy, distance, ipHash, ua, flags],
-  );
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`;
+  const fields = [date, start, end, people, withDogs, dogs, name, email, phone,
+    lat, lng, accuracy, distance, ipHash, ua, flags];
+  if (!photos.length) {
+    await q(insert, fields);
+  } else {
+    // One statement commits the count and all attachments together on both databases.
+    const params: unknown[] = [...fields];
+    const rows = photos.map(({ jpeg, thumbnail, publicId }, i) => {
+      const n = params.length;
+      params.push(jpeg, thumbnail, publicId);
+      return `(${i + 1}, $${n + 1}::bytea, $${n + 2}::bytea, $${n + 3}::uuid)`;
+    });
+    await q(
+      `with saved as (${insert} returning id)
+       insert into entry_photos (entry_id, position, jpeg, thumbnail, public_id)
+       select saved.id, photo.* from saved cross join (values ${rows.join(",")}) as photo`,
+      params,
+    );
+  }
 
   return Response.json({ ok: true }, { status: 201 });
 }

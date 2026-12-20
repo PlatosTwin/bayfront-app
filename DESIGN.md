@@ -19,5 +19,6 @@ Neighbors count people and dogs outdoors, often with one hand. Keep the three co
 - Keep tap targets at least 44px tall. Each number can be entered directly with the numeric keyboard. Allow pinch zoom.
 - Use park time and a short list of valid dates. Stack the date above the times on the narrowest phones. Leave enough space for iPhone safe areas.
 - Keep contact and location in one optional disclosure. Save stays in the flow so it never covers a field. Preserve unfinished visits across views and start each new visit with empty private fields.
+- Keep camera and library actions visible on phones. Separate the remove target from the center of each preview. Show the sharing switch after the first attachment and default it to off. Only shared photos appear under a public count.
 - Use the same visual scale for each day in a chart. A bar shows the highest single report for the selected measure. A blank day means no report. A zero means someone reported zero dogs.
 - Align all visit timelines from midnight to midnight, with a shared scale and ticks every six hours. On phones, give the tracks the full row so the labels stay readable.

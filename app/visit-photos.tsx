@@ -1,0 +1,199 @@
+import { useEffect, useRef, useState } from "react";
+import { LIMITS } from "@/lib/park";
+import { Icon } from "./icons";
+
+export type VisitPhotos = { files: Blob[]; shared: boolean; busy: boolean };
+
+// Let the phone decode its native formats and apply the camera orientation.
+// Draw one image at a time so a batch never needs ten full-size canvases.
+async function preparePhoto(file: File) {
+  if (!file.size || file.size > 32_000_000 || file.type === "image/svg+xml")
+    throw new Error("Unsupported photo");
+
+  const image = new Image();
+  const canvas = document.createElement("canvas");
+  const url = URL.createObjectURL(file);
+  try {
+    image.src = url;
+    await image.decode();
+    const edge = Math.max(image.naturalWidth, image.naturalHeight);
+    const context = canvas.getContext("2d");
+    if (!context || !edge) throw new Error("Could not read photo");
+
+    for (const [size, quality] of [[LIMITS.photoEdge, 0.84], [1200, 0.74], [960, 0.7], [720, 0.62]]) {
+      const scale = Math.min(1, size / edge);
+      canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+      canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+      context.fillStyle = "#fff";
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      context.drawImage(image, 0, 0, canvas.width, canvas.height);
+      const jpeg = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, "image/jpeg", quality));
+      if (jpeg && jpeg.size <= LIMITS.photoBytes) return jpeg;
+    }
+    throw new Error("Could not resize photo");
+  } finally {
+    canvas.width = canvas.height = 0;
+    image.removeAttribute("src");
+    URL.revokeObjectURL(url);
+  }
+}
+
+export function PhotoPicker({ value, onChange }: {
+  value: VisitPhotos; onChange: (next: VisitPhotos) => void;
+}) {
+  const camera = useRef<HTMLInputElement>(null);
+  const library = useRef<HTMLInputElement>(null);
+  const [message, setMessage] = useState("");
+  const { files, busy, shared } = value;
+  const full = files.length >= LIMITS.photos;
+
+  async function add(event: React.ChangeEvent<HTMLInputElement>) {
+    const selection = Array.from(event.currentTarget.files ?? []);
+    event.currentTarget.value = ""; // Let the user choose the same photo again.
+    if (!selection.length || busy) return;
+    const remaining = LIMITS.photos - files.length;
+    if (selection.length > remaining) {
+      setMessage(`Choose up to ${remaining} ${files.length ? "more " : ""}${remaining === 1 ? "photo" : "photos"}.`);
+      return;
+    }
+
+    setMessage("");
+    onChange({ ...value, busy: true });
+    const added: Blob[] = [];
+    for (const file of selection) {
+      try {
+        added.push(await preparePhoto(file));
+      } catch {
+        setMessage("Some photos couldn’t be added. Try a smaller photo or a JPEG.");
+      }
+    }
+    onChange({ ...value, files: [...files, ...added], busy: false });
+  }
+
+  function remove(index: number) {
+    setMessage("");
+    const next = files.filter((_, i) => i !== index);
+    onChange({ ...value, files: next, shared: next.length > 0 && shared });
+  }
+
+  return (
+    <fieldset className="photos" aria-label="Optional visit photos" disabled={busy}>
+      <input ref={camera} type="file" accept="image/*" capture="environment" hidden onChange={add} />
+      <input ref={library} type="file" accept="image/*" multiple hidden onChange={add} />
+      {!full && (
+        <div className="photo-actions">
+          <button type="button" className="take-photo" onClick={() => camera.current?.click()}>
+            <Icon name="camera" size={21} /> Take photo
+          </button>
+          <button type="button" onClick={() => library.current?.click()}>
+            <Icon name="image" size={21} /> Add photos
+            <span>Optional</span>
+            <Icon name="plus" size={18} />
+          </button>
+        </div>
+      )}
+      <div role="status" className="photo-status">
+        {busy ? "Preparing photos…" : files.length > 0 ? `${files.length} of ${LIMITS.photos} photos` : null}
+      </div>
+      {message && <p role="alert" className="error">{message}</p>}
+      {files.length > 0 && (
+        <div className="attachments">
+          <PhotoGrid photos={files} onRemove={remove} />
+          <div className="switch-row">
+            <span id="share-label">Show photos in Past days</span>
+            <button type="button" role="switch" aria-checked={shared}
+              aria-labelledby="share-label" aria-describedby="share-hint"
+              onClick={() => onChange({ ...value, shared: !shared })} />
+          </div>
+          <p className="hint" id="share-hint">
+            {shared ? "Anyone can see these photos. Share only with permission." : "Only organizers can see these photos."}
+          </p>
+        </div>
+      )}
+    </fieldset>
+  );
+}
+
+// Drafts use local blobs. Past days receives only public IDs.
+function PhotoImage({ photo, small = false }: { photo: string | Blob; small?: boolean }) {
+  const ref = useRef<HTMLImageElement>(null);
+  useEffect(() => {
+    if (typeof photo === "string" || !ref.current) return;
+    const url = URL.createObjectURL(photo);
+    ref.current.src = url;
+    return () => URL.revokeObjectURL(url);
+  }, [photo]);
+
+  const src = typeof photo === "string" ? `/api/photos/${photo}${small ? "?thumb" : ""}` : undefined;
+  // eslint-disable-next-line @next/next/no-img-element -- local object URLs or already sized JPEGs
+  return <img ref={ref} src={src} alt="" loading={small ? "lazy" : "eager"} />;
+}
+
+export function PhotoGrid({ photos, onRemove }: {
+  photos: (string | Blob)[]; onRemove?: (i: number) => void;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const swipe = useRef<{ x: number; y: number } | null>(null);
+  const [index, setIndex] = useState<number | null>(null);
+  const count = photos.length;
+
+  function step(direction: number) {
+    setIndex(current => current === null ? null : (current + count + direction) % count);
+  }
+
+  return (
+    <>
+      <div className="photo-grid">
+        {photos.map((photo, i) => (
+          <div className="photo-tile" key={typeof photo === "string" ? photo : i}>
+            <button type="button" aria-label={`View photo ${i + 1} of ${count}`}
+              onClick={() => { setIndex(i); dialog.current?.showModal(); }}>
+              <PhotoImage photo={photo} small />
+            </button>
+            {onRemove && (
+              <button type="button" className="remove-photo" aria-label={`Remove photo ${i + 1}`}
+                onClick={() => onRemove(i)}>
+                <Icon name="close" size={22} />
+              </button>
+            )}
+          </div>
+        ))}
+      </div>
+      <dialog className="photo-viewer" ref={dialog} aria-label="Visit photos" onClose={() => setIndex(null)}
+        onClick={e => { if (e.target === e.currentTarget) dialog.current?.close(); }}
+        onTouchStart={e => {
+          const finger = e.touches[0];
+          swipe.current = e.touches.length === 1 ? { x: finger.clientX, y: finger.clientY } : null;
+        }}
+        onTouchEnd={e => {
+          const start = swipe.current;
+          swipe.current = null;
+          if (!start || count < 2 || window.visualViewport?.scale !== 1) return;
+          const finger = e.changedTouches[0];
+          const dx = finger.clientX - start.x;
+          if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(finger.clientY - start.y))
+            step(dx < 0 ? 1 : -1);
+        }}
+        onKeyDown={e => {
+          if (e.key === "ArrowLeft") step(-1);
+          if (e.key === "ArrowRight") step(1);
+        }}>
+        <button type="button" aria-label="Close photo" onClick={() => dialog.current?.close()}>
+          <Icon name="close" size={26} />
+        </button>
+        {index !== null && (
+          <>
+            <PhotoImage key={index} photo={photos[index]} />
+            {count > 1 && (
+              <div className="photo-controls">
+                <button type="button" aria-label="Previous photo" onClick={() => step(-1)}><Icon name="down" /></button>
+                <span role="status">{index + 1} of {count}</span>
+                <button type="button" aria-label="Next photo" onClick={() => step(1)}><Icon name="down" /></button>
+              </div>
+            )}
+          </>
+        )}
+      </dialog>
+    </>
+  );
+}

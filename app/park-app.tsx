@@ -4,8 +4,9 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { addDays, LIMITS, PARK } from "@/lib/park";
 import { Icon, type IconName } from "./icons";
 import ParkHeader from "./park-header";
+import { PhotoGrid, PhotoPicker, type VisitPhotos } from "./visit-photos";
 
-type Entry = { start: string; end: string; people: number; peopleWithDogs: number; dogs: number };
+type Entry = { start: string; end: string; people: number; peopleWithDogs: number; dogs: number; photos: string[] };
 type Day = { date: string; reports: number; peakPeople: number; peakDogs: number; entries: Entry[] };
 type DaysResponse = { today: string; from: string; days: Day[] };
 
@@ -78,7 +79,7 @@ export default function ParkApp() {
           )}
         </main>
         <footer className="foot">
-          <Icon name="lock" size={15} /> Only counts and visit times are public.
+          <Icon name="lock" size={15} /> Contact details and location stay private.
         </footer>
       </div>
     </>
@@ -118,6 +119,7 @@ function LogForm({ onNewVisit, draft, setDraft }: {
   const [people, setPeople] = useState(0);
   const [withDogs, setWithDogs] = useState(0);
   const [dogs, setDogs] = useState(0);
+  const [photos, setPhotos] = useState<VisitPhotos>({ files: [], shared: false, busy: false });
   const [loc, setLoc] = useState<LocState>({ kind: "off" });
   const [status, setStatus] = useState<"idle" | "sending" | "done">("idle");
   const [error, setError] = useState<FormError | null>(null);
@@ -169,7 +171,7 @@ function LogForm({ onNewVisit, draft, setDraft }: {
 
   const submit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (sending) return;
+    if (sending || photos.busy) return;
     const form = e.currentTarget;
     const details = new FormData(form);
     const email = String(details.get("email") ?? "").trim();
@@ -196,14 +198,20 @@ function LogForm({ onNewVisit, draft, setDraft }: {
     setError(null);
     if (loc.kind === "asking") setLoc({ kind: "off" });
     try {
+      const entry = JSON.stringify({
+        date, start, end, people, peopleWithDogs: withDogs, dogs,
+        name: details.get("name"), email, phone: details.get("phone"),
+        location: loc.kind === "on" ? loc.loc : null,
+        sharePhotos: photos.shared,
+      });
+      const payload = new FormData();
+      payload.set("entry", entry);
+      photos.files.forEach(file => payload.append("photo", file, "photo.jpg"));
       const res = await fetch("/api/entries", {
         method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          date, start, end, people, peopleWithDogs: withDogs, dogs,
-          name: details.get("name"), email, phone: details.get("phone"),
-          location: loc.kind === "on" ? loc.loc : null,
-        }),
+        ...(photos.files.length
+          ? { body: payload }
+          : { body: entry, headers: { "content-type": "application/json" } }),
       });
       if (!res.ok) {
         const j = await res.json().catch(() => ({}));
@@ -227,6 +235,9 @@ function LogForm({ onNewVisit, draft, setDraft }: {
         <h2>Count saved</h2>
         <p>{fmtDate(date, { month: "long", day: "numeric" })} · {fmtRange(start, end)}</p>
         <p className="receipt">{plural(people, "person", "people")} · {withDogs} with dogs · {plural(dogs, "dog")}</p>
+        {photos.files.length > 0 && (
+          <p>{plural(photos.files.length, "photo")} {photos.shared ? "shared in Past days" : "saved for organizers only"}</p>
+        )}
         <button className="btn primary" onClick={onNewVisit}>Log another visit</button>
         <a className="btn" href="#past">See past days</a>
       </section>
@@ -276,39 +287,42 @@ function LogForm({ onNewVisit, draft, setDraft }: {
           {(fieldError("people") || fieldError("peopleWithDogs")) && problem}
         </section>
 
-        <details className="card optional">
-          <summary>
-            <Icon name="user" size={21} />
-            Contact &amp; location
-            <span>{loc.kind === "on" ? "Location on" : "Optional"}</span>
-            <Icon name="down" size={18} />
-          </summary>
-          <div className="contact">
-            <p className="hint">Only the organizers can see these details. You can skip any of them.</p>
-            <label className="field">Name<input name="name" autoComplete="name" maxLength={120} /></label>
-            <label className="field">
-              Email
-              <input name="email" type="email" autoComplete="email" maxLength={200}
-                aria-invalid={fieldError("email")} aria-describedby={fieldError("email") ? "error" : undefined} />
-            </label>
-            {fieldError("email") && problem}
-            <label className="field">Phone<input name="phone" type="tel" autoComplete="tel" maxLength={40} /></label>
-            <div className="location">
-              <span><Icon name="pin" /> Share current location</span>
-              <button type="button" role="switch" aria-checked={loc.kind === "on" || loc.kind === "asking"}
-                aria-label="Share current location" onClick={toggleLocation} />
+        <section className="card extras" aria-label="Optional details">
+          <PhotoPicker value={photos} onChange={next => { edit(); setPhotos(next); }} />
+          <details className="optional">
+            <summary>
+              <Icon name="user" size={21} />
+              Contact &amp; location
+              <span>{loc.kind === "on" ? "Location on" : "Optional"}</span>
+              <Icon name="down" size={18} />
+            </summary>
+            <div className="contact">
+              <p className="hint">Only the organizers can see these details. You can skip any of them.</p>
+              <label className="field">Name<input name="name" autoComplete="name" maxLength={120} /></label>
+              <label className="field">
+                Email
+                <input name="email" type="email" autoComplete="email" maxLength={200}
+                  aria-invalid={fieldError("email")} aria-describedby={fieldError("email") ? "error" : undefined} />
+              </label>
+              {fieldError("email") && problem}
+              <label className="field">Phone<input name="phone" type="tel" autoComplete="tel" maxLength={40} /></label>
+              <div className="switch-row">
+                <span><Icon name="pin" /> Share current location</span>
+                <button type="button" role="switch" aria-checked={loc.kind === "on" || loc.kind === "asking"}
+                  aria-label="Share current location" onClick={toggleLocation} />
+              </div>
+              <p role="status" className="hint">
+                {loc.kind === "asking" ? "Getting your location…" :
+                  loc.kind === "error" ? "Location unavailable. You can still save your count." :
+                  "This helps organizers check that counts come from the park."}
+              </p>
             </div>
-            <p role="status" className="hint">
-              {loc.kind === "asking" ? "Getting your location…" :
-                loc.kind === "error" ? "Location unavailable. You can still save your count." :
-                "This helps organizers check that counts come from the park."}
-            </p>
-          </div>
-        </details>
+          </details>
+        </section>
         {error && !error.field && problem}
-        <button className="btn primary save" type="submit">
-          {!sending && loc.kind !== "asking" && <Icon name="check" size={22} />}
-          {sending ? "Saving…" : loc.kind === "asking" ? "Save without location" : "Save count"}
+        <button className="btn primary save" type="submit" disabled={photos.busy}>
+          {!sending && !photos.busy && loc.kind !== "asking" && <Icon name="check" size={22} />}
+          {photos.busy ? "Preparing photos…" : sending ? "Saving…" : loc.kind === "asking" ? "Save without location" : "Save count"}
         </button>
       </fieldset>
     </form>
@@ -510,6 +524,7 @@ function DayCard({ day, today }: { day: Day; today: string }) {
                 <span>{entry.peopleWithDogs} with dogs</span>
                 <span>{plural(entry.dogs, "dog")}</span>
               </div>
+              {!!entry.photos?.length && <PhotoGrid photos={entry.photos} />}
             </li>
           );
         })}

@@ -2,7 +2,7 @@ import { connection } from "next/server";
 import { db } from "@/lib/db";
 import { addDays, parkToday } from "@/lib/park";
 
-// Public counts. Never returns names, contact details, location or device data.
+// Only photos explicitly shared with the public have a public_id.
 
 type Row = {
   date: string;
@@ -11,6 +11,7 @@ type Row = {
   people: number;
   people_with_dogs: number;
   dogs: number;
+  photos: string[];
 };
 
 export async function GET(req: Request) {
@@ -23,7 +24,10 @@ export async function GET(req: Request) {
   const q = await db();
   const rows = (await q(
     `select visit_date::text as date, start_time, end_time,
-            people, people_with_dogs, dogs
+            people, people_with_dogs, dogs,
+            array(select public_id::text from entry_photos
+                  where entry_id = entries.id and public_id is not null
+                  order by position) as photos
      from entries
      where visit_date >= $1
      order by visit_date desc, start_time asc, end_time asc`,
@@ -48,6 +52,7 @@ export async function GET(req: Request) {
       people: r.people,
       peopleWithDogs: r.people_with_dogs,
       dogs: r.dogs,
+      photos: r.photos,
     })),
   }));
 
