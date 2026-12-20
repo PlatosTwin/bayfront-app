@@ -389,10 +389,23 @@ function Loading() {
 // ---------- past days ----------
 
 const DAY_MINUTES = 24 * 60;
+type Metric = "peakPeople" | "peakDogs";
+
+function peakLabel(day: Day, metric: Metric) {
+  return metric === "peakPeople" ? plural(day.peakPeople, "person", "people") : plural(day.peakDogs, "dog");
+}
+
+function durationLabel(minutes: number) {
+  if (minutes < 60) return `${minutes} min`;
+  const rest = minutes % 60;
+  return `${Math.floor(minutes / 60)} hr${rest ? ` ${rest} min` : ""}`;
+}
 
 function PastDays() {
   const [data, setData] = useState<DaysResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [metric, setMetric] = useState<Metric>("peakPeople");
+  const [selected, setSelected] = useState<string | null>(null);
 
   const [attempt, setAttempt] = useState(0);
 
@@ -436,10 +449,10 @@ function PastDays() {
   }
 
   return (
-    <div className="stack">
-      <Chart data={data} />
-      {data.days.map((d) => (
-        <DayCard key={d.date} day={d} today={data.today} />
+    <div className="stack history">
+      <Chart data={data} metric={metric} setMetric={setMetric} selected={selected} select={setSelected} />
+      {data.days.filter(day => !selected || day.date === selected).map((d) => (
+        <DayCard key={selected ? "selected-" + d.date : d.date} day={d} today={data.today} metric={metric} selected={!!selected} />
       ))}
     </div>
   );
@@ -449,12 +462,19 @@ function shortDate(iso: string) {
   return fmtDate(iso, { month: "short", day: "numeric" });
 }
 
-function Chart({ data }: { data: DaysResponse }) {
-  const [metric, setMetric] = useState<"peakPeople" | "peakDogs">("peakPeople");
+function Chart({ data, metric, setMetric, selected, select }: {
+  data: DaysResponse; metric: Metric; setMetric: (metric: Metric) => void;
+  selected: string | null; select: (date: string | null) => void;
+}) {
+  const [preview, setPreview] = useState<string | null>(null);
   const byDate = new Map(data.days.map(d => [d.date, d]));
   const dates = Array.from({ length: 14 }, (_, i) => addDays(data.today, i - 13));
   const max = Math.max(1, ...dates.map(d => byDate.get(d)?.[metric] ?? 0));
   const reports = dates.reduce((sum, d) => sum + (byDate.get(d)?.reports ?? 0), 0);
+  const active = byDate.get(preview ?? selected ?? "");
+  const peak = active?.entries.find(entry =>
+    (metric === "peakPeople" ? entry.people : entry.dogs) === active[metric]
+  );
 
   return (
     <section className="card chart-card">
@@ -467,72 +487,118 @@ function Chart({ data }: { data: DaysResponse }) {
       </div>
       <p className="hint">Highest count in a single visit each day</p>
       {reports ? (
-        <ul className="chart" aria-label={metric === "peakPeople" ? "Most people" : "Most dogs"}>
+        <ul className="chart" aria-label={metric === "peakPeople" ? "Most people" : "Most dogs"}
+          onPointerLeave={() => setPreview(null)}
+          onKeyDown={e => {
+            if (e.key === "Escape") {
+              setPreview(null);
+              select(null);
+            }
+            if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+            const buttons = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>("button:enabled"));
+            const i = buttons.indexOf(e.target as HTMLButtonElement);
+            buttons[i + (e.key === "ArrowRight" ? 1 : -1)]?.focus();
+          }}>
           {dates.map(date => {
-            const count = byDate.get(date)?.[metric];
-            const label = `${shortDate(date)}: ${count ?? "No reports"}`;
+            const day = byDate.get(date);
+            const count = day?.[metric];
+            const label = day ? `${peakLabel(day, metric)}, ${plural(day.reports, "report")}` : "No reports";
             return (
-              <li key={date} title={label} aria-label={label}>
-                <div className={count ? "bar" : "bar baseline"} style={{ height: count ? `${100 * count / max}%` : undefined }}>
-                  <span>{count}</span>
-                </div>
-                <time dateTime={date}>{Number(date.slice(-2))}</time>
+              <li key={date} onPointerEnter={e => {
+                if (e.pointerType === "mouse") setPreview(day ? date : null);
+              }}>
+                <button type="button" disabled={!day} aria-pressed={date === selected}
+                  aria-label={`${shortDate(date)}, ${label}`}
+                  className={active?.date === date ? "highlight" : undefined}
+                  onFocus={e => { if (e.currentTarget.matches(":focus-visible")) setPreview(date); }}
+                  onBlur={() => setPreview(null)}
+                  onClick={() => {
+                    setPreview(null);
+                    select(date === selected ? null : date);
+                  }}>
+                  <span className="bar" style={{ height: `${100 * (count ?? 0) / max}%` }}>
+                    <span>{count}</span>
+                  </span>
+                  <time dateTime={date}>{Number(date.slice(-2))}</time>
+                </button>
               </li>
             );
           })}
         </ul>
       ) : <p className="no-reports">No visits in the past 14 days.</p>}
-      <p className="chart-caption">
-        <span>{shortDate(dates[0])} – {shortDate(data.today)}</span>
-        <span>{plural(reports, "report")}</span>
-      </p>
+      <div className="chart-caption">
+        <Icon name={active ? (metric === "peakPeople" ? "people" : "paw") : "calendar"} size={23} />
+        <div role="status" aria-atomic="true">
+          <strong>
+            {active ? fmtDate(active.date, { weekday: "short", month: "short", day: "numeric" })
+              : `${shortDate(dates[0])} – ${shortDate(data.today)}`}
+            {" · "}{plural(active?.reports ?? reports, "report")}
+          </strong>
+          {active && peak ? (
+            <span>{peakLabel(active, metric)} · {fmtRange(peak.start, peak.end)}</span>
+          ) : reports ? <span>Select a day to see its reports.</span> : null}
+        </div>
+        {selected && <button type="button" onClick={() => select(null)}>All days <Icon name="close" size={16} /></button>}
+      </div>
     </section>
   );
 }
 
-function DayCard({ day, today }: { day: Day; today: string }) {
+function DayCard({ day, today, metric, selected }: {
+  day: Day; today: string; metric: Metric; selected: boolean;
+}) {
+  const [collapsed, setCollapsed] = useState(false);
   const title = day.date === today ? "Today" : day.date === addDays(today, -1) ? "Yesterday"
     : fmtDate(day.date, { weekday: "long" });
 
   return (
-    <section className="card day-card">
-      <div className="day-head">
-        <h2>{title}, {shortDate(day.date)}</h2>
-        <span>{plural(day.reports, "report")}</span>
-      </div>
-      {day.reports > 1 && <p className="hint">Peak of {plural(day.peakPeople, "person", "people")}</p>}
-      <div className="timeline-head" aria-hidden="true">
-        <span>Visit time</span>
-        <div className="time-scale">
-          <span>12 AM</span>
-          <span>6 AM</span>
-          <span>Noon</span>
-          <span>6 PM</span>
-          <span>12 AM</span>
+    <section className={`card day-card${selected ? " selected" : ""}`}>
+      <h2>
+        <button className="day-head" aria-expanded={!collapsed}
+          aria-controls={`reports-${day.date}`} onClick={() => setCollapsed(!collapsed)}>
+          <span>{title}, {shortDate(day.date)}
+            {(day.reports > 1 || collapsed) && <small>Peak of {peakLabel(day, metric)}</small>}
+          </span>
+          <span className="report-badge">{plural(day.reports, "report")}</span>
+          <Icon name="down" size={17} />
+        </button>
+      </h2>
+      <div id={`reports-${day.date}`} hidden={collapsed}>
+        <div className="timeline-head" aria-hidden="true">
+          <span>Visit time</span>
+          <div className="time-scale">
+            <span>12 AM</span>
+            <span>6 AM</span>
+            <span>Noon</span>
+            <span>6 PM</span>
+            <span>12 AM</span>
+          </div>
+          <span>Duration</span>
         </div>
-      </div>
-      <ul className="entries">
-        {day.entries.map((entry, i) => {
-          const start = minutes(entry.start);
-          const duration = minutes(entry.end) - start;
-          return (
-            <li key={i}>
-              <div className="report-time">
-                <span>{fmtRange(entry.start, entry.end)}</span>
-                <div className="track" aria-hidden="true">
-                  <div style={{ left: `${100 * start / DAY_MINUTES}%`, width: `${100 * duration / DAY_MINUTES}%` }} />
+        <ul className="entries">
+          {day.entries.map((entry, i) => {
+            const start = minutes(entry.start);
+            const duration = minutes(entry.end) - start;
+            return (
+              <li key={i}>
+                <div className="report-time">
+                  <span>{fmtRange(entry.start, entry.end)}</span>
+                  <span className="duration">{durationLabel(duration)}</span>
+                  <div className="track" aria-hidden="true">
+                    <div style={{ left: `${100 * start / DAY_MINUTES}%`, width: `${100 * duration / DAY_MINUTES}%` }} />
+                  </div>
                 </div>
-              </div>
-              <div className="counts">
-                <span>{plural(entry.people, "person", "people")}</span>
-                <span>{entry.peopleWithDogs} with dogs</span>
-                <span>{plural(entry.dogs, "dog")}</span>
-              </div>
-              {!!entry.photos?.length && <PhotoGrid photos={entry.photos} />}
-            </li>
-          );
-        })}
-      </ul>
+                <div className="counts">
+                  <span><b>{entry.people}</b> {entry.people === 1 ? "person" : "people"}</span>
+                  <span><b>{entry.peopleWithDogs}</b> with dogs</span>
+                  <span><b>{entry.dogs}</b> {entry.dogs === 1 ? "dog" : "dogs"}</span>
+                </div>
+                {!!entry.photos?.length && <PhotoGrid photos={entry.photos} />}
+              </li>
+            );
+          })}
+        </ul>
+      </div>
     </section>
   );
 }
