@@ -104,12 +104,22 @@ fieldset { min-inline-size: 0; padding: 0; border: 0; }
 .hint, .message p { color: var(--muted); font-size: 15px; }
 .foot {
   color: var(--muted);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
+  display: grid;
+  justify-items: center;
   font-size: 13px;
   margin-top: 16px;
+}
+.foot p, .foot a {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.foot a {
+  min-height: 44px;
+  color: var(--green);
+  font-size: 14px;
+  font-weight: 600;
+  text-underline-offset: 3px;
 }
 
 /* Visit date and time */

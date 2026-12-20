@@ -79,7 +79,11 @@ export default function ParkApp() {
           )}
         </main>
         <footer className="foot">
-          <Icon name="lock" size={15} /> Contact details and location stay private.
+          <p><Icon name="lock" size={15} /> Contact details and location stay private.</p>
+          <a href="https://www.savebayfrontdogpark.org/" target="_blank" rel="noopener noreferrer"
+            aria-label="Save Bayfront Dog Park (opens in a new tab)">
+            Save Bayfront Dog Park <Icon name="external" size={15} />
+          </a>
         </footer>
       </div>
     </>
