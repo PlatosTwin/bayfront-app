@@ -1,8 +1,16 @@
-# Design
+# Bayfront Park Count
 
-- Phone first and used outdoors with one thumb. The three +/- counters are the main element.
-- One column, 560px wide at most, on every screen size.
-- Colors: warm off-white ground `#f5f3ee`, white cards, dark ink `#13201b`, one marsh-green accent `#1d5a48`, used for main actions, bars and timeline segments. Red only for errors.
-- Type: the system font (San Francisco on Apple devices). Numbers use tabular figures.
-- Cards have a 1px border and a short shadow. The corner radius is 14px, and 10px for inputs.
-- Motion: only a small press effect on the steppers and a loading shimmer. Both turn off when the system asks for reduced motion.
+Neighbors count people and dogs outdoors, often with one hand. Keep the three counters and Save count together. Use one column up to 560px wide. The illustrated shoreline in `public/bayfront.svg` spans the screen. The app and QR sign share the same heading and artwork.
+
+## Color and type
+
+- Use warm off-white `#f5f4ee` behind white cards, dark ink `#152922` for text and marsh green `#185844` for actions, selection and chart bars. Reserve red for errors.
+- Use the system font with tabular figures. Keep input text at 16px or larger. The park name is the largest type on screen.
+- Cards use a 1px border, a short shadow and 16px corners. Inputs have 10px corners. Only repeated presses and loading indicators use motion. Respect reduced motion.
+
+## Interaction
+
+- Keep tap targets at least 44px tall. Each number can be entered directly with the numeric keyboard. Allow pinch zoom.
+- Use park time and a short list of valid dates. Stack the date above the times on the narrowest phones. Leave enough space for iPhone safe areas.
+- Keep contact and location in one optional disclosure. Save stays in the flow so it never covers a field. Preserve unfinished visits across views and start each new visit with empty private fields.
+- Use the same visual scale for each day in a chart. A bar shows the highest single report for the selected measure. A blank day means no report. A zero means someone reported zero dogs.

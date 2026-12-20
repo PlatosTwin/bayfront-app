@@ -1,39 +1,21 @@
 "use client";
 
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
-
-type Tab = "log" | "past";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { addDays, LIMITS, PARK } from "@/lib/park";
+import { Icon, type IconName } from "./icons";
+import ParkHeader from "./park-header";
 
 type Entry = { start: string; end: string; people: number; peopleWithDogs: number; dogs: number };
 type Day = { date: string; reports: number; peakPeople: number; peakDogs: number; entries: Entry[] };
 type DaysResponse = { today: string; from: string; days: Day[] };
 
-type Loc = { lat: number; lng: number; accuracy: number };
 type LocState =
-  | { kind: "off" }
-  | { kind: "asking" }
-  | { kind: "on"; loc: Loc }
-  | { kind: "error"; message: string };
-
-// ---------- small helpers ----------
-
-const pad = (n: number) => String(n).padStart(2, "0");
-
-function localDate(d: Date) {
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-}
-
-function roundedTime(d: Date, minusMinutes = 0) {
-  const t = new Date(d.getTime() - minusMinutes * 60000);
-  const m = Math.floor(t.getMinutes() / 15) * 15;
-  return `${pad(t.getHours())}:${pad(m)}`;
-}
+  | { kind: "off" | "asking" | "error" }
+  | { kind: "on"; loc: { lat: number; lng: number; accuracy: number } };
 
 function fmtTime(hhmm: string) {
-  const [h, m] = hhmm.split(":").map(Number);
-  const suffix = h < 12 ? "am" : "pm";
-  const h12 = h % 12 === 0 ? 12 : h % 12;
-  return m === 0 ? `${h12}${suffix}` : `${h12}:${pad(m)}${suffix}`;
+  const [h, m] = hhmm.split(":");
+  return `${Number(h) % 12 || 12}:${m} ${Number(h) < 12 ? "AM" : "PM"}`;
 }
 
 function fmtRange(a: string, b: string) {
@@ -44,12 +26,6 @@ function fmtDate(iso: string, opts: Intl.DateTimeFormatOptions) {
   return new Date(`${iso}T12:00:00`).toLocaleDateString("en-US", opts);
 }
 
-function addDays(iso: string, n: number) {
-  const d = new Date(`${iso}T12:00:00`);
-  d.setDate(d.getDate() + n);
-  return localDate(d);
-}
-
 function minutes(hhmm: string) {
   const [h, m] = hhmm.split(":").map(Number);
   return h * 60 + m;
@@ -57,300 +33,344 @@ function minutes(hhmm: string) {
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-// ---------- app ----------
-
 function subscribeHash(cb: () => void) {
   window.addEventListener("hashchange", cb);
   return () => window.removeEventListener("hashchange", cb);
 }
-const noop = () => () => {};
+
+function currentView() {
+  return location.hash === "#past" ? "past" : "log";
+}
 
 export default function ParkApp() {
-  const tab = useSyncExternalStore<Tab>(
-    subscribeHash,
-    () => (location.hash === "#past" ? "past" : "log"),
-    () => "log",
-  );
-  // True only in the browser, so the form can read the visitor's clock.
-  const mounted = useSyncExternalStore(noop, () => true, () => false);
+  const view = useSyncExternalStore(subscribeHash, currentView, () => null);
+  const [visit, setVisit] = useState(0);
+  const [draft, setDraft] = useState(false);
 
-  const go = (t: Tab) => {
-    location.hash = t;
-    window.scrollTo({ top: 0 });
-  };
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [view, visit]);
 
   return (
-    <div className="shell">
-      <header className="top">
-        <div className="brand">
-          <span className="mark" aria-hidden>
-            <svg viewBox="0 0 24 24" width="18" height="18">
-              <path d="M3 17c2.5-2 4.5-2 7 0s4.5 2 7 0 3.5-1.6 4-2" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
-              <path d="M8 11.5 12 5l4 6.5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-          </span>
-          <div>
-            <h1>Bayfront Park Count</h1>
-            <p className="sub">Who uses the park, counted by neighbors</p>
-          </div>
-        </div>
-        <nav className="tabs" role="tablist" aria-label="Sections">
-          <button role="tab" aria-selected={tab === "log"} className={tab === "log" ? "on" : ""} onClick={() => go("log")}>
-            Log a visit
-          </button>
-          <button role="tab" aria-selected={tab === "past"} className={tab === "past" ? "on" : ""} onClick={() => go("past")}>
-            Past days
-          </button>
+    <>
+      <ParkHeader />
+      <div className="shell">
+        <nav className="tabs" aria-label="Park counts">
+          <a href="#log" aria-current={view !== "past" ? "page" : undefined}>
+            <Icon name="log" /> Log a visit
+          </a>
+          <a href="#past" aria-current={view === "past" ? "page" : undefined}>
+            <Icon name="chart" /> Past days
+          </a>
         </nav>
-      </header>
-
-      <main>{tab === "past" ? <PastDays /> : mounted ? <LogForm onSeePast={() => go("past")} /> : null}</main>
-
-      <footer className="foot">
-        <p>Bayfront Park, Mill Valley · Off-leash and bike-free</p>
-      </footer>
-    </div>
+        <main>
+          {view === null ? <Loading /> : (
+            <>
+              {/* Keep the unfinished report in memory while the visitor checks past counts. */}
+              {(view === "log" || draft) && (
+                <div hidden={view === "past"}>
+                  <LogForm key={visit} onNewVisit={() => setVisit(visit + 1)} draft={draft} setDraft={setDraft} />
+                </div>
+              )}
+              {/* Refresh history if a pending save finishes while it is open. */}
+              {view === "past" && <PastDays key={draft ? "draft" : "saved"} />}
+            </>
+          )}
+        </main>
+        <footer className="foot">
+          <Icon name="lock" size={15} /> Only counts and visit times are public.
+        </footer>
+      </div>
+    </>
   );
 }
 
-// ---------- log form ----------
-
+// Use park time, even if the visitor's phone is set to a different time zone.
 function defaults() {
-  const now = new Date();
-  const today = localDate(now);
-  return { today, minDate: addDays(today, -7), start: roundedTime(now, 30), end: roundedTime(now) };
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: PARK.timeZone, year: "numeric", month: "2-digit", day: "2-digit",
+    hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+  }).formatToParts(new Date());
+  const clock = Object.fromEntries(parts.map(({ type, value }) => [type, value]));
+  const today = `${clock.year}-${clock.month}-${clock.day}`;
+  const end = Math.floor(minutes(`${clock.hour}:${clock.minute}`) / 15) * 15;
+  const time = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+
+  // The API only accepts intervals within one calendar day.
+  return {
+    today,
+    date: end === 0 ? addDays(today, -1) : today,
+    start: end === 0 ? "23:30" : time(Math.max(0, end - 30)),
+    end: end === 0 ? "23:59" : time(end),
+  };
 }
 
-function LogForm({ onSeePast }: { onSeePast: () => void }) {
+type FormError = { field?: string; message: string };
+
+function LogForm({ onNewVisit, draft, setDraft }: {
+  onNewVisit: () => void; draft: boolean; setDraft: (draft: boolean) => void;
+}) {
   const [init] = useState(defaults);
-  const [date, setDate] = useState(init.today);
+  const [today, setToday] = useState(init.today);
+  const [date, setDate] = useState(init.date);
   const [start, setStart] = useState(init.start);
   const [end, setEnd] = useState(init.end);
   const [people, setPeople] = useState(0);
   const [withDogs, setWithDogs] = useState(0);
   const [dogs, setDogs] = useState(0);
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
-  const [phone, setPhone] = useState("");
   const [loc, setLoc] = useState<LocState>({ kind: "off" });
   const [status, setStatus] = useState<"idle" | "sending" | "done">("idle");
-  const [error, setError] = useState<string | null>(null);
-  const { today, minDate } = init;
+  const [error, setError] = useState<FormError | null>(null);
+  const sending = status === "sending";
+  const expired = date < addDays(today, -LIMITS.daysBack);
 
-  const reset = () => {
-    const d = defaults();
-    setDate(d.today);
-    setStart(d.start);
-    setEnd(d.end);
-    setPeople(0);
-    setWithDogs(0);
-    setDogs(0);
-    setError(null);
-  };
-
-  const askLocation = () => {
-    if (!("geolocation" in navigator)) {
-      setLoc({ kind: "error", message: "This browser can't share location." });
-      return;
+  // A phone may reopen this tab the next day. Keep any edited visit intact.
+  useEffect(() => {
+    if (status !== "idle") return;
+    function refresh() {
+      if (document.hidden) return;
+      const current = defaults();
+      setToday(current.today);
+      if (!draft) {
+        setDate(current.date);
+        setStart(current.start);
+        setEnd(current.end);
+      }
     }
-    setLoc({ kind: "asking" });
-    navigator.geolocation.getCurrentPosition(
-      (p) =>
-        setLoc({
+    window.addEventListener("hashchange", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.removeEventListener("hashchange", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [draft, status]);
+
+  const toggleLocation = () => {
+    setDraft(true);
+    if (loc.kind === "on" || loc.kind === "asking") {
+      setLoc({ kind: "off" });
+    } else if (!navigator.geolocation) {
+      setLoc({ kind: "error" });
+    } else {
+      const request = { kind: "asking" } as const;
+      setLoc(request);
+      // Ignore a result if the visitor has canceled or started a new request.
+      const finish = (result: LocState) => setLoc(active => active === request ? result : active);
+      navigator.geolocation.getCurrentPosition(
+        ({ coords }) => finish({
           kind: "on",
-          loc: { lat: p.coords.latitude, lng: p.coords.longitude, accuracy: Math.round(p.coords.accuracy) },
+          loc: { lat: coords.latitude, lng: coords.longitude, accuracy: Math.round(coords.accuracy) },
         }),
-      (e) =>
-        setLoc({
-          kind: "error",
-          message: e.code === e.PERMISSION_DENIED ? "Location was not allowed. That's fine." : "Couldn't get a location. That's fine.",
-        }),
-      { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 },
-    );
+        () => finish({ kind: "error" }),
+        { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 },
+      );
+    }
   };
 
-  const problem = useMemo(() => {
-    if (!start || !end) return "Enter a start and end time.";
-    if (end <= start) return "The end time must be after the start time.";
-    if (people < 1) return "Count at least one person.";
-    if (withDogs > people) return "People with dogs can't be more than total people.";
-    return null;
-  }, [start, end, people, withDogs]);
-
-  const submit = async (e: React.FormEvent) => {
+  const submit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (problem) {
-      setError(problem);
-      return;
+    if (sending) return;
+    const form = e.currentTarget;
+    const details = new FormData(form);
+    const email = String(details.get("email") ?? "").trim();
+
+    function invalid(field: string, message: string) {
+      setError({ field, message });
+      const input = form.elements.namedItem(field) as HTMLElement;
+      const section = input.closest("details");
+      if (section) section.open = true;
+      input.focus({ preventScroll: true });
+      input.scrollIntoView({ block: "center" });
     }
+
+    if (expired) return invalid("date", "Choose a visit date in the past week.");
+    if (!start || !end) return invalid(!start ? "start" : "end", "Enter both visit times.");
+    if (end <= start) return invalid("end", "Choose an end time after the start time.");
+    if (!people) return invalid("people", "Include at least one person in the total. Count yourself, too.");
+    if (withDogs > people) return invalid("peopleWithDogs", "People with dogs can’t exceed the total number of people.");
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return invalid("email", "Check your email address or leave it blank.");
+    }
+
     setStatus("sending");
     setError(null);
+    if (loc.kind === "asking") setLoc({ kind: "off" });
     try {
       const res = await fetch("/api/entries", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           date, start, end, people, peopleWithDogs: withDogs, dogs,
-          name, email, phone,
+          name: details.get("name"), email, phone: details.get("phone"),
           location: loc.kind === "on" ? loc.loc : null,
         }),
       });
       if (!res.ok) {
         const j = await res.json().catch(() => ({}));
-        throw new Error(j.error ?? "Something went wrong. Try again.");
+        setError({ message: j.error ?? "We couldn’t save your count. Please try again." });
+        setStatus("idle");
+        return;
       }
       setStatus("done");
-      window.scrollTo({ top: 0 });
-    } catch (err) {
+      setDraft(false);
+      if (currentView() === "log") window.scrollTo(0, 0);
+    } catch {
+      setError({ message: "We couldn’t save your count. Check your connection and try again." });
       setStatus("idle");
-      setError(err instanceof Error ? err.message : "Something went wrong. Try again.");
     }
   };
 
   if (status === "done") {
     return (
-      <section className="card done" aria-live="polite">
-        <div className="check" aria-hidden>
-          <svg viewBox="0 0 24 24" width="28" height="28">
-            <path d="m5 12.5 4.5 4.5L19 7.5" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
-        </div>
-        <h2>Thanks. Your count is in.</h2>
-        <p className="muted">
-          {plural(people, "person", "people")}, {plural(dogs, "dog")}, {fmtRange(start, end)}
-        </p>
-        <div className="row-buttons">
-          <button className="btn primary" onClick={() => { reset(); setStatus("idle"); }}>
-            Log another visit
-          </button>
-          <button className="btn ghost" onClick={onSeePast}>
-            See past days
-          </button>
-        </div>
+      <section className="card message" role="status">
+        <div className="badge"><Icon name="check" size={30} /></div>
+        <h2>Count saved</h2>
+        <p>{fmtDate(date, { month: "long", day: "numeric" })} · {fmtRange(start, end)}</p>
+        <p className="receipt">{plural(people, "person", "people")} · {withDogs} with dogs · {plural(dogs, "dog")}</p>
+        <button className="btn primary" onClick={onNewVisit}>Log another visit</button>
+        <a className="btn" href="#past">See past days</a>
       </section>
     );
   }
 
+  const fieldError = (field: string) => error?.field === field;
+  const edit = () => {
+    setDraft(true);
+    setError(null);
+  };
+  const problem = <p className="error" role="alert" id="error">{error?.message}</p>;
+
   return (
-    <form className="stack" onSubmit={submit} noValidate>
-      <section className="card">
-        <h2 className="label">When were you there?</h2>
-        <div className="when">
+    <form onSubmit={submit} onChange={edit} noValidate>
+      <fieldset disabled={sending} className="stack">
+        <section className="card when" aria-label="Visit date and time">
           <label className="field date">
-            <span>Date</span>
-            <input type="date" value={date} min={minDate} max={today} onChange={(e) => setDate(e.target.value)} required />
+            Date
+            <span className="picker">
+              <Icon name="calendar" size={18} />
+              <select name="date" value={date} onChange={e => setDate(e.target.value)}
+                aria-invalid={fieldError("date")} aria-describedby={fieldError("date") ? "error" : undefined}>
+                {expired && <option value={date} disabled>{shortDate(date)}</option>}
+                {Array.from({ length: LIMITS.daysBack + 1 }, (_, i) => {
+                  const day = addDays(today, -i);
+                  const label = fmtDate(day, { month: "short", day: "numeric", weekday: i ? "short" : undefined });
+                  return <option key={day} value={day}>{i ? label : `Today, ${label}`}</option>;
+                })}
+              </select>
+              <Icon name="down" size={16} />
+            </span>
           </label>
-          <label className="field">
-            <span>From</span>
-            <input type="time" step={300} value={start} onChange={(e) => setStart(e.target.value)} required />
-          </label>
-          <label className="field">
-            <span>To</span>
-            <input type="time" step={300} value={end} onChange={(e) => setEnd(e.target.value)} required />
-          </label>
-        </div>
-      </section>
+          <TimeField name="start" label="From" value={start} onChange={setStart} invalid={fieldError("start")} />
+          <TimeField name="end" label="To" value={end} onChange={setEnd} invalid={fieldError("end")} />
+          {(fieldError("date") || fieldError("start") || fieldError("end")) && problem}
+        </section>
 
-      <section className="card">
-        <h2 className="label">What did you see?</h2>
-        <p className="hint">Rough counts are fine. Count yourself too.</p>
-        <Counter label="People in total" value={people} onChange={setPeople} />
-        <Counter label="People with dogs" value={withDogs} onChange={setWithDogs} max={people} />
-        <Counter label="Dogs" value={dogs} onChange={setDogs} />
-      </section>
+        <section className="card tally">
+          <h2>Who did you see?</h2>
+          <p className="hint">Include yourself. Estimates are fine.</p>
+          <Counter name="people" icon="people" label="Total people" value={people} onChange={setPeople}
+            invalid={fieldError("people")} onEdit={edit} />
+          <Counter name="peopleWithDogs" icon="walker" label="People with dogs" value={withDogs} onChange={setWithDogs}
+            invalid={fieldError("peopleWithDogs")} onEdit={edit} />
+          <Counter name="dogs" icon="paw" label="Dogs" value={dogs} onChange={setDogs} onEdit={edit} />
+          {(fieldError("people") || fieldError("peopleWithDogs")) && problem}
+        </section>
 
-      <details className="card optional">
-        <summary>
-          <span>
-            <span className="label">Add your name or contact</span>
-            <span className="tag">Optional</span>
-          </span>
-          <svg className="chev" viewBox="0 0 24 24" width="18" height="18" aria-hidden>
-            <path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
-        </summary>
-        <p className="hint">Only the organizers see this. It never appears in the public counts.</p>
-        <div className="contact">
-          <label className="field">
-            <span>Name</span>
-            <input autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} />
-          </label>
-          <label className="field">
-            <span>Email</span>
-            <input type="email" inputMode="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
-          </label>
-          <label className="field">
-            <span>Phone</span>
-            <input type="tel" inputMode="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} />
-          </label>
-        </div>
-      </details>
-
-      <section className="card loc">
-        <div>
-          <h2 className="label">Share your location</h2>
-          <p className="hint">
-            Optional. It helps us check that reports come from the park. It is never shown publicly.
-          </p>
-        </div>
-        {loc.kind === "on" ? (
-          <div className="loc-on">
-            <span className="dot" aria-hidden /> Location added
-            <button type="button" className="link" onClick={() => setLoc({ kind: "off" })}>Remove</button>
+        <details className="card optional">
+          <summary>
+            <Icon name="user" size={21} />
+            Contact &amp; location
+            <span>{loc.kind === "on" ? "Location on" : "Optional"}</span>
+            <Icon name="down" size={18} />
+          </summary>
+          <div className="contact">
+            <p className="hint">Only the organizers can see these details. You can skip any of them.</p>
+            <label className="field">Name<input name="name" autoComplete="name" maxLength={120} /></label>
+            <label className="field">
+              Email
+              <input name="email" type="email" autoComplete="email" maxLength={200}
+                aria-invalid={fieldError("email")} aria-describedby={fieldError("email") ? "error" : undefined} />
+            </label>
+            {fieldError("email") && problem}
+            <label className="field">Phone<input name="phone" type="tel" autoComplete="tel" maxLength={40} /></label>
+            <div className="location">
+              <span><Icon name="pin" /> Share current location</span>
+              <button type="button" role="switch" aria-checked={loc.kind === "on" || loc.kind === "asking"}
+                aria-label="Share current location" onClick={toggleLocation} />
+            </div>
+            <p role="status" className="hint">
+              {loc.kind === "asking" ? "Getting your location…" :
+                loc.kind === "error" ? "Location unavailable. You can still save your count." :
+                "This helps organizers check that counts come from the park."}
+            </p>
           </div>
-        ) : (
-          <button type="button" className="btn ghost small" onClick={askLocation} disabled={loc.kind === "asking"}>
-            {loc.kind === "asking" ? "Getting location…" : "Add location"}
-          </button>
-        )}
-        {loc.kind === "error" && <p className="hint">{loc.message}</p>}
-      </section>
-
-      {error && (
-        <p className="error" role="alert">
-          {error}
-        </p>
-      )}
-
-      <div className="submit-bar">
-        <button className="btn primary wide" type="submit" disabled={status === "sending"}>
-          {status === "sending" ? "Saving…" : "Save count"}
+        </details>
+        {error && !error.field && problem}
+        <button className="btn primary save" type="submit">
+          {!sending && loc.kind !== "asking" && <Icon name="check" size={22} />}
+          {sending ? "Saving…" : loc.kind === "asking" ? "Save without location" : "Save count"}
         </button>
-      </div>
+      </fieldset>
     </form>
   );
 }
 
-function Counter({ label, value, onChange, max = 500 }: { label: string; value: number; onChange: (n: number) => void; max?: number }) {
-  const set = (n: number) => onChange(Math.max(0, Math.min(500, Math.round(n))));
-  const over = value > max;
+function TimeField({ name, label, value, onChange, invalid }: {
+  name: string; label: string; value: string; onChange: (time: string) => void; invalid: boolean;
+}) {
   return (
-    <div className={`counter${over ? " over" : ""}`}>
-      <span className="counter-label">{label}</span>
+    <label className="field time-field">
+      {label}
+      <span className="picker">
+        <Icon name="clock" size={18} />
+        <input type="time" name={name} value={value} onChange={e => onChange(e.target.value)}
+          aria-invalid={invalid} aria-describedby={invalid ? "error" : undefined} required />
+      </span>
+    </label>
+  );
+}
+
+function Counter({ name, icon, label, value, onChange, invalid, onEdit }: {
+  name: string; icon: IconName; label: string; value: number; onChange: (n: number) => void;
+  invalid?: boolean; onEdit: () => void;
+}) {
+  function set(n: number) {
+    onEdit();
+    onChange(Math.min(LIMITS.maxCount, Math.max(0, n)));
+  }
+  return (
+    <div className="counter">
+      <label htmlFor={name}><Icon name={icon} size={26} /> {label}</label>
       <div className="stepper">
-        <button type="button" aria-label={`One fewer: ${label}`} onClick={() => set(value - 1)} disabled={value <= 0}>
-          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden><path d="M6 12h12" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" /></svg>
+        <button type="button" aria-label={`One fewer: ${label}`} onClick={() => set(value - 1)} disabled={!value}>
+          <Icon name="minus" size={22} />
         </button>
         <input
-          aria-label={label}
-          inputMode="numeric"
-          pattern="[0-9]*"
-          value={String(value)}
-          onFocus={(e) => e.target.select()}
-          onChange={(e) => set(Number(e.target.value.replace(/\D/g, "") || 0))}
+          name={name} id={name} inputMode="numeric" pattern="[0-9]*" value={value}
+          onFocus={e => e.target.select()}
+          onChange={e => set(Number(e.target.value.replace(/\D/g, "")))}
+          aria-invalid={invalid} aria-describedby={invalid ? "error" : undefined}
         />
-        <button type="button" aria-label={`One more: ${label}`} onClick={() => set(value + 1)}>
-          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden><path d="M6 12h12M12 6v12" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" /></svg>
+        <button type="button" aria-label={`One more: ${label}`} onClick={() => set(value + 1)} disabled={value >= LIMITS.maxCount}>
+          <Icon name="plus" size={22} />
         </button>
       </div>
     </div>
   );
 }
 
+function Loading() {
+  return (
+    <div className="stack" aria-busy="true" aria-label="Loading">
+      <div className="card skeleton" style={{ height: 108 }} />
+      <div className="card skeleton" style={{ height: 270 }} />
+    </div>
+  );
+}
+
 // ---------- past days ----------
 
-const DAY_START = 5 * 60; // 5am
-const DAY_END = 24 * 60; // midnight
+const DAY_MINUTES = 24 * 60;
 
 function PastDays() {
   const [data, setData] = useState<DaysResponse | null>(null);
@@ -375,32 +395,27 @@ function PastDays() {
     setAttempt((n) => n + 1);
   };
 
-  if (error)
+  if (error) {
     return (
-      <section className="card empty">
-        <p>{error}</p>
-        <button className="btn ghost small" onClick={retry}>Try again</button>
+      <section className="card message">
+        <h2 role="alert">{error}</h2>
+        <button className="btn primary" onClick={retry}>Try again</button>
       </section>
     );
+  }
 
-  if (!data)
+  if (!data) return <Loading />;
+
+  if (!data.days.length) {
     return (
-      <div className="stack" aria-busy>
-        <div className="card skeleton" style={{ height: 196 }} />
-        <div className="card skeleton" style={{ height: 140 }} />
-      </div>
-    );
-
-  const totalReports = data.days.reduce((s, d) => s + d.reports, 0);
-
-  if (totalReports === 0)
-    return (
-      <section className="card empty">
-        <h2>No counts yet</h2>
-        <p className="muted">Be the first to log who you see at the park.</p>
+      <section className="card message">
+        <div className="badge"><Icon name="chart" size={28} /></div>
+        <h2>No recent counts</h2>
+        <p>No one has logged a visit in the last 30 days.</p>
         <a className="btn primary" href="#log">Log a visit</a>
       </section>
     );
+  }
 
   return (
     <div className="stack">
@@ -412,78 +427,78 @@ function PastDays() {
   );
 }
 
+function shortDate(iso: string) {
+  return fmtDate(iso, { month: "short", day: "numeric" });
+}
+
 function Chart({ data }: { data: DaysResponse }) {
-  const n = 14;
-  const byDate = new Map(data.days.map((d) => [d.date, d]));
-  const dates = Array.from({ length: n }, (_, i) => addDays(data.today, i - (n - 1)));
-  const max = Math.max(1, ...dates.map((d) => byDate.get(d)?.peakPeople ?? 0));
-  const reports = dates.reduce((s, d) => s + (byDate.get(d)?.reports ?? 0), 0);
+  const [metric, setMetric] = useState<"peakPeople" | "peakDogs">("peakPeople");
+  const byDate = new Map(data.days.map(d => [d.date, d]));
+  const dates = Array.from({ length: 14 }, (_, i) => addDays(data.today, i - 13));
+  const max = Math.max(1, ...dates.map(d => byDate.get(d)?.[metric] ?? 0));
+  const reports = dates.reduce((sum, d) => sum + (byDate.get(d)?.reports ?? 0), 0);
 
   return (
-    <section className="card">
+    <section className="card chart-card">
       <div className="chart-head">
-        <h2 className="label">Most people at once, last 14 days</h2>
-        <span className="muted small">{plural(reports, "report")}</span>
+        <h2>Daily peaks</h2>
+        <div className="metrics" role="group" aria-label="Show daily peaks for">
+          <button aria-pressed={metric === "peakPeople"} onClick={() => setMetric("peakPeople")}>People</button>
+          <button aria-pressed={metric === "peakDogs"} onClick={() => setMetric("peakDogs")}>Dogs</button>
+        </div>
       </div>
-      <div className="chart" role="img" aria-label="Bar chart of the highest number of people reported at one time, per day, for the last 14 days">
-        {dates.map((d) => {
-          const day = byDate.get(d);
-          const v = day?.peakPeople ?? 0;
-          const isToday = d === data.today;
-          return (
-            <div key={d} className="col" title={day ? `${fmtDate(d, { month: "short", day: "numeric" })}: ${v} people` : "No reports"}>
-              <span className="val">{v || ""}</span>
-              <div className="bar-wrap">
-                <div className={`bar${v ? "" : " none"}`} style={{ height: v ? `${Math.max(6, (v / max) * 100)}%` : undefined }} />
-              </div>
-              <span className={`day${isToday ? " today" : ""}`}>{fmtDate(d, { weekday: "narrow" })}</span>
-            </div>
-          );
-        })}
-      </div>
+      <p className="hint">Highest count in a single visit each day</p>
+      {reports ? (
+        <ul className="chart" aria-label={metric === "peakPeople" ? "Most people" : "Most dogs"}>
+          {dates.map(date => {
+            const count = byDate.get(date)?.[metric];
+            const label = `${shortDate(date)}: ${count ?? "No reports"}`;
+            return (
+              <li key={date} title={label} aria-label={label}>
+                <div className={count ? "bar" : "bar baseline"} style={{ height: count ? `${100 * count / max}%` : undefined }}>
+                  <span>{count}</span>
+                </div>
+                <time dateTime={date}>{Number(date.slice(-2))}</time>
+              </li>
+            );
+          })}
+        </ul>
+      ) : <p className="no-reports">No visits in the past 14 days.</p>}
+      <p className="chart-caption">
+        <span>{shortDate(dates[0])} – {shortDate(data.today)}</span>
+        <span>{plural(reports, "report")}</span>
+      </p>
     </section>
   );
 }
 
 function DayCard({ day, today }: { day: Day; today: string }) {
-  const title =
-    day.date === today
-      ? "Today"
-      : day.date === addDays(today, -1)
-        ? "Yesterday"
-        : fmtDate(day.date, { weekday: "long" });
-  const span = DAY_END - DAY_START;
+  const title = day.date === today ? "Today" : day.date === addDays(today, -1) ? "Yesterday"
+    : fmtDate(day.date, { weekday: "long" });
 
   return (
     <section className="card day-card">
       <div className="day-head">
-        <div>
-          <h2>{title}</h2>
-          <p className="muted small">{fmtDate(day.date, { month: "long", day: "numeric" })} · {plural(day.reports, "report")}</p>
-        </div>
-        <div className="peak">
-          <span className="peak-n">{day.peakPeople}</span>
-          <span className="muted small">most people at once</span>
-        </div>
+        <h2>{title}, {shortDate(day.date)}</h2>
+        <span>{plural(day.reports, "report")}</span>
       </div>
-
-      <div className="axis" aria-hidden>
-        <span>6am</span><span>12pm</span><span>6pm</span>
-      </div>
+      {day.reports > 1 && <p className="hint">Peak of {plural(day.peakPeople, "person", "people")}</p>}
       <ul className="entries">
-        {day.entries.map((e, i) => {
-          const a = Math.max(0, Math.min(1, (minutes(e.start) - DAY_START) / span));
-          const b = Math.max(a + 0.012, Math.min(1, (minutes(e.end) - DAY_START) / span));
+        {day.entries.map((entry, i) => {
+          const start = minutes(entry.start);
+          const duration = minutes(entry.end) - start;
           return (
             <li key={i}>
-              <div className="entry-top">
-                <span className="time">{fmtRange(e.start, e.end)}</span>
-                <span className="counts">
-                  <b>{e.people}</b> people · <b>{e.peopleWithDogs}</b> with dogs · <b>{e.dogs}</b> dogs
-                </span>
+              <div className="report-time">
+                {fmtRange(entry.start, entry.end)}
+                <div className="track" aria-hidden="true">
+                  <div style={{ left: `${100 * start / DAY_MINUTES}%`, width: `${100 * duration / DAY_MINUTES}%` }} />
+                </div>
               </div>
-              <div className="track">
-                <div className="seg" style={{ left: `${a * 100}%`, width: `${(b - a) * 100}%` }} />
+              <div className="counts">
+                <span>{plural(entry.people, "person", "people")}</span>
+                <span>{entry.peopleWithDogs} with dogs</span>
+                <span>{plural(entry.dogs, "dog")}</span>
               </div>
             </li>
           );
