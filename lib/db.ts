@@ -1,0 +1,66 @@
+import "server-only";
+
+// One small query function. In production it talks to Postgres through
+// DATABASE_URL (Neon on Vercel, or Fly Postgres). Without DATABASE_URL it
+// uses PGlite, an in-process Postgres stored in ./.data, so local
+// development needs no setup. The SQL is the same in both cases.
+
+type Row = Record<string, unknown>;
+export type Query = (text: string, params?: unknown[]) => Promise<Row[]>;
+
+const SCHEMA = [
+  `create table if not exists entries (
+    id bigserial primary key,
+    created_at timestamptz not null default now(),
+    visit_date date not null,
+    start_time text not null,
+    end_time text not null,
+    people integer not null,
+    people_with_dogs integer not null,
+    dogs integer not null,
+    name text,
+    email text,
+    phone text,
+    lat double precision,
+    lng double precision,
+    accuracy_m double precision,
+    distance_m double precision,
+    ip_hash text,
+    user_agent text,
+    flags text[] not null default '{}'
+  )`,
+  `create index if not exists entries_visit_date on entries (visit_date)`,
+  `create index if not exists entries_ip_created on entries (ip_hash, created_at)`,
+];
+
+async function connect(): Promise<Query> {
+  const url = process.env.DATABASE_URL;
+  let q: Query;
+  if (url) {
+    const { default: postgres } = await import("postgres");
+    const sql = postgres(url, { max: 5, prepare: false, idle_timeout: 20 });
+    q = async (text, params = []) =>
+      (await sql.unsafe(text, params as never[])) as unknown as Row[];
+  } else {
+    const { PGlite } = await import("@electric-sql/pglite");
+    const { mkdirSync } = await import("node:fs");
+    const dir = process.env.PGLITE_DIR ?? "./.data/pglite";
+    mkdirSync(dir, { recursive: true });
+    const db = new PGlite(dir);
+    q = async (text, params = []) => (await db.query<Row>(text, params)).rows;
+  }
+  for (const stmt of SCHEMA) await q(stmt);
+  return q;
+}
+
+const g = globalThis as unknown as { __bayfrontDb?: Promise<Query> };
+
+export function db(): Promise<Query> {
+  if (!g.__bayfrontDb) {
+    g.__bayfrontDb = connect().catch((err) => {
+      g.__bayfrontDb = undefined;
+      throw err;
+    });
+  }
+  return g.__bayfrontDb;
+}
