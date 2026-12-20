@@ -1,4 +1,5 @@
-import { createHash, randomUUID } from "node:crypto";
+import { boundedPayload, ipHashFor } from "@/lib/submission";
+import { randomUUID } from "node:crypto";
 import { db } from "@/lib/db";
 import { LIMITS, PARK, addDays, distanceM, parkToday } from "@/lib/park";
 
@@ -19,16 +20,6 @@ function text(v: unknown, max: number) {
   if (typeof v !== "string") return null;
   const t = v.trim().slice(0, max);
   return t.length ? t : null;
-}
-
-function clientIp(req: Request) {
-  const h = req.headers;
-  return (
-    h.get("fly-client-ip") ??
-    h.get("x-forwarded-for")?.split(",")[0]?.trim() ??
-    h.get("x-real-ip") ??
-    ""
-  );
 }
 
 async function cleanPhoto(file: FormDataEntryValue, shared: boolean) {
@@ -54,24 +45,11 @@ async function cleanPhoto(file: FormDataEntryValue, shared: boolean) {
 }
 
 export async function POST(req: Request) {
-  const tooLarge = () => bad("This visit is too large. Try removing a photo.", 413);
-  if (Number(req.headers.get("content-length")) > MAX_REQUEST_BYTES) return tooLarge();
-
-  let received = 0;
   let body: Record<string, unknown>;
   let files: FormDataEntryValue[] = [];
   try {
-    // Limit chunked uploads too, before parsing or buffering the whole form.
-    const stream = req.body?.pipeThrough(new TransformStream({
-      transform(chunk, controller) {
-        received += chunk.byteLength;
-        if (received > MAX_REQUEST_BYTES) throw new RangeError("Visit too large");
-        controller.enqueue(chunk);
-      },
-    }));
-    const type = req.headers.get("content-type") ?? "";
-    const payload = new Response(stream, { headers: { "content-type": type } });
-    if (type.startsWith("multipart/form-data")) {
+    const payload = boundedPayload(req, MAX_REQUEST_BYTES);
+    if (payload.headers.get("content-type")?.startsWith("multipart/form-data")) {
       const form = await payload.formData();
       files = form.getAll("photo");
       if (!files.length || files.length > LIMITS.photos)
@@ -81,8 +59,8 @@ export async function POST(req: Request) {
       body = await payload.json();
     }
     if (!body || typeof body !== "object" || Array.isArray(body)) return bad("Invalid visit.");
-  } catch {
-    if (received > MAX_REQUEST_BYTES) return tooLarge();
+  } catch (error) {
+    if (error instanceof RangeError) return bad("This visit is too large. Try removing a photo.", 413);
     return bad("We couldn’t read this visit. Please try again.");
   }
 
@@ -109,6 +87,7 @@ export async function POST(req: Request) {
   if (withDogs > people)
     return bad("People with dogs can't be more than the total number of people.");
 
+  const notes = text(body.notes, LIMITS.notes);
   const name = text(body.name, 120);
   const email = text(body.email, 200);
   const phone = text(body.phone, 40);
@@ -137,9 +116,7 @@ export async function POST(req: Request) {
   if (people > LIMITS.largeCount || dogs > LIMITS.largeCount) flags.push("large_count");
   if (dogs > 0 && withDogs === 0) flags.push("dogs_without_owners");
 
-  const salt = process.env.IP_SALT ?? "bayfront-dev-salt";
-  const ip = clientIp(req);
-  const ipHash = ip ? createHash("sha256").update(salt + ip).digest("hex").slice(0, 32) : null;
+  const ipHash = ipHashFor(req);
   const ua = req.headers.get("user-agent")?.slice(0, 300) ?? null;
 
   const q = await db();
@@ -163,10 +140,10 @@ export async function POST(req: Request) {
 
   const insert = `insert into entries
       (visit_date, start_time, end_time, people, people_with_dogs, dogs,
-       name, email, phone, lat, lng, accuracy_m, distance_m, ip_hash, user_agent, flags)
-     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`;
+       name, email, phone, lat, lng, accuracy_m, distance_m, ip_hash, user_agent, flags, notes)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`;
   const fields = [date, start, end, people, withDogs, dogs, name, email, phone,
-    lat, lng, accuracy, distance, ipHash, ua, flags];
+    lat, lng, accuracy, distance, ipHash, ua, flags, notes];
   if (!photos.length) {
     await q(insert, fields);
   } else {

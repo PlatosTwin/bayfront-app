@@ -30,6 +30,16 @@ const SCHEMA = [
     flags text[] not null default '{}'
   )`,
   `create index if not exists entries_visit_date on entries (visit_date)`,
+  `alter table entries add column if not exists notes text`,
+  `create table if not exists feedback (
+    id bigserial primary key,
+    created_at timestamptz not null default now(),
+    category text not null,
+    message text not null,
+    email text,
+    ip_hash text
+  )`,
+  `create index if not exists feedback_ip_created on feedback (ip_hash, created_at)`,
   `create index if not exists entries_ip_created on entries (ip_hash, created_at)`,
   `create table if not exists entry_photos (
     entry_id bigint not null references entries(id) on delete cascade,
@@ -50,6 +60,7 @@ async function connect(): Promise<Query> {
     q = async (text, params = []) =>
       (await sql.unsafe(text, params as never[])) as unknown as Row[];
   } else {
+    if (process.env.VERCEL) throw new Error("Configure DATABASE_URL for Vercel.");
     const { PGlite } = await import("@electric-sql/pglite");
     const { mkdirSync } = await import("node:fs");
     const dir = process.env.PGLITE_DIR ?? "./.data/pglite";

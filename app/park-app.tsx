@@ -5,6 +5,7 @@ import { addDays, LIMITS, PARK } from "@/lib/park";
 import { Icon, type IconName } from "./icons";
 import ParkHeader from "./park-header";
 import { PhotoGrid, PhotoPicker, type VisitPhotos } from "./visit-photos";
+import Feedback from "./feedback";
 
 type Entry = { start: string; end: string; people: number; peopleWithDogs: number; dogs: number; photos: string[] };
 type Day = { date: string; reports: number; peakPeople: number; peakDogs: number; entries: Entry[] };
@@ -80,10 +81,13 @@ export default function ParkApp() {
         </main>
         <footer className="foot">
           <p><Icon name="lock" size={15} /> Contact details and location stay private.</p>
-          <a href="https://www.savebayfrontdogpark.org/" target="_blank" rel="noopener noreferrer"
-            aria-label="Save Bayfront Dog Park (opens in a new tab)">
-            Save Bayfront Dog Park <Icon name="external" size={15} />
-          </a>
+          <div className="foot-links">
+            <a href="https://www.savebayfrontdogpark.org/" target="_blank" rel="noopener noreferrer"
+              aria-label="Save Bayfront Dog Park (opens in a new tab)">
+              Save Bayfront Dog Park <Icon name="external" size={15} />
+            </a>
+            <Feedback />
+          </div>
         </footer>
       </div>
     </>
@@ -123,6 +127,7 @@ function LogForm({ onNewVisit, draft, setDraft }: {
   const [people, setPeople] = useState(0);
   const [withDogs, setWithDogs] = useState(0);
   const [dogs, setDogs] = useState(0);
+  const [notes, setNotes] = useState("");
   const [photos, setPhotos] = useState<VisitPhotos>({ files: [], shared: false, busy: false });
   const [loc, setLoc] = useState<LocState>({ kind: "off" });
   const [status, setStatus] = useState<"idle" | "sending" | "done">("idle");
@@ -206,7 +211,7 @@ function LogForm({ onNewVisit, draft, setDraft }: {
         date, start, end, people, peopleWithDogs: withDogs, dogs,
         name: details.get("name"), email, phone: details.get("phone"),
         location: loc.kind === "on" ? loc.loc : null,
-        sharePhotos: photos.shared,
+        sharePhotos: photos.shared, notes,
       });
       const payload = new FormData();
       payload.set("entry", entry);
@@ -293,6 +298,23 @@ function LogForm({ onNewVisit, draft, setDraft }: {
 
         <section className="card extras" aria-label="Optional details">
           <PhotoPicker value={photos} onChange={next => { edit(); setPhotos(next); }} />
+          <details className="optional">
+            <summary>
+              <Icon name="note" size={21} />
+              Visit notes
+              <span>{notes.trim() ? "Added" : "Optional"}</span>
+              <Icon name="down" size={18} />
+            </summary>
+            <div className="contact">
+              <label className="field">
+                What did you notice?
+                <textarea name="notes" rows={3} value={notes} onChange={e => setNotes(e.target.value)}
+                  placeholder="Weather, unusual activity, or anything else…" maxLength={LIMITS.notes}
+                  aria-describedby="notes-hint" />
+              </label>
+              <p id="notes-hint" className="hint">Only organizers can read your notes.</p>
+            </div>
+          </details>
           <details className="optional">
             <summary>
               <Icon name="user" size={21} />
@@ -548,6 +570,7 @@ function DayCard({ day, today, metric, selected }: {
   day: Day; today: string; metric: Metric; selected: boolean;
 }) {
   const [collapsed, setCollapsed] = useState(false);
+  const photoCount = day.entries.reduce((total, entry) => total + (entry.photos?.length ?? 0), 0);
   const title = day.date === today ? "Today" : day.date === addDays(today, -1) ? "Yesterday"
     : fmtDate(day.date, { weekday: "long" });
 
@@ -556,10 +579,20 @@ function DayCard({ day, today, metric, selected }: {
       <h2>
         <button className="day-head" aria-expanded={!collapsed}
           aria-controls={`reports-${day.date}`} onClick={() => setCollapsed(!collapsed)}>
-          <span>{title}, {shortDate(day.date)}
+          <span>
+            <span className="day-long">{title}</span>
+            <span className="day-short">{fmtDate(day.date, { weekday: "short" })}</span>,{" "}
+            <time dateTime={day.date}>{shortDate(day.date)}</time>
             {(day.reports > 1 || collapsed) && <small>Peak of {peakLabel(day, metric)}</small>}
           </span>
-          <span className="report-badge">{plural(day.reports, "report")}</span>
+          <span className="report-badge">
+            {plural(day.reports, "report")}
+            {photoCount > 0 && (
+              <span className="photo-count" role="img" aria-label={plural(photoCount, "shared photo")}>
+                <Icon name="camera" size={15} /> {photoCount}
+              </span>
+            )}
+          </span>
           <Icon name="down" size={17} />
         </button>
       </h2>

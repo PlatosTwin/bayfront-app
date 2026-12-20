@@ -1,0 +1,39 @@
+import { db } from "@/lib/db";
+import { FEEDBACK_TYPES, LIMITS } from "@/lib/park";
+import { boundedPayload, ipHashFor } from "@/lib/submission";
+
+function bad(error: string, status = 400) {
+  return Response.json({ error }, { status });
+}
+
+export async function POST(req: Request) {
+  if (req.headers.get("content-type")?.split(";")[0] !== "application/json")
+    return bad("Send feedback as JSON.", 415);
+  let body;
+  try {
+    body = await boundedPayload(req, 12_000).json();
+  } catch (error) {
+    return bad("We couldn’t read that message.", error instanceof RangeError ? 413 : 400);
+  }
+  const category = body?.category;
+  const message = typeof body?.message === "string" ? body.message.trim() : "";
+  const email = typeof body?.email === "string" ? body.email.trim() : "";
+  if (!FEEDBACK_TYPES.includes(category)) return bad("Choose a type of feedback.");
+  if (!message || message.length > LIMITS.feedback || message.includes("\0"))
+    return bad(`Enter a message up to ${LIMITS.feedback} characters long.`);
+  if (email && (email.length > 200 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)))
+    return bad("Check your email address or leave it blank.");
+
+  const q = await db();
+  const hash = ipHashFor(req);
+  const rows = await q(
+    `insert into feedback (category, message, email, ip_hash)
+     select $1, $2, $3, $4::text
+     where $4::text is null or (select count(*) from feedback
+       where ip_hash = $4 and created_at > now() - interval '1 hour') < 10
+     returning id`,
+    [category, message, email || null, hash],
+  );
+  if (!rows.length) return bad("Too many messages in the past hour. Please try again later.", 429);
+  return Response.json({ ok: true }, { status: 201 });
+}

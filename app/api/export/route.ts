@@ -23,8 +23,19 @@ function csvCell(v: unknown) {
   if (v === null || v === undefined) return "";
   const s = Array.isArray(v) ? v.join(" ") : v instanceof Date ? v.toISOString() : String(v);
   // Quote every cell and stop spreadsheet formula injection.
-  const safe = /^[=+\-@\t\r]/.test(s) && !/^-?\d+(\.\d+)?$/.test(s) ? `'${s}` : s;
+  const safe = /^[=+\-@\t\r\n]/.test(s) && !/^-?\d+(\.\d+)?$/.test(s) ? `'${s}` : s;
   return `"${safe.replace(/"/g, '""')}"`;
+}
+
+function csv(name: string, cols: string[], rows: Record<string, unknown>[]) {
+  const lines = [cols.join(","), ...rows.map(r => cols.map(c => csvCell(r[c])).join(","))];
+  return new Response(lines.join("\n") + "\n", {
+    headers: {
+      "content-type": "text/csv; charset=utf-8",
+      "content-disposition": `attachment; filename="bayfront-${name}.csv"`,
+      "cache-control": "private, no-store",
+    },
+  });
 }
 
 export async function GET(req: Request) {
@@ -33,6 +44,10 @@ export async function GET(req: Request) {
 
   const q = await db();
   const params = new URL(req.url).searchParams;
+  if (params.get("type") === "feedback") {
+    const rows = await q("select id::text, created_at, category, message, email from feedback order by created_at desc");
+    return csv("feedback", ["id", "created_at", "category", "message", "email"], rows);
+  }
   if (params.has("entry") || params.has("photo")) {
     const id = params.get("entry") ?? "";
     const photo = params.get("photo") ?? "";
@@ -57,7 +72,7 @@ export async function GET(req: Request) {
 
   const rows = await q(
     `select id::text, created_at, visit_date::text as visit_date, start_time, end_time,
-            people, people_with_dogs, dogs, name, email, phone,
+            people, people_with_dogs, dogs, name, email, phone, notes,
             lat, lng, accuracy_m, distance_m, ip_hash, user_agent, flags,
             (select count(*) from entry_photos where entry_id = entries.id) as photo_count,
             (select count(public_id) from entry_photos where entry_id = entries.id) as public_photo_count
@@ -66,16 +81,8 @@ export async function GET(req: Request) {
 
   const cols = [
     "id", "created_at", "visit_date", "start_time", "end_time", "people",
-    "people_with_dogs", "dogs", "name", "email", "phone", "lat", "lng",
+    "people_with_dogs", "dogs", "name", "email", "phone", "notes", "lat", "lng",
     "accuracy_m", "distance_m", "ip_hash", "user_agent", "flags", "photo_count", "public_photo_count",
   ];
-  const lines = [cols.join(","), ...rows.map((r) => cols.map((c) => csvCell(r[c])).join(","))];
-
-  return new Response(lines.join("\n") + "\n", {
-    headers: {
-      "content-type": "text/csv; charset=utf-8",
-      "content-disposition": `attachment; filename="bayfront-entries.csv"`,
-      "cache-control": "no-store",
-    },
-  });
+  return csv("entries", cols, rows);
 }

@@ -120,6 +120,49 @@ test("the server bounds uploads even without a content length", async () => {
       controller.close();
     },
   });
-  const response = await fetch(origin + "/api/entries", { method: "POST", body, duplex: "half" });
+  // The server can reject the stream before the last chunk reaches it.
+  // Don't reuse that socket for the next visit.
+  const response = await fetch(origin + "/api/entries", {
+    method: "POST", body, duplex: "half", headers: { connection: "close" },
+  });
   assert.equal(response.status, 413);
+  assert.match((await response.json()).error, /too large/);
+});
+
+test("notes stay private even when photos are public", async () => {
+  const form = new FormData();
+  form.set("entry", JSON.stringify({
+    date, start: "09:00", end: "09:30", people: 5, peopleWithDogs: 2, dogs: 2,
+    notes: "Private park observations", sharePhotos: true,
+  }));
+  form.append("photo", photo, "test.jpg");
+  const response = await fetch(origin + "/api/entries", { method: "POST", body: form });
+  assert.equal(response.status, 201);
+  const publicData = await history();
+  assert.doesNotMatch(JSON.stringify(publicData), /notes|Private park observations/);
+  assert.equal(publicData.days[0].entries.find(e => e.start === "09:00").photos.length, 1);
+  const csv = await (await fetch(origin + "/api/export", { headers })).text();
+  assert.match(csv, /Private park observations/);
+});
+
+test("feedback is private, validates messages, and never adds a visit", async () => {
+  const before = await history();
+  const submit = (category, message, email = "") => fetch(origin + "/api/feedback", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ category, message, email }),
+  });
+  assert.equal((await submit("Unknown", "Not valid")).status, 400);
+  assert.equal((await submit("Issue", "   ")).status, 400);
+  assert.equal((await submit("Feedback", "hello", "invalid")).status, 400);
+  assert.equal((await submit("Idea", "a".repeat(1501))).status, 400);
+  assert.equal((await submit("Idea", "A park idea", "private@example.org")).status, 201);
+  assert.equal((await submit("Issue", "=private")).status, 201);
+  assert.equal((await submit("Feedback", "Thanks!")).status, 201);
+  assert.deepEqual(await history(), before);
+  const url = origin + "/api/export?type=feedback";
+  assert.equal((await fetch(url)).status, 401);
+  const csv = await (await fetch(url, { headers })).text();
+  assert.match(csv, /A park idea/);
+  assert.match(csv, /"'=private"/);
+  assert.doesNotMatch(csv, /Not valid|ip_hash/);
 });
