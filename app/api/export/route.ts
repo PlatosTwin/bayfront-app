@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
 import { connection } from "next/server";
-import { db } from "@/lib/db";
-import { LIMITS } from "@/lib/park";
+import { db, IS_TEST_VISIT } from "@/lib/db";
+import { LIMITS, TEST_VISIT_MARKER } from "@/lib/park";
 import { privateJson, sameSecret, sessionSeconds } from "@/lib/organizer";
 
 // Full export for organizers, with contact details, location and quality flags.
@@ -49,15 +49,17 @@ export async function GET(req: NextRequest) {
       return Response.json({ error: "Specify an entry and photo number." }, { status: 400 });
 
     const [row] = await q(
-      "select jpeg from entry_photos where entry_id = $1 and position = $2",
-      [id, photo],
+      `select jpeg, ${IS_TEST_VISIT} as is_test
+       from entry_photos join entries on entries.id = entry_photos.entry_id
+       where entry_id = $2 and position = $3`,
+      [TEST_VISIT_MARKER, id, photo],
     );
     if (!row) return Response.json({ error: "Photo not found." }, { status: 404 });
 
     return new Response(row.jpeg as Uint8Array<ArrayBuffer>, {
       headers: {
         "content-type": "image/jpeg",
-        "content-disposition": `attachment; filename="bayfront-${id}-${photo}.jpg"`,
+        "content-disposition": `attachment; filename="bayfront-${row.is_test ? "test-" : ""}${id}-${photo}.jpg"`,
         "cache-control": "private, no-store",
         "x-content-type-options": "nosniff",
       },
@@ -69,14 +71,17 @@ export async function GET(req: NextRequest) {
             people, people_with_dogs, dogs, name, email, phone, notes,
             lat, lng, accuracy_m, distance_m, ip_hash, user_agent, flags,
             (select count(*) from entry_photos where entry_id = entries.id) as photo_count,
-            (select count(public_id) from entry_photos where entry_id = entries.id) as public_photo_count
+            case when ${IS_TEST_VISIT} then 0 else
+              (select count(public_id) from entry_photos where entry_id = entries.id) end as public_photo_count,
+            ${IS_TEST_VISIT} as is_test
      from entries order by visit_date desc, start_time asc`,
+    [TEST_VISIT_MARKER],
   );
 
   const cols = [
     "id", "created_at", "visit_date", "start_time", "end_time", "people",
     "people_with_dogs", "dogs", "name", "email", "phone", "notes", "lat", "lng",
-    "accuracy_m", "distance_m", "ip_hash", "user_agent", "flags", "photo_count", "public_photo_count",
+    "accuracy_m", "distance_m", "ip_hash", "user_agent", "flags", "photo_count", "public_photo_count", "is_test",
   ];
   return csv("entries", cols, rows);
 }

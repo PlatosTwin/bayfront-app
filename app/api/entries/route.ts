@@ -1,7 +1,7 @@
 import { boundedPayload, ipHashFor } from "@/lib/submission";
 import { randomUUID } from "node:crypto";
 import { db } from "@/lib/db";
-import { LIMITS, PARK, addDays, distanceM, parkToday } from "@/lib/park";
+import { LIMITS, PARK, TEST_VISIT_MARKER, addDays, distanceM, parkToday } from "@/lib/park";
 
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -92,6 +92,9 @@ export async function POST(req: Request) {
     return bad("Count at least one person with a dog first.");
 
   const notes = text(body.notes, LIMITS.notes);
+  // Never truncate a test marker and accidentally publish a visit.
+  if (typeof body.notes === "string" && body.notes.includes(TEST_VISIT_MARKER) && !notes?.includes(TEST_VISIT_MARKER))
+    return bad(`Keep the test marker within the first ${LIMITS.notes} characters of visit notes.`);
   const name = text(body.name, 120);
   const email = text(body.email, 200);
   const phone = text(body.phone, 40);
@@ -138,8 +141,9 @@ export async function POST(req: Request) {
   }
 
   const photos = [];
+  const sharePhotos = body.sharePhotos === true && !notes?.includes(TEST_VISIT_MARKER);
   for (const file of files) {
-    const photo = await cleanPhoto(file, body.sharePhotos === true);
+    const photo = await cleanPhoto(file, sharePhotos);
     if (!photo) return bad(`Remove or replace photo ${photos.length + 1} and try again.`);
     photos.push(photo);
   }

@@ -10,6 +10,12 @@ A phone-first web app where neighbors log who they see at Bayfront Park in Mill 
 - **Optional location.** It is used only to check quality later. The server works out the distance from the park and adds flags. It never blocks a report.
 - **Printable QR sign** at `/poster`. Add `?url=https://...` to point the code at a different address.
 
+## Test visits
+
+Include `##314##` anywhere in Visit notes. Check that the button says **Save test visit**. The visit stays out of Past Days, public photo links, charts and report totals. Organizers see a **Test data** label and a separate test count. The reports CSV includes every visit. Filter `is_test` to `false` to analyze real visits. Test photo downloads have `test-` in the filename.
+
+The marker is part of the saved note. It also applies to older notes containing that exact sequence. Test visits use storage and count toward submission limits like other visits.
+
 ## Photo privacy and storage
 
 Photos start private on every visit. Turning on **Make photos public** makes all photos for that visit public when the count is saved. Removing the last attachment turns sharing off. Public photos are available by link even after the visit leaves the 30-day view.

@@ -1,5 +1,6 @@
 import type { NextRequest } from "next/server";
-import { db } from "@/lib/db";
+import { db, IS_TEST_VISIT } from "@/lib/db";
+import { TEST_VISIT_MARKER } from "@/lib/park";
 import {
   allowAttempt, credentials, endSession, passwordHash, privateJson, sameOrigin, sameSecret,
   sessionSeconds, startSession,
@@ -14,9 +15,12 @@ export async function GET(req: NextRequest) {
   const q = await db();
   const params = req.nextUrl.searchParams;
   const view = params.get("view") === "feedback" ? "feedback" : "reports";
-  const [totals] = await q(`select (select count(*)::int from entries) as reports,
-    (select count(*)::int from feedback) as feedback`);
-  const pages = Math.max(1, Math.ceil(Number(totals[view]) / PAGE_SIZE));
+  const [totals] = await q(`select
+    count(*) filter (where not (${IS_TEST_VISIT}))::int as reports,
+    count(*) filter (where ${IS_TEST_VISIT})::int as tests,
+    (select count(*)::int from feedback) as feedback from entries`, [TEST_VISIT_MARKER]);
+  const rowCount = Number(totals[view]) + (view === "reports" ? Number(totals.tests) : 0);
+  const pages = Math.max(1, Math.ceil(rowCount / PAGE_SIZE));
   const page = Math.min(pages, Math.max(1, Math.floor(Number(params.get("page"))) || 1));
   const slice = [PAGE_SIZE, (page - 1) * PAGE_SIZE];
   const rows = view === "feedback"
@@ -25,8 +29,11 @@ export async function GET(req: NextRequest) {
     : await q(`select id::text, created_at, visit_date::text, start_time, end_time, people,
         people_with_dogs, dogs, notes, name, email, phone, flags, distance_m,
         (select count(*)::int from entry_photos where entry_id = entries.id) as photos,
-        (select count(public_id)::int from entry_photos where entry_id = entries.id) as shared
-        from entries order by visit_date desc, start_time desc, entries.id desc limit $1 offset $2`, slice);
+        case when ${IS_TEST_VISIT} then 0 else
+          (select count(public_id)::int from entry_photos where entry_id = entries.id) end as shared,
+        ${IS_TEST_VISIT} as is_test
+        from entries order by visit_date desc, start_time desc, entries.id desc limit $2 offset $3`,
+      [TEST_VISIT_MARKER, ...slice]);
   return privateJson({ access: "granted", seconds, totals, view, page, pages, rows });
 }
 

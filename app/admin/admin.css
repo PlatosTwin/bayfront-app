@@ -57,6 +57,18 @@
 .record h2, .record-empty h2 { font-size: 18px; letter-spacing: -.025em; }
 .record header { flex-wrap: wrap; }
 .record header span { color: var(--muted); font-size: 14px; font-weight: 500; }
+.record header .test-label {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 2px 8px;
+  vertical-align: middle;
+  border-radius: 12px;
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: 0;
+  color: #704514;
+  background: #fff0d5;
+}
 .record p { white-space: pre-wrap; font-size: 15px; line-height: 1.5; }
 .record-counts, .record-counts span, .record strong {
   display: flex;

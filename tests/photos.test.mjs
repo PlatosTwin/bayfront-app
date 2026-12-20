@@ -126,9 +126,9 @@ test("an explicit opt-in publishes thumbnails and photos in selection order", as
     assert.equal((await checkCleanPhoto(thumb)).width, 240);
   }
   const csv = await (await fetch(origin + "/api/export", { headers })).text();
-  assert.match(csv, /photo_count,public_photo_count/);
-  assert.match(csv, /"2","2"$/m);
-  assert.match(csv, /"1","0"$/m);
+  assert.match(csv, /photo_count,public_photo_count,is_test/);
+  assert.match(csv, /"2","2","false"$/m);
+  assert.match(csv, /"1","0","false"$/m);
 });
 
 test("failed batches save nothing and a full batch is accepted", async () => {
@@ -274,6 +274,52 @@ test("report pages stay bounded and contain every report", async () => {
   assert.equal(first.rows.length, 20);
   assert.equal(first.pages, 2);
   assert.equal(new Set([...first.rows, ...second.rows].map(r => r.id)).size, first.totals.reports);
+  await auth("DELETE", null, cookie);
+});
+
+test("test visits stay private and labeled in the dashboard, report CSV and photo download", async () => {
+  const login = await auth("POST", password);
+  const cookie = login.headers.get("set-cookie").split(";")[0];
+  const get = path => fetch(origin + path, { headers: { cookie } });
+  const dashboard = async () => (await get("/api/admin")).json();
+  const submit = (notes, attach = false) => {
+    const entry = JSON.stringify({
+      date, start: "18:00", end: "19:00", people: 499, peopleWithDogs: 300, dogs: 400,
+      notes, sharePhotos: true,
+    });
+    const form = new FormData();
+    form.set("entry", entry);
+    form.append("photo", photo, "park.jpg");
+    return fetch(origin + "/api/entries", {
+      method: "POST", body: attach ? form : entry,
+      headers: { "fly-client-ip": "192.0.2.9", ...(!attach && { "content-type": "application/json" }) },
+    });
+  };
+  const before = await history();
+  const initial = await dashboard();
+  assert.equal((await submit("##314##")).status, 201);
+  assert.equal((await submit("phone ##314## camera", true)).status, 201);
+  assert.equal((await submit("a".repeat(1000) + "##314##")).status, 400);
+  assert.deepEqual(await history(), before);
+  const data = await dashboard();
+  assert.equal(data.totals.reports, initial.totals.reports);
+  assert.equal(data.totals.tests, 2);
+  assert.equal(data.rows.filter(r => r.is_test).length, 2);
+  const test = data.rows.find(r => r.notes === "phone ##314## camera");
+  assert.equal(test.is_test, true);
+  assert.equal(test.photos, 1);
+  assert.equal(test.shared, 0);
+  const image = await get(`/api/export?entry=${test.id}&photo=1`);
+  assert.equal(image.status, 200);
+  assert.match(image.headers.get("content-disposition"), /bayfront-test-/);
+  const csv = await (await get("/api/export")).text();
+  assert.equal(csv, await (await fetch(origin + "/api/export", { headers })).text());
+  assert.equal(csv.split("\n").filter(line => line.endsWith(',"true"')).length, 2);
+  assert.match(csv, /"phone ##314## camera".*"1","0","true"$/m);
+  assert.match(csv, /"##314##".*"0","0","true"$/m);
+  assert.equal((await submit("314, #314# or ##314#")).status, 201);
+  assert.equal((await history()).days[0].reports, before.days[0].reports + 1);
+  assert.equal((await dashboard()).totals.tests, 2);
   await auth("DELETE", null, cookie);
 });
 

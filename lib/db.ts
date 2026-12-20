@@ -8,6 +8,10 @@ import "server-only";
 type Row = Record<string, unknown>;
 export type Query = (text: string, params?: unknown[]) => Promise<Row[]>;
 
+// Bind TEST_VISIT_MARKER as $1. Deriving this from the saved note also covers
+// older visits without rewriting reports or creating a second source of truth.
+export const IS_TEST_VISIT = "strpos(coalesce(entries.notes, ''), $1) > 0";
+
 const SCHEMA = [
   `create table if not exists entries (
     id bigserial primary key,

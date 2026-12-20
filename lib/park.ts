@@ -26,6 +26,8 @@ export const LIMITS = {
 
 export const FEEDBACK_TYPES = ["Feedback", "Issue", "Idea"];
 
+export const TEST_VISIT_MARKER = "##314##";
+
 /** Distance in meters between two points (haversine). */
 export function distanceM(lat1: number, lng1: number, lat2: number, lng2: number) {
   const R = 6371000;

@@ -1,4 +1,5 @@
-import { db } from "@/lib/db";
+import { db, IS_TEST_VISIT } from "@/lib/db";
+import { TEST_VISIT_MARKER } from "@/lib/park";
 
 // Private attachments have no public ID, even if someone knows the entry number.
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -9,8 +10,10 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   const thumb = new URL(req.url).searchParams.has("thumb");
   const q = await db();
   const [row] = await q(
-    "select case when $2 then thumbnail else jpeg end as image from entry_photos where public_id = $1",
-    [id, thumb],
+    `select case when $3 then thumbnail else jpeg end as image
+     from entry_photos join entries on entries.id = entry_photos.entry_id
+     where public_id = $2 and not (${IS_TEST_VISIT})`,
+    [TEST_VISIT_MARKER, id, thumb],
   );
   if (!row?.image) return new Response(null, { status: 404 });
 

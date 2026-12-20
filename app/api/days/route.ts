@@ -1,6 +1,6 @@
 import { connection } from "next/server";
-import { db } from "@/lib/db";
-import { addDays, parkToday } from "@/lib/park";
+import { db, IS_TEST_VISIT } from "@/lib/db";
+import { addDays, parkToday, TEST_VISIT_MARKER } from "@/lib/park";
 
 // Only photos explicitly shared with the public have a public_id.
 
@@ -29,9 +29,9 @@ export async function GET(req: Request) {
                   where entry_id = entries.id and public_id is not null
                   order by position) as photos
      from entries
-     where visit_date >= $1
+     where visit_date >= $2 and not (${IS_TEST_VISIT})
      order by visit_date desc, start_time asc, end_time asc`,
-    [from],
+    [TEST_VISIT_MARKER, from],
   )) as Row[];
 
   const byDate = new Map<string, Row[]>();

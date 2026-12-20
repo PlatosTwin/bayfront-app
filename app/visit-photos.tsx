@@ -38,8 +38,8 @@ async function preparePhoto(file: File) {
   }
 }
 
-export function PhotoPicker({ value, onChange }: {
-  value: VisitPhotos; onChange: (next: VisitPhotos) => void;
+export function PhotoPicker({ value, testVisit, onChange }: {
+  value: VisitPhotos; testVisit: boolean; onChange: React.Dispatch<React.SetStateAction<VisitPhotos>>;
 }) {
   const camera = useRef<HTMLInputElement>(null);
   const library = useRef<HTMLInputElement>(null);
@@ -68,7 +68,8 @@ export function PhotoPicker({ value, onChange }: {
         setMessage("Some photos couldn’t be added. Try a smaller photo or a JPEG.");
       }
     }
-    onChange({ ...value, files: [...files, ...added], busy: false });
+    // A test marker can switch sharing off while the phone prepares the files.
+    onChange(current => ({ ...current, files: [...current.files, ...added], busy: false }));
   }
 
   function remove(index: number) {
@@ -102,12 +103,12 @@ export function PhotoPicker({ value, onChange }: {
           <PhotoGrid photos={files} onRemove={remove} />
           <div className="switch-row">
             <span id="share-label">{one ? "Make photo public" : "Make photos public"}</span>
-            <button type="button" role="switch" aria-checked={shared}
+            <button type="button" role="switch" disabled={testVisit} aria-checked={shared && !testVisit}
               aria-labelledby="share-label" aria-describedby="share-hint"
               onClick={() => onChange({ ...value, shared: !shared })} />
           </div>
           <p className="hint" id="share-hint">
-            {shared
+            {testVisit ? "Test photos are always private." : shared
               ? `The ${one ? "photo" : "photos"} will be visible publicly under the Past Days tab.`
               : `Only organizers can see ${one ? "this photo" : "these photos"}.`}
           </p>

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { changeCount, countRange, startCountHold, type CountName, type Counts } from "@/lib/counter";
 import { locate, type LocationResult } from "@/lib/locate";
 import Link from "next/link";
-import { addDays, LIMITS, PARK } from "@/lib/park";
+import { addDays, LIMITS, PARK, TEST_VISIT_MARKER } from "@/lib/park";
 import { Icon, type IconName } from "./icons";
 import ParkHeader from "./park-header";
 import { PhotoGrid, PhotoPicker, type VisitPhotos } from "./visit-photos";
@@ -136,6 +136,7 @@ function LogForm({ onNewVisit, draft, setDraft }: {
   const { people, peopleWithDogs: withDogs, dogs } = counts;
   const [countHint, setCountHint] = useState("");
   const [notes, setNotes] = useState("");
+  const testVisit = notes.includes(TEST_VISIT_MARKER);
   const [photos, setPhotos] = useState<VisitPhotos>({ files: [], shared: false, busy: false });
   const [loc, setLoc] = useState<LocState>({ kind: "off" });
   const locationRequest = useRef<AbortController | null>(null);
@@ -221,7 +222,7 @@ function LogForm({ onNewVisit, draft, setDraft }: {
         date, start, end, people, peopleWithDogs: withDogs, dogs,
         name: details.get("name"), email, phone: details.get("phone"),
         location: loc.kind === "on" ? loc.loc : null,
-        sharePhotos: photos.shared, notes,
+        sharePhotos: photos.shared && !testVisit, notes,
       });
       const payload = new FormData();
       payload.set("entry", entry);
@@ -251,11 +252,12 @@ function LogForm({ onNewVisit, draft, setDraft }: {
     return (
       <section className="card message" role="status">
         <div className="badge"><Icon name="check" size={30} /></div>
-        <h2>Count saved</h2>
+        <h2>{testVisit ? "Test visit saved" : "Count saved"}</h2>
         <p>{fmtDate(date, { month: "long", day: "numeric" })} · {fmtRange(start, end)}</p>
         <p className="receipt">{plural(people, "person", "people")} · {withDogs} with dogs · {plural(dogs, "dog")}</p>
+        {testVisit && <p>Only organizers can see this visit. It won’t appear in Past Days.</p>}
         {photos.files.length > 0 && (
-          <p>{plural(photos.files.length, "photo")} {photos.shared ? "shared in Past Days" : "saved for organizers only"}</p>
+          <p>{plural(photos.files.length, "photo")} {photos.shared && !testVisit ? "shared in Past Days" : "saved for organizers only"}</p>
         )}
         <button className="btn primary" onClick={onNewVisit}>Log another visit</button>
         <a className="btn" href="#past">See past days</a>
@@ -315,22 +317,30 @@ function LogForm({ onNewVisit, draft, setDraft }: {
         </section>
 
         <section className="card extras" aria-label="Optional details">
-          <PhotoPicker value={photos} onChange={next => { edit(); setPhotos(next); }} />
+          <PhotoPicker value={photos} testVisit={testVisit} onChange={next => { edit(); setPhotos(next); }} />
           <details className="optional">
             <summary>
               <Icon name="note" size={21} />
               Visit notes
-              <span>{notes.trim() ? "Added" : "Optional"}</span>
+              <span>{testVisit ? "Test visit" : notes.trim() ? "Added" : "Optional"}</span>
               <Icon name="down" size={18} />
             </summary>
             <div className="contact">
               <label className="field">
                 What did you notice?
-                <textarea name="notes" rows={3} value={notes} onChange={e => setNotes(e.target.value)}
+                <textarea name="notes" rows={3} value={notes} onChange={e => {
+                  const text = e.target.value;
+                  setNotes(text);
+                  if (photos.shared && text.includes(TEST_VISIT_MARKER))
+                    setPhotos(current => ({ ...current, shared: false }));
+                }}
                   placeholder="Weather, unusual activity, or anything else…" maxLength={LIMITS.notes}
                   aria-describedby="notes-hint" />
               </label>
-              <p id="notes-hint" className="hint">Only organizers can read your notes.</p>
+              <p id="notes-hint" className="hint" role="status">
+                {testVisit ? "Only organizers can see this test visit. It won’t appear in Past Days."
+                  : "Only organizers can read your notes."}
+              </p>
             </div>
           </details>
           <details className="optional">
@@ -377,7 +387,8 @@ function LogForm({ onNewVisit, draft, setDraft }: {
         {error && !error.field && problem}
         <button className="btn primary save" type="submit" disabled={photos.busy}>
           {!sending && !photos.busy && loc.kind !== "asking" && <Icon name="check" size={22} />}
-          {photos.busy ? "Preparing photos…" : sending ? "Saving…" : loc.kind === "asking" ? "Save without location" : "Save count"}
+          {photos.busy ? "Preparing photos…" : sending ? "Saving…" : loc.kind === "asking" ? "Save without location"
+            : testVisit ? "Save test visit" : "Save count"}
         </button>
       </fieldset>
     </form>

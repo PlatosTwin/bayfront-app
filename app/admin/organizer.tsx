@@ -10,11 +10,11 @@ type Report = {
   id: string; created_at: string; visit_date: string; start_time: string; end_time: string;
   people: number; people_with_dogs: number; dogs: number; photos: number; shared: number;
   name: string | null; email: string | null; phone: string | null; notes: string | null;
-  flags: string[]; distance_m: number | null;
+  flags: string[]; distance_m: number | null; is_test: boolean;
 };
 type Message = { id: string; category: string; created_at: string; email: string | null; message: string };
 type Records = {
-  access: "granted"; seconds: number; totals: Record<View, number>; page: number; pages: number;
+  access: "granted"; seconds: number; totals: Record<View | "tests", number>; page: number; pages: number;
 } & ({ view: "reports"; rows: Report[] } | { view: "feedback"; rows: Message[] });
 type Access = Records | { access: "login" | "unavailable" };
 
@@ -82,7 +82,9 @@ function ReportCard({ report: r }: { report: Report }) {
   return (
     <article className="card record">
       <header>
-        <h2>{parkDate.format(new Date(`${r.visit_date}T12:00:00Z`))}</h2>
+        <h2>{parkDate.format(new Date(`${r.visit_date}T12:00:00Z`))}
+          {r.is_test && <span className="test-label">Test data</span>}
+        </h2>
         <span>{time(r.start_time)} – {time(r.end_time)}</span>
       </header>
       <div className="record-counts">
@@ -136,7 +138,9 @@ function Dashboard({ data, load }: { data: Records; load: (view: View, page: num
         ))}
       </nav>
       <div className="record-tools">
-        <span>{pages > 1 ? `Page ${page} of ${pages}` : "Newest first"}</span>
+        <span>{pages > 1 ? `Page ${page} of ${pages}` : "Newest first"}
+          {reports && totals.tests > 0 && ` · ${totals.tests} ${totals.tests === 1 ? "test" : "tests"}`}
+        </span>
         <a href={reports ? "/api/export" : "/api/export?type=feedback"} download
           aria-label={reports ? "Export all reports as CSV" : "Export all feedback as CSV"}>
           <Icon name="download" size={17} /> Export CSV
