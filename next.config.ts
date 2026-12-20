@@ -3,6 +3,24 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
+  // Photos are served at their final size. Keep private photos out of the image optimizer cache.
+  images: { unoptimized: true },
+  poweredByHeader: false,
+  async headers() {
+    return [{
+      source: "/:path*",
+      headers: [
+        { key: "Content-Security-Policy", value: "frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'self'; img-src 'self' blob: data:" },
+        { key: "Referrer-Policy", value: "no-referrer" },
+        { key: "X-Content-Type-Options", value: "nosniff" },
+        { key: "X-Frame-Options", value: "DENY" },
+        { key: "Permissions-Policy", value: "camera=(self), geolocation=(self), microphone=()" },
+      ],
+    }, {
+      source: "/api/:path*",
+      headers: [{ key: "Cross-Origin-Resource-Policy", value: "same-origin" }],
+    }];
+  },
   // PGlite ships WebAssembly and data files; load it from node_modules at run time.
   serverExternalPackages: ["@electric-sql/pglite"],
   // Lets the same app run as a small Docker image on Fly.io if needed.

@@ -41,6 +41,15 @@ const SCHEMA = [
   )`,
   `create index if not exists feedback_ip_created on feedback (ip_hash, created_at)`,
   `create index if not exists entries_ip_created on entries (ip_hash, created_at)`,
+  `create table if not exists organizer_sessions (
+    digest text primary key,
+    expires_at timestamptz not null
+  )`,
+  `create table if not exists organizer_attempts (
+    ip_hash text primary key,
+    started_at timestamptz not null,
+    attempts integer not null
+  )`,
   `create table if not exists entry_photos (
     entry_id bigint not null references entries(id) on delete cascade,
     position smallint not null,
@@ -56,7 +65,11 @@ async function connect(): Promise<Query> {
   let q: Query;
   if (url) {
     const { default: postgres } = await import("postgres");
-    const sql = postgres(url, { max: 5, prepare: false, idle_timeout: 20 });
+    const sql = postgres(url, {
+      max: 5, prepare: false, idle_timeout: 20,
+      // Vercel's pooled URL uses sslmode=require. Also verify the Neon certificate and hostname.
+      ssl: process.env.VERCEL ? "verify-full" : undefined,
+    });
     q = async (text, params = []) =>
       (await sql.unsafe(text, params as never[])) as unknown as Row[];
   } else {

@@ -46,6 +46,7 @@ export function PhotoPicker({ value, onChange }: {
   const [message, setMessage] = useState("");
   const { files, busy, shared } = value;
   const full = files.length >= LIMITS.photos;
+  const one = files.length === 1;
 
   async function add(event: React.ChangeEvent<HTMLInputElement>) {
     const selection = Array.from(event.currentTarget.files ?? []);
@@ -100,13 +101,15 @@ export function PhotoPicker({ value, onChange }: {
         <div className="attachments">
           <PhotoGrid photos={files} onRemove={remove} />
           <div className="switch-row">
-            <span id="share-label">Show photos in Past days</span>
+            <span id="share-label">{one ? "Make photo public" : "Make photos public"}</span>
             <button type="button" role="switch" aria-checked={shared}
               aria-labelledby="share-label" aria-describedby="share-hint"
               onClick={() => onChange({ ...value, shared: !shared })} />
           </div>
           <p className="hint" id="share-hint">
-            {shared ? "Anyone can see these photos. Share only with permission." : "Only organizers can see these photos."}
+            {shared
+              ? `The ${one ? "photo" : "photos"} will be visible publicly under the Past Days tab.`
+              : `Only organizers can see ${one ? "this photo" : "these photos"}.`}
           </p>
         </div>
       )}
@@ -115,22 +118,25 @@ export function PhotoPicker({ value, onChange }: {
 }
 
 // Drafts use local blobs. Past days receives only public IDs.
-function PhotoImage({ photo, small = false }: { photo: string | Blob; small?: boolean }) {
+type Photo = string | Blob | { entry: string; position: number };
+
+function PhotoImage({ photo, small = false }: { photo: Photo; small?: boolean }) {
   const ref = useRef<HTMLImageElement>(null);
   useEffect(() => {
-    if (typeof photo === "string" || !ref.current) return;
+    if (!(photo instanceof Blob) || !ref.current) return;
     const url = URL.createObjectURL(photo);
     ref.current.src = url;
     return () => URL.revokeObjectURL(url);
   }, [photo]);
 
-  const src = typeof photo === "string" ? `/api/photos/${photo}${small ? "?thumb" : ""}` : undefined;
+  const src = typeof photo === "string" ? `/api/photos/${photo}${small ? "?thumb" : ""}`
+    : "entry" in photo ? `/api/export?entry=${photo.entry}&photo=${photo.position}` : undefined;
   // eslint-disable-next-line @next/next/no-img-element -- local object URLs or already sized JPEGs
   return <img ref={ref} src={src} alt="" loading={small ? "lazy" : "eager"} />;
 }
 
 export function PhotoGrid({ photos, onRemove }: {
-  photos: (string | Blob)[]; onRemove?: (i: number) => void;
+  photos: Photo[]; onRemove?: (i: number) => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const swipe = useRef<{ x: number; y: number } | null>(null);

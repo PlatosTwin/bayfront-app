@@ -1,6 +1,6 @@
 // Run after npm run build. Only this test's local server can see the temporary database.
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { randomUUID, randomBytes, scryptSync } from "node:crypto";
 import { once } from "node:events";
 import { mkdtemp, rm } from "node:fs/promises";
 import { createServer } from "node:http";
@@ -11,12 +11,20 @@ import next from "next";
 import sharp from "sharp";
 
 const token = randomUUID();
+const password = randomUUID();
+const salt = randomBytes(16).toString("hex");
+function passwordSetting() {
+  const hash = scryptSync(password, salt, 64, { N: 32768, r: 8, p: 3, maxmem: 64 * 1024 * 1024 });
+  return salt + ":" + hash.toString("hex");
+}
 const headers = { authorization: `Bearer ${token}` };
 let app, server, dir, origin, date, photo;
 
 before(async () => {
   dir = await mkdtemp(join(tmpdir(), "bayfront-photo-test-"));
-  Object.assign(process.env, { DATABASE_URL: "", PGLITE_DIR: dir, ADMIN_TOKEN: token });
+  Object.assign(process.env, {
+    DATABASE_URL: "", PGLITE_DIR: dir, ADMIN_TOKEN: token, ORGANIZER_PASSWORD_HASH: passwordSetting(),
+  });
   app = next({ dev: false, hostname: "127.0.0.1" });
   await app.prepare();
   server = createServer(app.getRequestHandler()).listen(0, "127.0.0.1");
@@ -24,7 +32,17 @@ before(async () => {
   origin = `http://127.0.0.1:${server.address().port}`;
   date = (await history()).today;
   const bytes = await sharp({ create: { width: 600, height: 400, channels: 3, background: "green" } })
-    .withMetadata({ orientation: 6 }).jpeg().toBuffer();
+    .withMetadata({ orientation: 6 })
+    .withExifMerge({
+      IFD0: { Artist: "Test Photographer", Make: "Test Camera" },
+      IFD3: { GPSLatitudeRef: "N", GPSLatitude: "37/1 50/1 1/1",
+        GPSLongitudeRef: "W", GPSLongitude: "122/1 30/1 1/1" },
+    })
+    .withXmp('<x:xmpmeta xmlns:x="adobe:ns:meta/">Test photo location</x:xmpmeta>')
+    .jpeg().toBuffer();
+  const meta = await sharp(bytes).metadata();
+  assert.ok(meta.xmp && meta.icc && meta.exif.includes("Test Photographer"));
+  assert.ok(meta.exif.includes(Buffer.from([0x25, 0x88])) || meta.exif.includes(Buffer.from([0x88, 0x25])));
   photo = new Blob([bytes], { type: "image/jpeg" });
 });
 
@@ -40,7 +58,19 @@ async function history() {
   return res.json();
 }
 
-function save(people, files, sharePhotos) {
+async function checkCleanPhoto(response) {
+  const bytes = Buffer.from(await response.arrayBuffer());
+  const meta = await sharp(bytes).metadata();
+  for (const key of ["exif", "xmp", "icc", "iptc", "orientation", "comments"]) {
+    assert.equal(meta[key], undefined, key);
+  }
+  for (const marker of ["Test Photographer", "Test Camera", "Test photo location", "original-name.jpg"]) {
+    assert.equal(bytes.includes(marker), false);
+  }
+  return meta;
+}
+
+function save(people, files, sharePhotos, visitor = "192.0.2.1") {
   const entry = JSON.stringify({
     date, start: "08:00", end: "08:30", people, peopleWithDogs: 1, dogs: 1,
     name: "Private name", email: "private@example.org", sharePhotos,
@@ -51,7 +81,8 @@ function save(people, files, sharePhotos) {
   files.forEach(file => data.append("photo", file, "original-name.jpg"));
   return fetch(origin + "/api/entries", {
     method: "POST",
-    ...(files.length ? { body: data } : { body: entry, headers: { "content-type": "application/json" } }),
+    body: files.length ? data : entry,
+    headers: { "fly-client-ip": visitor, ...(!files.length && { "content-type": "application/json" }) },
   });
 }
 
@@ -70,7 +101,7 @@ test("regular visits and private photos have the same public fields", async () =
   const image = await fetch(url, { headers });
   assert.equal(image.status, 200);
   assert.match(image.headers.get("cache-control"), /no-store/);
-  const meta = await sharp(await image.arrayBuffer()).metadata();
+  const meta = await checkCleanPhoto(image);
   assert.equal(meta.format, "jpeg");
   assert.equal(meta.width, 400);
   assert.equal(meta.height, 600);
@@ -88,11 +119,11 @@ test("an explicit opt-in publishes thumbnails and photos in selection order", as
     const url = origin + "/api/photos/" + id;
     const full = await fetch(url);
     assert.equal(full.headers.get("content-type"), "image/jpeg");
-    const meta = await sharp(await full.arrayBuffer()).metadata();
+    const meta = await checkCleanPhoto(full);
     assert.equal(meta.width, i === 0 ? 400 : 500);
     assert.equal(meta.exif, undefined);
     const thumb = await fetch(url + "?thumb");
-    assert.equal((await sharp(await thumb.arrayBuffer()).metadata()).width, 240);
+    assert.equal((await checkCleanPhoto(thumb)).width, 240);
   }
   const csv = await (await fetch(origin + "/api/export", { headers })).text();
   assert.match(csv, /photo_count,public_photo_count/);
@@ -165,4 +196,122 @@ test("feedback is private, validates messages, and never adds a visit", async ()
   assert.match(csv, /A park idea/);
   assert.match(csv, /"'=private"/);
   assert.doesNotMatch(csv, /Not valid|ip_hash/);
+});
+
+function auth(method, pass, cookie = "", site = origin) {
+  return fetch(origin + "/api/admin", {
+    method,
+    headers: { origin: site, cookie, "content-type": "application/json" },
+    body: method === "POST" ? JSON.stringify({ password: pass }) : undefined,
+  });
+}
+
+test("only a current same-site session can read the organizer dashboard, CSVs and attachments", async () => {
+  const shell = await fetch(origin + "/admin");
+  assert.equal(shell.status, 200);
+  assert.equal(shell.headers.get("x-frame-options"), "DENY");
+  assert.doesNotMatch(await shell.text(), /Private park observations|private@example.org/);
+  assert.deepEqual(await (await fetch(origin + "/api/admin")).json(), { access: "login" });
+  assert.equal((await fetch(origin + "/api/export?token=" + token)).status, 401);
+  assert.equal((await auth("POST", password, "", "https://example.org")).status, 403);
+  assert.equal((await auth("POST", "not the password")).status, 401);
+  const login = await auth("POST", password);
+  assert.equal(login.status, 200, await login.text());
+  const setCookie = login.headers.get("set-cookie");
+  assert.match(setCookie, /HttpOnly/i);
+  assert.match(setCookie, /SameSite=Strict/i);
+  assert.match(setCookie, /Max-Age=28800/i);
+  const cookie = setCookie.split(";")[0];
+  const get = path => fetch(origin + path, { headers: { cookie } });
+  const dashboard = await get("/api/admin");
+  assert.match(dashboard.headers.get("cache-control"), /private, no-store/);
+  const data = await dashboard.json();
+  assert.equal(data.access, "granted");
+  assert.equal(data.rows.length, data.totals.reports);
+  assert.ok(data.rows.some(r => r.photos === 1 && r.shared === 0));
+  assert.ok(data.rows.some(r => r.notes === "Private park observations"));
+  assert.doesNotMatch(JSON.stringify(data), /ip_hash|user_agent|password_hash/);
+  assert.ok((await (await get("/api/admin?view=feedback")).json()).rows.some(r => r.message === "A park idea"));
+  const paths = ["/api/export", "/api/export?type=feedback", "/api/export?entry=2&photo=1"];
+  for (const path of paths) {
+    const res = await get(path);
+    assert.equal(res.status, 200);
+    assert.match(res.headers.get("cache-control"), /private, no-store/);
+    if (path.includes("photo=")) await checkCleanPhoto(res);
+    else assert.match(await res.text(), /private@example.org/);
+  }
+  assert.equal((await auth("DELETE", null, cookie, "https://example.org")).status, 403);
+  assert.equal((await auth("DELETE", null, cookie)).status, 200);
+  for (const path of paths) assert.equal((await get(path)).status, 401);
+  assert.deepEqual(await (await get("/api/admin")).json(), { access: "login" });
+});
+
+test("password rotation invalidates sessions and missing configuration fails closed", async () => {
+  const login = await auth("POST", password);
+  const cookie = login.headers.get("set-cookie").split(";")[0];
+  const state = async () => (await (await fetch(origin + "/api/admin", { headers: { cookie } })).json()).access;
+  const original = process.env.ORGANIZER_PASSWORD_HASH;
+  try {
+    process.env.ORGANIZER_PASSWORD_HASH = randomBytes(16).toString("hex") + ":" + randomBytes(64).toString("hex");
+    assert.equal(await state(), "login");
+    delete process.env.ORGANIZER_PASSWORD_HASH;
+    assert.equal(await state(), "unavailable");
+    assert.equal((await auth("POST", password)).status, 503);
+  } finally {
+    process.env.ORGANIZER_PASSWORD_HASH = original;
+  }
+  await auth("DELETE", null, cookie);
+});
+
+test("report pages stay bounded and contain every report", async () => {
+  // Populate two pages without exceeding the 20 visits per visitor limit.
+  for (let i = 0; i < 15; i++) assert.equal((await save(10, [], false, "192.0.2.2")).status, 201);
+  const login = await auth("POST", password);
+  const cookie = login.headers.get("set-cookie").split(";")[0];
+  const page = async n => (await (await fetch(origin + "/api/admin?page=" + n, { headers: { cookie } })).json());
+  const first = await page(1);
+  const second = await page(2);
+  assert.equal(first.rows.length, 20);
+  assert.equal(first.pages, 2);
+  assert.equal(new Set([...first.rows, ...second.rows].map(r => r.id)).size, first.totals.reports);
+  await auth("DELETE", null, cookie);
+});
+
+test("failed sign-in attempts are limited across requests", async () => {
+  for (let i = 0; i < 8; i++) assert.equal((await auth("POST", "wrong")).status, 401);
+  assert.equal((await auth("POST", password)).status, 429);
+});
+
+test("a location denial stops immediately and a timeout can use approximate location", async () => {
+  const { locate } = await import("../lib/locate.ts");
+  const signal = new AbortController().signal;
+  const denied = [];
+  locate({ getCurrentPosition(_, reject) { reject({ code: 1 }); } }, signal, result => denied.push(result));
+  assert.deepEqual(denied, [{ kind: "error", reason: "blocked" }]);
+  const calls = [];
+  let value;
+  locate({ getCurrentPosition(resolve, reject, options) {
+    calls.push(options.enableHighAccuracy);
+    if (options.enableHighAccuracy) reject({ code: 3 });
+    else resolve({ coords: { latitude: 1, longitude: 2, accuracy: 100.4 } });
+  } }, signal, result => { value = result; });
+  assert.deepEqual(calls, [true, false]);
+  assert.deepEqual(value, { kind: "on", loc: { lat: 1, lng: 2, accuracy: 100 } });
+  locate({ getCurrentPosition(_, reject) { reject({ code: 3 }); } }, signal, result => { value = result; });
+  assert.equal(value.reason, "timeout");
+  locate(undefined, signal, result => { value = result; });
+  assert.equal(value.reason, "unsupported");
+});
+
+test("canceling location sharing ignores late permission and position callbacks", async () => {
+  const { locate } = await import("../lib/locate.ts");
+  const controller = new AbortController();
+  let later, calls = 0;
+  locate({ getCurrentPosition(resolve, reject) {
+    calls++;
+    later = () => { resolve({ coords: { latitude: 1, longitude: 2, accuracy: 5 } }); reject({ code: 2 }); };
+  } }, controller.signal, () => assert.fail("canceled location reached the visit"));
+  controller.abort();
+  later();
+  assert.equal(calls, 1);
 });

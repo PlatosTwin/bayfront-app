@@ -1,10 +1,10 @@
 # Bayfront Park Count
 
-A one-page, phone-first web app where neighbors log who they see at Bayfront Park in Mill Valley. People reach it from a QR code at the park or from a short address such as `survey.savebayfrontdogpark.org`.
+A phone-first web app where neighbors log who they see at Bayfront Park in Mill Valley. People reach it from a QR code at the park or from a short address such as `survey.savebayfrontdogpark.org`.
 
 - **Log a visit** with a date, time window, total people, people with dogs, and dogs. Optional visit notes and contact details stay private to organizers.
 - **Photos** are optional. On phones, tap **Take photo** to use the camera or **Add photos** to choose several at once. Attach up to 10 per visit. Tap a thumbnail to review it or the × to remove it.
-- **Past days** shows visit times, counts and photos visitors chose to share. A camera beside the report total counts shared photos even when the day is collapsed. The 14-day chart shows the highest count each day.
+- **Past Days** shows visit times, counts and photos visitors chose to share. A camera beside the report total counts shared photos even when the day is collapsed. The 14-day chart shows the highest count each day.
 - **Feedback** opens a private form below either tab. Visitors can describe an issue, suggest an idea or share feedback. They can leave an email for a reply. Sending feedback preserves any unfinished visit.
 - **No accounts.** Anyone can log a visit, like the paper notebook.
 - **Optional location.** It is used only to check quality later. The server works out the distance from the park and adds flags. It never blocks a report.
@@ -12,15 +12,15 @@ A one-page, phone-first web app where neighbors log who they see at Bayfront Par
 
 ## Photo privacy and storage
 
-Photos start private on every visit. Turning on **Show photos in Past days** makes all photos for that visit public when the count is saved. Removing the last attachment turns sharing off. Public photos are available by link even after the visit leaves the 30-day view.
+Photos start private on every visit. Turning on **Make photos public** makes all photos for that visit public when the count is saved. Removing the last attachment turns sharing off. Public photos are available by link even after the visit leaves the 30-day view.
 
-The browser resizes photos before sending them. The server validates and re-encodes each JPEG without its original filename or embedded location data. People or landmarks visible in the image remain visible. The app stores the count and its photos in one Postgres statement. Only shared photos get a public ID and thumbnail.
+The browser resizes photos before sending them. The server validates and re-encodes each JPEG, removing the original filename, EXIF location, camera tags and XMP metadata. A location explicitly shared on the form is separate from the photo. People or landmarks visible in the image remain visible. The app stores the count and its photos in one Postgres statement. Only shared photos get a public ID and thumbnail.
 
 Photo storage counts toward the database quota. Monitor usage as visits accumulate. To take a shared visit's photos out of public view, an organizer with database access can set `public_id` and `thumbnail` to `NULL` in `entry_photos` for that `entry_id`. This keeps the organizer copies.
 
 ## Quality flags
 
-Each report is saved with flags for later review. Flags are only shown in the organizer export.
+Each report is saved with flags for later review. Organizers can see flags under report details and in the CSV export.
 
 | Flag | Meaning |
 |---|---|
@@ -31,9 +31,15 @@ Each report is saved with flags for later review. Flags are only shown in the or
 
 The server keeps a salted hash of the IP address and the browser name with each report. Each IP address can submit up to 20 reports and 10 feedback messages per hour.
 
-## Organizer export
+## Organizer dashboard
 
-`GET /api/export` returns the visit CSV, including private notes, contact details, location and flags. Use `?type=feedback` for a separate CSV with the date, category, message and optional email. Both exports require the organizer token. Store downloaded files privately.
+Open **Admin** at the bottom of the form or go to `/admin`. Sign in using the shared organizer password. Reports show visit notes and photos, including private photos. Expand the details for contact information. Choose **Feedback** to see ideas, issues and messages. **Export CSV** downloads all rows for the selected tab, including rows on other pages. Sign out on shared devices.
+
+The dashboard uses a server-side session that expires after eight hours. Signing out revokes the current session. Set `ORGANIZER_PASSWORD_HASH` as a sensitive production variable before deploying. Use a random 16-byte salt and Node scrypt with N=32768, r=8, p=3 and a 64-byte output. Store the lowercase hex salt and derived key separated by a colon. Keep the password itself out of source and environment files. An absent or malformed hash disables sign-in. Deploying a new hash invalidates existing sessions on that deployment.
+
+## Optional API export
+
+`GET /api/export` returns the visit CSV, including private notes, contact details, location and flags. Use `?type=feedback` for a separate CSV with the date, category, message and optional email. Both exports require an organizer session or an API bearer token. Never include the token in a URL. Store downloaded files privately.
 
 ```bash
 curl -H "Authorization: Bearer $ADMIN_TOKEN" https://<site>/api/export -o entries.csv
@@ -63,6 +69,6 @@ Run `npm run build` followed by `npm test` to test uploads, notes, feedback, pri
 
 1. Connect the GitHub repository to Vercel and set `main` as the production branch.
 2. Connect a production Postgres database using `DATABASE_URL`. The app creates its tables on first use. Keep local data and sample photos out of production.
-3. Set `ADMIN_TOKEN` and `IP_SALT` to separate, long random values. Keep production secrets and data separate from preview deployments.
+3. Configure `ORGANIZER_PASSWORD_HASH` as described above. Set `IP_SALT` and the optional API token `ADMIN_TOKEN` to separate, long random values. Keep production secrets and data separate from preview deployments.
 4. Check the park center before printing signs. Set `PARK_LAT`, `PARK_LNG` or `PARK_RADIUS_M` to adjust the location check.
 5. Verify `/api/days` on the deployed site. Open `/poster` on the final public domain and scan the code before printing.

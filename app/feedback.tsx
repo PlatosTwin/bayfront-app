@@ -50,13 +50,13 @@ export default function Feedback() {
         </header>
         {status === "sent" ? (
           <div className="stack">
-            <p role="status">Thanks! Your message went to the park count organizers.</p>
+            <p role="status">Thanks! Your message went to the organizers.</p>
             <button type="button" className="btn primary" onClick={() => dialog.current?.close()}>Done</button>
           </div>
         ) : (
           <form onSubmit={submit}>
             <fieldset className="stack" disabled={sending}>
-              <p className="hint">Only the park count organizers can read your message.</p>
+              <p className="hint">Only the organizers can read your message.</p>
               <fieldset className="feedback-types" aria-label="Message type">
                 {FEEDBACK_TYPES.map((type, i) => (
                   <label key={type}>

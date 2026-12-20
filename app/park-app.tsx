@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { locate, type LocationResult } from "@/lib/locate";
+import Link from "next/link";
 import { addDays, LIMITS, PARK } from "@/lib/park";
 import { Icon, type IconName } from "./icons";
 import ParkHeader from "./park-header";
@@ -11,9 +13,13 @@ type Entry = { start: string; end: string; people: number; peopleWithDogs: numbe
 type Day = { date: string; reports: number; peakPeople: number; peakDogs: number; entries: Entry[] };
 type DaysResponse = { today: string; from: string; days: Day[] };
 
-type LocState =
-  | { kind: "off" | "asking" | "error" }
-  | { kind: "on"; loc: { lat: number; lng: number; accuracy: number } };
+type LocState = { kind: "off" | "asking" } | LocationResult;
+const locationHelp = {
+  blocked: "Location access is blocked. Allow location for this site in your browser, then try again.",
+  timeout: "Your phone didn’t find a location in time. Try again with a better signal.",
+  unavailable: "Your device couldn’t find a location. Check that Location Services is on.",
+  unsupported: "This browser can’t share a location. Open the secure link in Safari or another browser.",
+};
 
 function fmtTime(hhmm: string) {
   const [h, m] = hhmm.split(":");
@@ -62,7 +68,7 @@ export default function ParkApp() {
             <Icon name="log" /> Log a visit
           </a>
           <a href="#past" aria-current={view === "past" ? "page" : undefined}>
-            <Icon name="chart" /> Past days
+            <Icon name="chart" /> Past Days
           </a>
         </nav>
         <main>
@@ -80,13 +86,14 @@ export default function ParkApp() {
           )}
         </main>
         <footer className="foot">
-          <p><Icon name="lock" size={15} /> Contact details and location stay private.</p>
+          <p><Icon name="lock" size={15} /> Notes, contact details and location stay private.</p>
           <div className="foot-links">
             <a href="https://www.savebayfrontdogpark.org/" target="_blank" rel="noopener noreferrer"
               aria-label="Save Bayfront Dog Park (opens in a new tab)">
               Save Bayfront Dog Park <Icon name="external" size={15} />
             </a>
             <Feedback />
+            <Link href="/admin" prefetch={false} className="admin-link">Admin</Link>
           </div>
         </footer>
       </div>
@@ -130,6 +137,8 @@ function LogForm({ onNewVisit, draft, setDraft }: {
   const [notes, setNotes] = useState("");
   const [photos, setPhotos] = useState<VisitPhotos>({ files: [], shared: false, busy: false });
   const [loc, setLoc] = useState<LocState>({ kind: "off" });
+  const locationRequest = useRef<AbortController | null>(null);
+  const locationNotice = useRef<HTMLDivElement>(null);
   const [status, setStatus] = useState<"idle" | "sending" | "done">("idle");
   const [error, setError] = useState<FormError | null>(null);
   const sending = status === "sending";
@@ -156,25 +165,23 @@ function LogForm({ onNewVisit, draft, setDraft }: {
     };
   }, [draft, status]);
 
+  useEffect(() => () => locationRequest.current?.abort(), []);
+
+  useEffect(() => {
+    if (loc.kind === "error" && currentView() === "log")
+      locationNotice.current?.scrollIntoView({ block: "nearest" });
+  }, [loc]);
+
   const toggleLocation = () => {
     setDraft(true);
+    locationRequest.current?.abort();
     if (loc.kind === "on" || loc.kind === "asking") {
       setLoc({ kind: "off" });
-    } else if (!navigator.geolocation) {
-      setLoc({ kind: "error" });
     } else {
-      const request = { kind: "asking" } as const;
-      setLoc(request);
-      // Ignore a result if the visitor has canceled or started a new request.
-      const finish = (result: LocState) => setLoc(active => active === request ? result : active);
-      navigator.geolocation.getCurrentPosition(
-        ({ coords }) => finish({
-          kind: "on",
-          loc: { lat: coords.latitude, lng: coords.longitude, accuracy: Math.round(coords.accuracy) },
-        }),
-        () => finish({ kind: "error" }),
-        { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 },
-      );
+      const request = new AbortController();
+      locationRequest.current = request;
+      setLoc({ kind: "asking" });
+      locate(navigator.geolocation, request.signal, setLoc);
     }
   };
 
@@ -205,6 +212,7 @@ function LogForm({ onNewVisit, draft, setDraft }: {
 
     setStatus("sending");
     setError(null);
+    locationRequest.current?.abort();
     if (loc.kind === "asking") setLoc({ kind: "off" });
     try {
       const entry = JSON.stringify({
@@ -245,7 +253,7 @@ function LogForm({ onNewVisit, draft, setDraft }: {
         <p>{fmtDate(date, { month: "long", day: "numeric" })} · {fmtRange(start, end)}</p>
         <p className="receipt">{plural(people, "person", "people")} · {withDogs} with dogs · {plural(dogs, "dog")}</p>
         {photos.files.length > 0 && (
-          <p>{plural(photos.files.length, "photo")} {photos.shared ? "shared in Past days" : "saved for organizers only"}</p>
+          <p>{plural(photos.files.length, "photo")} {photos.shared ? "shared in Past Days" : "saved for organizers only"}</p>
         )}
         <button className="btn primary" onClick={onNewVisit}>Log another visit</button>
         <a className="btn" href="#past">See past days</a>
@@ -335,13 +343,24 @@ function LogForm({ onNewVisit, draft, setDraft }: {
               <div className="switch-row">
                 <span><Icon name="pin" /> Share current location</span>
                 <button type="button" role="switch" aria-checked={loc.kind === "on" || loc.kind === "asking"}
-                  aria-label="Share current location" onClick={toggleLocation} />
+                  aria-label="Share current location" aria-describedby="location-status" onClick={toggleLocation} />
               </div>
-              <p role="status" className="hint">
-                {loc.kind === "asking" ? "Getting your location…" :
-                  loc.kind === "error" ? "Location unavailable. You can still save your count." :
-                  "This helps organizers check that counts come from the park."}
-              </p>
+              <div ref={locationNotice} className={loc.kind === "error" ? "location-notice" : "location-status"}>
+                <p role="status" id="location-status" className="hint">
+                  {loc.kind === "asking" ? "Finding your location… Allow access if prompted." :
+                    loc.kind === "on" ? "Location attached. Only organizers can see it." :
+                    loc.kind === "error" ? locationHelp[loc.reason] :
+                    "This helps organizers check that counts come from the park."}
+                </p>
+                {loc.kind === "error" && <>
+                  {loc.reason === "blocked" && <p className="hint">
+                    On iPhone, check Settings → Privacy &amp; Security → Location Services.
+                    Allow your browser access while using the app. If you opened a link in another app, try Safari.
+                  </p>}
+                  <div><button type="button" onClick={toggleLocation}>Try again</button>
+                    <span>You can save without location.</span></div>
+                </>}
+              </div>
             </div>
           </details>
         </section>

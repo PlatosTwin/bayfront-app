@@ -45,6 +45,7 @@ async function cleanPhoto(file: FormDataEntryValue, shared: boolean) {
 }
 
 export async function POST(req: Request) {
+  if (req.headers.get("sec-fetch-site") === "cross-site") return bad("Open the visit form to save a count.", 403);
   let body: Record<string, unknown>;
   let files: FormDataEntryValue[] = [];
   try {
@@ -66,7 +67,8 @@ export async function POST(req: Request) {
 
   const today = parkToday();
   const date = typeof body.date === "string" ? body.date : "";
-  if (!DATE.test(date)) return bad("Pick a date.");
+  if (!DATE.test(date) || !Number.isFinite(Date.parse(date)) || new Date(date).toISOString().slice(0, 10) !== date)
+    return bad("Pick a date.");
   if (date > today) return bad("The date can't be in the future.");
   if (date < addDays(today, -LIMITS.daysBack))
     return bad(`You can log visits from the last ${LIMITS.daysBack} days.`);
@@ -91,6 +93,8 @@ export async function POST(req: Request) {
   const name = text(body.name, 120);
   const email = text(body.email, 200);
   const phone = text(body.phone, 40);
+  if ([notes, name, email, phone].some(value => value?.includes("\0")))
+    return bad("Check your notes and contact details.");
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
     return bad("That email address doesn't look right.");
 
@@ -104,7 +108,8 @@ export async function POST(req: Request) {
     if (Math.abs(loc.lat) <= 90 && Math.abs(loc.lng) <= 180) {
       lat = loc.lat;
       lng = loc.lng;
-      accuracy = typeof loc.accuracy === "number" ? loc.accuracy : null;
+      accuracy = typeof loc.accuracy === "number" && Number.isFinite(loc.accuracy) && loc.accuracy >= 0
+        ? loc.accuracy : null;
       distance = Math.round(distanceM(lat, lng, PARK.lat, PARK.lng));
     }
   }

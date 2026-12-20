@@ -1,4 +1,7 @@
 const icons = {
+  download: <path d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/>,
+  back: <path d="M20 12H4m7-7-7 7 7 7"/>,
+  logout: <path d="M10 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h5m0-8h11m-5-5 5 5-5 5"/>,
   pin: <><path d="M20 10c0 5.5-8 12-8 12s-8-6.5-8-12a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.8"/></>,
   log: <><rect x="4" y="4" width="16" height="18" rx="3"/><rect x="8" y="2" width="8" height="4" rx="1.5" fill="var(--tab-bg)"/><path d="M8.5 14l2.4 2.4 4.8-5.1"/></>,
   chart: <path d="M3 3v15a3 3 0 0 0 3 3h15M8 16v-5m5 5V4m5 12V8"/>,

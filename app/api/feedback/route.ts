@@ -7,6 +7,7 @@ function bad(error: string, status = 400) {
 }
 
 export async function POST(req: Request) {
+  if (req.headers.get("sec-fetch-site") === "cross-site") return bad("Open the feedback form to send a message.", 403);
   if (req.headers.get("content-type")?.split(";")[0] !== "application/json")
     return bad("Send feedback as JSON.", 415);
   let body;
@@ -21,7 +22,7 @@ export async function POST(req: Request) {
   if (!FEEDBACK_TYPES.includes(category)) return bad("Choose a type of feedback.");
   if (!message || message.length > LIMITS.feedback || message.includes("\0"))
     return bad(`Enter a message up to ${LIMITS.feedback} characters long.`);
-  if (email && (email.length > 200 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)))
+  if (email && (email.length > 200 || email.includes("\0") || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)))
     return bad("Check your email address or leave it blank.");
 
   const q = await db();

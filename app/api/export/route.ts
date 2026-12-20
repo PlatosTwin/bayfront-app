@@ -1,29 +1,23 @@
-import { timingSafeEqual } from "node:crypto";
+import type { NextRequest } from "next/server";
 import { connection } from "next/server";
 import { db } from "@/lib/db";
 import { LIMITS } from "@/lib/park";
+import { privateJson, sameSecret, sessionSeconds } from "@/lib/organizer";
 
 // Full export for organizers, with contact details, location and quality flags.
-// Send the token as "Authorization: Bearer <ADMIN_TOKEN>" or ?token=<ADMIN_TOKEN>.
+// Browser downloads use the organizer session. Scripts can send a bearer token.
 
-function allowed(req: Request) {
+async function allowed(req: NextRequest) {
   const expected = process.env.ADMIN_TOKEN;
-  if (!expected) return false;
-  const url = new URL(req.url);
-  const given =
-    req.headers.get("authorization")?.replace(/^Bearer\s+/i, "") ??
-    url.searchParams.get("token") ??
-    "";
-  const a = Buffer.from(given);
-  const b = Buffer.from(expected);
-  return a.length === b.length && timingSafeEqual(a, b);
+  const given = req.headers.get("authorization")?.match(/^Bearer\s+(.+)$/i)?.[1];
+  return (expected && given && sameSecret(given, expected)) || (await sessionSeconds(req)) > 0;
 }
 
 function csvCell(v: unknown) {
   if (v === null || v === undefined) return "";
   const s = Array.isArray(v) ? v.join(" ") : v instanceof Date ? v.toISOString() : String(v);
   // Quote every cell and stop spreadsheet formula injection.
-  const safe = /^[=+\-@\t\r\n]/.test(s) && !/^-?\d+(\.\d+)?$/.test(s) ? `'${s}` : s;
+  const safe = /^(?:[\t\r\n]|\s*[=+\-@])/.test(s) && !/^-?\d+(\.\d+)?$/.test(s) ? `'${s}` : s;
   return `"${safe.replace(/"/g, '""')}"`;
 }
 
@@ -38,9 +32,9 @@ function csv(name: string, cols: string[], rows: Record<string, unknown>[]) {
   });
 }
 
-export async function GET(req: Request) {
+export async function GET(req: NextRequest) {
   await connection();
-  if (!allowed(req)) return Response.json({ error: "Not allowed." }, { status: 401 });
+  if (!await allowed(req)) return privateJson({ error: "Not allowed." }, 401);
 
   const q = await db();
   const params = new URL(req.url).searchParams;

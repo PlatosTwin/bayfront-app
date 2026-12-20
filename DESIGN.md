@@ -25,3 +25,7 @@ Neighbors count people and dogs outdoors, often with one hand. Keep the three co
 - Use the same visual scale for each day in a chart. A bar shows the highest single report for the selected measure. A blank day means no report. A zero means someone reported zero dogs.
 - Preview the peak visit on hover or keyboard focus. Tapping a day shows its reports. Keep the chart and day summaries on the same measure, and let readers return to all days without losing their place.
 - Align all visit timelines from midnight to midnight, with a shared scale and ticks every six hours. On phones, give the tracks the full row so the labels stay readable.
+
+## Organizers
+
+Keep report photos, notes and feedback behind sign-in. Use compact cards that show photo visibility in words. Keep the export action next to the active section and cover every page of results.
