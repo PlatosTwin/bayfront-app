@@ -1,6 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // A local production build has no Vercel challenge service.
+  env: { NEXT_PUBLIC_BOT_CHECKS: process.env.VERCEL ? "1" : "0" },
   cacheComponents: true,
   partialPrefetching: true,
   // Photos are served at their final size. Keep private photos out of the image optimizer cache.

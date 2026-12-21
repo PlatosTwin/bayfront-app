@@ -45,6 +45,15 @@ const SCHEMA = [
   )`,
   `create index if not exists feedback_ip_created on feedback (ip_hash, created_at)`,
   `create index if not exists entries_ip_created on entries (ip_hash, created_at)`,
+  `create table if not exists site_visits (
+    id uuid primary key,
+    opened_on date not null,
+    qr boolean not null,
+    started boolean not null,
+    reports integer not null,
+    test boolean not null
+  )`,
+  `create index if not exists site_visits_day on site_visits (opened_on)`,
   `create table if not exists organizer_sessions (
     digest text primary key,
     expires_at timestamptz not null

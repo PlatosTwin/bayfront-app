@@ -323,6 +323,100 @@ test("test visits stay private and labeled in the dashboard, report CSV and phot
   await auth("DELETE", null, cookie);
 });
 
+test("activity counts distinct visits and accepted saves, with private, aggregate-only results", async () => {
+  const activity = origin + "/api/admin?view=activity";
+  assert.deepEqual(await (await fetch(activity)).json(), { access: "login" });
+  const login = await auth("POST", password);
+  const cookie = login.headers.get("set-cookie").split(";")[0];
+  const stats = async () => {
+    const response = await fetch(activity, { headers: { cookie } });
+    assert.match(response.headers.get("cache-control"), /no-store/);
+    const data = await response.json();
+    assert.equal(data.view, "activity");
+    assert.equal(data.today, date);
+    return data.rows;
+  };
+  const event = (visit, stage, site = origin) => fetch(origin + "/api/visits", {
+    method: "POST", headers: { origin: site, "content-type": "application/json" },
+    body: JSON.stringify({ ...visit, stage }),
+  });
+  const submit = (visit, notes = "", people = 2) => fetch(origin + "/api/entries", {
+    method: "POST", headers: { "fly-client-ip": "192.0.2.73", "content-type": "application/json" },
+    body: JSON.stringify({ date, start: "09:00", end: "10:00", people, peopleWithDogs: 1, dogs: 2, notes, visit }),
+  });
+  const qr = { id: randomUUID(), qr: true };
+  const direct = { id: randomUUID(), qr: false };
+  const testVisit = { id: randomUUID(), qr: true };
+  assert.equal((await event(qr, "open", "https://elsewhere.invalid")).status, 403);
+  assert.equal((await event(qr, "save")).status, 400);
+  assert.equal((await event(qr, "test")).status, 400);
+  assert.equal((await event({ ...qr, id: "nope" }, "open")).status, 400);
+  assert.equal((await event({ ...qr, padding: "a".repeat(300) }, "open")).status, 400);
+  assert.deepEqual(await stats(), []);
+  for (const stage of ["open", "start", "start", "open"])
+    assert.equal((await event(qr, stage)).status, 204);
+  assert.equal((await event(direct, "open")).status, 204);
+  assert.equal((await submit(qr, "", 0)).status, 400);
+  const abandoned = { day: date, qr: false, visits: 1, started: 0, completed: 0, reports: 0 };
+  assert.deepEqual(await stats(), [{ ...abandoned, qr: true, started: 1 }, abandoned]);
+  assert.equal((await event(testVisit, "start")).status, 204);
+  assert.equal((await submit(testVisit, "##314##")).status, 201);
+  assert.equal((await submit(qr)).status, 201);
+  assert.equal((await submit(qr)).status, 201);
+  assert.equal((await submit(qr, "##314##")).status, 201);
+  assert.equal((await event({ ...qr, qr: false }, "open")).status, 204);
+  // Completion is recorded in after(), so allow the last write to finish.
+  let rows = await stats();
+  for (let i = 0; i < 30 && (rows[0]?.reports !== 2 || rows[0]?.visits !== 1); i++) {
+    await new Promise(resolve => setTimeout(resolve, 20));
+    rows = await stats();
+  }
+  assert.deepEqual(rows, [{ ...abandoned, qr: true, started: 1, completed: 1, reports: 2 }, abandoned]);
+  const csv = await (await fetch(origin + "/api/export", { headers })).text();
+  assert.ok(!csv.includes(qr.id) && !csv.includes(testVisit.id));
+  await auth("DELETE", null, cookie);
+});
+
+test("a browser visit survives reload, records only the first edit and expires after inactivity", async t => {
+  const calls = [];
+  const store = new Map();
+  const original = ["location", "sessionStorage"].map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]);
+  t.after(() => {
+    for (const [key, descriptor] of original) {
+      if (descriptor) Object.defineProperty(globalThis, key, descriptor);
+      else delete globalThis[key];
+    }
+  });
+  Object.defineProperty(globalThis, "location", { configurable: true, value: { hash: "#qr" } });
+  Object.defineProperty(globalThis, "sessionStorage", { configurable: true, value: {
+    getItem: k => store.get(k), setItem: (k, v) => store.set(k, v),
+  } });
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    assert.equal(url, "/api/visits");
+    calls.push(JSON.parse(options.body));
+  });
+  let now = Date.now();
+  t.mock.method(Date, "now", () => now);
+  const { browserVisit } = await import("../lib/browser-visit.ts");
+  const first = browserVisit("open");
+  assert.equal(first.qr, true);
+  location.hash = "#past";
+  browserVisit("open");
+  browserVisit("start");
+  browserVisit("start");
+  const { browserVisit: reloaded } = await import("../lib/browser-visit.ts?reload");
+  assert.deepEqual(reloaded("open"), first);
+  now += 25 * 60_000;
+  reloaded("touch");
+  now += 10 * 60_000;
+  assert.deepEqual(reloaded("save"), first);
+  now += 30 * 60_000;
+  const second = reloaded("open");
+  assert.notEqual(second.id, first.id);
+  assert.equal(second.qr, false);
+  assert.deepEqual(calls.map(c => c.stage), ["open", "start", "open", "open"]);
+});
+
 test("failed sign-in attempts are limited across requests", async () => {
   for (let i = 0; i < 8; i++) assert.equal((await auth("POST", "wrong")).status, 401);
   assert.equal((await auth("POST", password)).status, 429);

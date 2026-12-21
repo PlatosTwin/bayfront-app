@@ -1,4 +1,7 @@
 import { boundedPayload, ipHashFor } from "@/lib/submission";
+import { checkBrowser } from "@/lib/bots";
+import { after } from "next/server";
+import { recordVisit, visitInfo } from "@/lib/traffic";
 import { randomUUID } from "node:crypto";
 import { db } from "@/lib/db";
 import { LIMITS, PARK, TEST_VISIT_MARKER, addDays, distanceM, parkToday } from "@/lib/park";
@@ -46,6 +49,8 @@ async function cleanPhoto(file: FormDataEntryValue, shared: boolean) {
 
 export async function POST(req: Request) {
   if (req.headers.get("sec-fetch-site") === "cross-site") return bad("Open the visit form to save a count.", 403);
+  const blocked = await checkBrowser();
+  if (blocked) return blocked;
   let body: Record<string, unknown>;
   let files: FormDataEntryValue[] = [];
   try {
@@ -172,5 +177,8 @@ export async function POST(req: Request) {
     );
   }
 
+  const visit = visitInfo(body.visit);
+  const stage = notes?.includes(TEST_VISIT_MARKER) ? "test" : "save";
+  if (visit) after(() => recordVisit(q, visit, stage));
   return Response.json({ ok: true }, { status: 201 });
 }

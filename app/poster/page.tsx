@@ -49,14 +49,14 @@ export default function Poster() {
 
   useEffect(() => {
     const override = new URLSearchParams(location.search).get("url");
-    const target = override || `${location.origin}/#log`;
+    const target = override || `${location.origin}/#qr`;
     import("qrcode").then(({ default: QRCode }) => {
       setGrid(QRCode.create(target, { errorCorrectionLevel: "Q" }).modules);
       setUrl(target);
     }).catch(() => setFailed(true));
   }, []);
 
-  const shown = url.replace(/^https?:\/\//, "").replace(/\/#log$/, "");
+  const shown = url.replace(/^https?:\/\//, "").replace(/\/#(?:log|qr)$/, "");
 
   return (
     <main className="poster-page">

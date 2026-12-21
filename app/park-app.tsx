@@ -9,6 +9,7 @@ import { Icon, type IconName } from "./icons";
 import ParkHeader from "./park-header";
 import TimePicker from "./time-picker";
 import { fmtTime } from "@/lib/visit-time";
+import { browserVisit } from "@/lib/browser-visit";
 import { PhotoGrid, PhotoPicker, type VisitPhotos } from "./visit-photos";
 import Feedback from "./feedback";
 
@@ -51,8 +52,26 @@ function currentView() {
 export default function ParkApp() {
   const view = useSyncExternalStore(subscribeHash, currentView, () => null);
   const [visit, setVisit] = useState(0);
-  const [draft, setDraft] = useState(false);
+  const [draft, updateDraft] = useState(false);
+  const setDraft = useCallback((editing: boolean) => {
+    if (editing) browserVisit("start");
+    updateDraft(editing);
+  }, []);
   const newVisit = useCallback(() => setVisit(key => key + 1), []);
+
+  useEffect(() => {
+    const opened = () => { if (document.visibilityState === "visible") browserVisit("open"); };
+    const active = () => browserVisit("touch");
+    opened();
+    document.addEventListener("visibilitychange", opened);
+    document.addEventListener("pointerdown", active, { passive: true });
+    document.addEventListener("keydown", active);
+    return () => {
+      document.removeEventListener("visibilitychange", opened);
+      document.removeEventListener("pointerdown", active);
+      document.removeEventListener("keydown", active);
+    };
+  }, []);
 
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -225,7 +244,7 @@ function LogForm({ onNewVisit, draft, setDraft }: {
         date, start, end, people, peopleWithDogs: withDogs, dogs,
         name: details.get("name"), email, phone: details.get("phone"),
         location: loc.kind === "on" ? loc.loc : null,
-        sharePhotos: photos.shared && !testVisit, notes,
+        sharePhotos: photos.shared && !testVisit, notes, visit: browserVisit("save"),
       });
       const payload = new FormData();
       payload.set("entry", entry);

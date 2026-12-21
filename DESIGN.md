@@ -25,4 +25,5 @@ Design for one-handed use outdoors. Keep the time, counters and **Save count** e
 - Check loading, empty and error states. Respect reduced motion. Distinguish a reported zero from a day with no reports.
 - Keep the same scale across chart bars. Hover or focus to preview a peak. Select a day to see its reports. Keep the chosen measure when returning to **All days**.
 - Align every timeline from midnight to midnight with ticks every six hours. Give the tracks a full row on phones. Keep the camera and shared photo count visible when a day is collapsed.
-- In Admin, label photo visibility and test visits in words. Keep **Export CSV** beside the active section.
+- In Admin, label photo visibility and test visits in words. Keep **Export CSV** on Reports and Feedback.
+- In Activity, check all three periods on a narrow phone. Show the counts alongside the bars. Use the same scale for every stage and distinguish visits with a save from total reports.

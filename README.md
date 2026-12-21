@@ -20,11 +20,15 @@ Neighbors count people and dogs at Bayfront Park in Mill Valley, California. No 
 
 ## For organizers
 
-Sign in to [Admin](https://bayfront-app.vercel.app/admin) to review **Reports** and **Feedback**. Expand a report for contact details and review flags. **Export CSV** includes every page of the selected tab. Keep downloads private. Sessions last eight hours. Sign out on shared devices.
+Sign in to [Admin](https://bayfront-app.vercel.app/admin) to review **Reports** and **Feedback**. Expand a report for contact details and review flags. Each tab’s **Export CSV** includes all pages. Keep downloads private. Sessions last eight hours. Sign out on shared devices.
+
+**Activity** shows visits to either public tab, visits with a form edit and visits with a saved count. Completion is the share of visits with at least one successful save. Multiple saves count as one completion. Visits with only test reports are excluded. Periods use the day the visit began in Pacific time.
+
+A random ID in session storage groups activity in one browser tab until 30 minutes of inactivity. The activity table stores the ID, day, QR source flag, form and test flags, and number of saves. It contains no contact details, location, IP address or report IDs. The next activity event clears visits older than the 30-day window. Counts are approximate because browsers can block tracking or clear storage.
 
 To **log a test visit**, enter `##314##` in **Visit notes** and confirm the button reads **Save test visit**. The visit and its photos stay out of public results. Admin labels it **Test data**. Filter the reports CSV to `is_test = false` before analyzing counts. Tests still use storage and count toward submission limits.
 
-The [QR sign](https://bayfront-app.vercel.app/poster) opens the visit form on the same site. For a different destination, append `?url=` and a URL-encoded link. Some long links need the center for scanning, so the paw disappears. Scan a proof copy before printing more signs.
+The [QR sign](https://bayfront-app.vercel.app/poster) opens the visit form with the `#qr` tag. Older signs still work and appear under **Direct or other**. For a different destination, append `?url=` and a URL-encoded link. Some long links need the center for scanning, so the paw disappears. Scan a proof copy before printing more signs.
 
 ## Run locally
 
@@ -50,6 +54,8 @@ See the [design guide](DESIGN.md) for layout and interaction checks.
 ## Deployment
 
 Vercel deploys `main` from GitHub. The app creates its tables on first use. Keep production secrets separate from local and preview settings.
+
+On Vercel, [BotID Basic](https://vercel.com/docs/botid) checks report, feedback, activity and sign-in requests. Leave system environment variables and OIDC enabled. Public pages remain discoverable. Local builds skip BotID.
 
 | Server variable | Purpose |
 | --- | --- |

@@ -44,7 +44,7 @@
 }
 .admin-login input:focus { outline: 2px solid var(--green); outline-offset: 0; }
 .admin-login .primary { margin-top: 4px; }
-.organizer .tabs { margin: 0; }
+.organizer .tabs { margin: 0; grid-template-columns: 1fr 1.1fr .85fr; }
 .organizer .tabs button { font-size: 15px; gap: 7px; }
 .organizer .tabs button span {
   background: var(--tint);
@@ -53,6 +53,42 @@
   border-radius: 15px;
 }
 .organizer .tabs [aria-pressed=true] span { background: #ffffff29; }
+.activity { margin-top: var(--gap); }
+.activity h2 { font: bold 23px/1.2 var(--display); color: var(--deep); }
+.activity header, .conversion { display: flex; align-items: center; gap: 12px; }
+.activity header { justify-content: space-between; }
+.activity select {
+  background: var(--tint);
+  border-radius: 10px;
+  padding: 0 8px;
+  color: var(--green);
+  font-weight: 550;
+  min-height: 44px;
+}
+.conversion { margin: 18px 0; }
+.conversion strong {
+  font-size: clamp(34px, 10vw, 48px);
+  line-height: 1.12;
+  letter-spacing: -.045em;
+  color: var(--green);
+}
+.conversion p, .activity-note { font-size: 14px; color: var(--muted); line-height: 1.45; }
+.activity .card .activity-note { margin-top: 14px; }
+.activity > .activity-note { padding: 0 4px; }
+.stages { display: grid; gap: 12px; margin: 0; font-size: 14px; }
+.stages > div, .stages dd { display: flex; gap: 10px; align-items: center; }
+.stages dt { width: 8em; }
+.stages dd { margin: 0; flex: 1; font-weight: 650; }
+.stages b { min-width: 3em; text-align: right; }
+.stages span { flex: 1; height: 8px; border-radius: 8px; background: var(--tint); }
+.stages i { display: block; border-radius: inherit; background: var(--green); height: 100%; }
+.activity table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 15px; }
+.activity th, .activity td { padding: 10px 0; text-align: right; }
+.activity th:first-child { text-align: left; }
+.activity thead th { font-size: 13px; font-weight: 550; color: var(--muted); }
+.activity tbody th { font-weight: 550; }
+.activity td { font-weight: 650; }
+.activity tbody tr { border-top: 1px solid var(--line); }
 .record-tools { color: var(--muted); font-size: 13px; padding: 4px 2px; }
 .record { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; overflow-wrap: anywhere; }
 .record h2, .record-empty h2 { font-size: 18px; letter-spacing: -.025em; }
@@ -109,11 +145,14 @@
   .record header span { font-size: 13px; }
   .record h2 { font-size: 17px; }
   .record details:not([open]) { margin-bottom: -6px; }
-  .organizer .tabs button { font-size: 14px; }
+  .organizer .tabs button { font-size: 14px; gap: 4px; }
+  .organizer .tabs button span { padding-inline: 5px; }
+  .activity table { font-size: 14px; }
 }
 @media (max-width: 359px) {
   .record-counts span svg { display: none; }
-  .organizer .tabs button { gap: 4px; }
+  .organizer .tabs button span { display: none; }
+  .activity h2 { font-size: 21px; }
 }
 @media (hover: hover) {
   .admin-bar a:hover, .admin-bar button:hover, .record-tools a:hover, .record summary:hover {
