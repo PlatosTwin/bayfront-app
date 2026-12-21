@@ -569,18 +569,16 @@ test("canceling location sharing ignores late permission and position callbacks"
   assert.equal(calls, 1);
 });
 
-test("new visits and Now use the last five-minute mark in park time", async () => {
+test("new visits and Now use the nearest five-minute mark in park time", async () => {
   const { visitTimes } = await import("../lib/park.ts");
-  const pad = n => String(n).padStart(2, "0");
+  const time = minutes => [Math.floor(minutes / 60), minutes % 60].map(n => String(n).padStart(2, "0")).join(":");
   for (let minute = 0; minute < 60; minute++) {
-    const rounded = Math.floor(minute / 5) * 5;
+    const end = 16 * 60 + minute - minute % 5 + (minute % 5 > 2 ? 5 : 0);
     const now = new Date(Date.UTC(2026, 11, 21, 0, minute, 59));
-    assert.deepEqual(visitTimes(now), {
-      date: "2026-12-20",
-      start: rounded < 30 ? `15:${pad(rounded + 30)}` : `16:${pad(rounded - 30)}`,
-      end: `16:${pad(rounded)}`,
-    });
+    assert.deepEqual(visitTimes(now), { date: "2026-12-20", start: time(end - 30), end: time(end) });
   }
+  assert.equal(visitTimes(new Date("2026-12-21T22:07:00Z")).end, "14:05");
+  assert.equal(visitTimes(new Date("2026-12-21T22:09:00Z")).end, "14:10");
   assert.deepEqual(visitTimes(new Date("2026-06-11T07:12:03Z")), {
     date: "2026-06-11", start: "00:00", end: "00:10",
   });
