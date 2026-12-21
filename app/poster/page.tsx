@@ -8,18 +8,20 @@ import "./poster.css";
 
 function VisitCode({ grid, url }: { grid: BitMatrix; url: string }) {
   const { size } = grid;
-  // Leave an odd number of whole squares clear, centered on the middle square.
-  const gap = 2 * Math.floor(size / 8) + 1;
-  const start = (size - gap) / 2;
-  const inside = (n: number) => n >= start && n < start + gap;
+  const center = size / 2;
+  const pawSize = 2 * Math.floor(size / 8) + 1;
+  const radius = pawSize / 2 + 0.35;
+  // Skip whole squares whose centers fall within one grid unit of the circle.
+  const inside = (x: number, y: number) =>
+    Math.hypot(x + 0.5 - center, y + 0.5 - center) < radius + 1;
   // Some long custom links put a scanner alignment pattern in the center.
   const showPaw = !grid.reservedBit.some((reserved, i) =>
-    reserved && inside(i % size) && inside(Math.floor(i / size)));
+    reserved && inside(i % size, Math.floor(i / size)));
 
   let path = "";
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
-      if (!grid.get(y, x) || (showPaw && inside(x) && inside(y))) continue;
+      if (!grid.get(y, x) || (showPaw && inside(x, y))) continue;
       path += `M${x} ${y}h1v1h-1z`;
     }
   }
@@ -29,8 +31,11 @@ function VisitCode({ grid, url }: { grid: BitMatrix; url: string }) {
       <rect x="-4" y="-4" width={size + 8} height={size + 8} fill="white" />
       <path d={path} fill="#152922" shapeRendering="crispEdges" />
       {showPaw && (
-        <g className="qr-paw" transform={`translate(${size / 2} ${size / 2}) scale(${gap / 32}) rotate(-10) translate(-12 -12)`}>
-          <Icon name="paw" size={24} />
+        <g className="qr-paw" transform={`translate(${center} ${center})`}>
+          <circle r={radius} fill="white" stroke="#8eada0" strokeWidth=".14" />
+          <g transform={`scale(${pawSize / 32}) rotate(-10) translate(-12 -12)`}>
+            <Icon name="paw" size={24} />
+          </g>
         </g>
       )}
     </svg>

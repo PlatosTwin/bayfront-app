@@ -8,7 +8,7 @@ Design for one-handed use outdoors. Keep the time, counters and **Save count** e
 - Use the [shared colors and spacing](app/globals.css). Place white cards on warm ivory, use dark green for actions and selection, and reserve red for errors. Keep focus outlines clear of dividers and rounded edges.
 - Set the title and section headings in Georgia. Use system type for controls, tabular figures for counts and times, and at least 16px for text inputs.
 - Keep Mount Tamalpais recognizable in the [shared header](app/park-header.tsx). Preserve the narrow summit, the step down to the right shoulder and the steep descent. In both the [phone](public/bayfront-park-small.webp) and [wide](public/bayfront-park.webp) crops, keep the ridge below the title and both dogs above the tabs.
-- The browser icon comes from [Save Bayfront Dog Park](https://www.savebayfrontdogpark.org/). The [QR sign](app/poster/page.tsx) uses the dog counter’s paw. Leave whole squares clear around it and preserve the four-square outer margin. Omit the paw if it would hide an alignment pattern.
+- The browser icon comes from [Save Bayfront Dog Park](https://www.savebayfrontdogpark.org/). Center the dog counter’s paw in a white circle with a fine sage outline on the [QR sign](app/poster/page.tsx). Keep the surrounding squares intact and the four-square outer margin clear. Omit the paw if it would hide an alignment pattern.
 
 ## Check the interface
 
