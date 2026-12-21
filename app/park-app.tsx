@@ -241,6 +241,7 @@ function LogForm({ onNewVisit, draft, setDraft }: {
     if (!people) return invalid("people", "Include at least one person in the total. Count yourself, too.");
     if (withDogs > people) return invalid("peopleWithDogs", "People with dogs can’t exceed the total number of people.");
     if (dogs && !withDogs) return invalid("dogs", "Count at least one person with a dog first.");
+    if (withDogs && !dogs) return invalid("dogs", "Count at least one dog, or set People with dogs to 0.");
     if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       return invalid("email", "Check your email address or leave it blank.");
     }

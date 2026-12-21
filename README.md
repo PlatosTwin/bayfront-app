@@ -7,7 +7,7 @@ Neighbors count people and dogs at Bayfront Park in Mill Valley, California. No 
 ## Log a visit
 
 1. Choose today or any of the previous seven days. Set **From** and **To** in five-minute steps using Pacific time. The form suggests a 30-minute visit ending at the last five-minute mark. For today’s visits, **Now** rounds down the same way.
-2. Count yourself in **Total people**. Enter **People with dogs** before adding dogs. Tap a number to type, or hold **+** or **−** to count faster.
+2. Count yourself in **Total people**. Enter **People with dogs** before adding dogs. A visit with people with dogs needs at least one dog. Tap a number to type, or hold **+** or **−** to count faster.
 3. On a phone, you can attach up to 10 images with **Take photo** or **Add photos**. Review the sharing setting and tap **Save count**.
 
 ## What people can see
