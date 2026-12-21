@@ -85,8 +85,16 @@ async function connect(): Promise<Query> {
     const { default: postgres } = await import("postgres");
     const sql = postgres(url, {
       max: 5, prepare: false, idle_timeout: 20,
+      onnotice: false,
       // Vercel's pooled URL uses sslmode=require. Also verify the Neon certificate and hostname.
       ssl: process.env.VERCEL ? "verify-full" : undefined,
+    });
+    // IF NOT EXISTS can still race on PostgreSQL's catalogs when two functions
+    // start together. Hold a transaction-scoped lock on one pooled connection.
+    await sql.begin(async tx => {
+      await tx.unsafe("select pg_advisory_xact_lock(782338, 1)");
+      // Only static schema statements belong in this batch.
+      await tx.unsafe(SCHEMA.join(";\n")).simple();
     });
     q = async (text, params = []) =>
       (await sql.unsafe(text, params as never[])) as unknown as Row[];
@@ -98,8 +106,8 @@ async function connect(): Promise<Query> {
     mkdirSync(dir, { recursive: true });
     const db = new PGlite(dir);
     q = async (text, params = []) => (await db.query<Row>(text, params)).rows;
+    for (const stmt of SCHEMA) await q(stmt);
   }
-  for (const stmt of SCHEMA) await q(stmt);
   return q;
 }
 
