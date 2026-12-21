@@ -1,0 +1,50 @@
+// Codes are the full payload. Never include exceptions, paths or user input.
+export const DIAGNOSTICS = {
+  javascript: { label: "JavaScript error", group: "Browser", source: "client" },
+  unhandled_rejection: { label: "Unhandled promise rejection", group: "Browser", source: "client" },
+  past_days_load: { label: "Past Days failed to load", group: "Browser", source: "client" },
+  location_blocked: { label: "Location permission denied", group: "Location", source: "client" },
+  location_timeout: { label: "Location timed out", group: "Location", source: "client" },
+  location_unavailable: { label: "Position unavailable", group: "Location", source: "client" },
+  location_unsupported: { label: "Location unsupported", group: "Location", source: "client" },
+  photo_processing: { label: "Photo preparation failed", group: "Photos", source: "client" },
+  photo_load: { label: "Photo failed to load", group: "Photos", source: "client" },
+  upload_network: { label: "Photo upload interrupted", group: "Photos", source: "client" },
+  upload_rejected: { label: "Invalid photo upload", group: "Photos", source: "server" },
+  upload_size: { label: "Upload too large", group: "Photos", source: "server" },
+  report_network: { label: "Count request interrupted", group: "Submissions", source: "client" },
+  feedback_network: { label: "Feedback request interrupted", group: "Submissions", source: "client" },
+  report_rejected: { label: "Count failed validation", group: "Submissions", source: "server" },
+  feedback_rejected: { label: "Feedback failed validation", group: "Submissions", source: "server" },
+  report_limit: { label: "Count submission limit reached", group: "Submissions", source: "server" },
+  feedback_limit: { label: "Feedback limit reached", group: "Submissions", source: "server" },
+  bot_report: { label: "Count blocked by BotID", group: "Bots", source: "server" },
+  bot_feedback: { label: "Feedback blocked by BotID", group: "Bots", source: "server" },
+  bot_signin: { label: "Sign-in blocked by BotID", group: "Bots", source: "server" },
+  bot_activity: { label: "Visit blocked by BotID", group: "Bots", source: "server" },
+  bot_diagnostics: { label: "Diagnostic blocked by BotID", group: "Bots", source: "server" },
+  verification: { label: "Browser verification unavailable", group: "Server", source: "server" },
+  report_error: { label: "Count submission failed", group: "Server", source: "server" },
+  feedback_error: { label: "Feedback submission failed", group: "Server", source: "server" },
+  server_error: { label: "Unexpected server error", group: "Server", source: "server" },
+} as const;
+
+export type DiagnosticCode = keyof typeof DIAGNOSTICS;
+export type ClientCode = {
+  [K in DiagnosticCode]: typeof DIAGNOSTICS[K]["source"] extends "client" ? K : never
+}[DiagnosticCode];
+
+export function isClientCode(code: unknown): code is ClientCode {
+  return typeof code === "string" && Object.hasOwn(DIAGNOSTICS, code)
+    && DIAGNOSTICS[code as DiagnosticCode].source === "client";
+}
+
+export type HealthRow = {
+  day: string;
+  code: DiagnosticCode;
+  browser: string;
+  os: string;
+  count: number;
+  first: string;
+  last: string;
+};

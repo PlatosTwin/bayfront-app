@@ -10,6 +10,7 @@ import ParkHeader from "./park-header";
 import TimePicker from "./time-picker";
 import { fmtTime } from "@/lib/visit-time";
 import { browserVisit } from "@/lib/browser-visit";
+import { reportClientIssue } from "@/lib/client-errors";
 import { PhotoGrid, PhotoPicker, type VisitPhotos } from "./visit-photos";
 import Feedback from "./feedback";
 
@@ -204,7 +205,16 @@ function LogForm({ onNewVisit, draft, setDraft }: {
       const request = new AbortController();
       locationRequest.current = request;
       setLoc({ kind: "asking" });
-      locate(navigator.geolocation, request.signal, setLoc);
+      const finish = (result: LocationResult) => {
+        setLoc(result);
+        if (result.kind === "error") reportClientIssue(`location_${result.reason}`);
+      };
+      try {
+        locate(navigator.geolocation, request.signal, finish);
+      } catch {
+        // Some private browsers restrict even reading the geolocation property.
+        finish({ kind: "error", reason: "blocked" });
+      }
     }
   };
 
@@ -265,6 +275,7 @@ function LogForm({ onNewVisit, draft, setDraft }: {
       setDraft(false);
       if (currentView() === "log") window.scrollTo(0, 0);
     } catch {
+      reportClientIssue(photos.files.length ? "upload_network" : "report_network");
       setError({ message: "We couldn’t save your count. Check your connection and try again." });
       setStatus("idle");
     }
@@ -591,7 +602,11 @@ function PastDays() {
     fetch("/api/days?days=30", { cache: "no-store", signal: request.signal })
       .then((res) => (res.ok ? res.json() : Promise.reject()))
       .then((j: DaysResponse) => !request.signal.aborted && setData(j))
-      .catch(() => !request.signal.aborted && setError("Couldn’t load past days."));
+      .catch(() => {
+        if (request.signal.aborted) return;
+        reportClientIssue("past_days_load");
+        setError("Couldn’t load past days.");
+      });
     return () => request.abort();
   }, [attempt]);
 

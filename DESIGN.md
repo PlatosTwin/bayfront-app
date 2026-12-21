@@ -27,3 +27,5 @@ Design for one-handed use outdoors. Keep the time, counters and **Save count** e
 - Align every timeline from midnight to midnight with ticks every six hours. Give the tracks a full row on phones. Keep the camera and shared photo count visible when a day is collapsed.
 - In Admin, label photo visibility and test visits in words. Keep **Export CSV** on Reports and Feedback.
 - In Activity, check all three periods on a narrow phone. Show the counts alongside the bars. Use the same scale for every stage and distinguish visits with a save from total reports.
+- Keep the organizer dashboard wider on desktop. Check the 24-hour coverage view, report drill-down, inbox actions and expandable health groups. Keep any horizontal scrolling inside the table or chart.
+- Use the same park illustration for Admin. Keep the summit and dogs visible on desktop. Keep all private content behind organizer sign-in.

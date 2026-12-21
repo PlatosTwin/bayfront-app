@@ -39,8 +39,8 @@ export async function GET(req: NextRequest) {
   const q = await db();
   const params = new URL(req.url).searchParams;
   if (params.get("type") === "feedback") {
-    const rows = await q("select id::text, created_at, category, message, email from feedback order by created_at desc");
-    return csv("feedback", ["id", "created_at", "category", "message", "email"], rows);
+    const rows = await q("select id::text, created_at, category, message, email, is_read, resolved from feedback order by created_at desc");
+    return csv("feedback", ["id", "created_at", "category", "message", "email", "is_read", "resolved"], rows);
   }
   if (params.has("entry") || params.has("photo")) {
     const id = params.get("entry") ?? "";

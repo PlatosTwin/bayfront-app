@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 import { db, IS_TEST_VISIT } from "@/lib/db";
-import { parkToday, TEST_VISIT_MARKER } from "@/lib/park";
+import { FEEDBACK_TYPES, parkToday, TEST_VISIT_MARKER } from "@/lib/park";
 import { visitStats } from "@/lib/traffic";
 import {
   allowAttempt, credentials, endSession, passwordHash, privateJson, sameOrigin, sameSecret,
@@ -8,6 +8,9 @@ import {
 } from "@/lib/organizer";
 import { boundedPayload } from "@/lib/submission";
 import { checkBrowser } from "@/lib/bots";
+
+import { overview, coverage, quality } from "@/lib/insights";
+import { hasRecentErrors, readHealth } from "@/lib/monitor";
 
 const PAGE_SIZE = 20;
 
@@ -17,37 +20,94 @@ export async function GET(req: NextRequest) {
   const q = await db();
   const params = req.nextUrl.searchParams;
   const view = params.get("view");
+  const requested = Math.max(1, Math.floor(Number(params.get("page"))) || 1);
+  const today = parkToday();
   const [totals] = await q(`select
     count(*) filter (where not (${IS_TEST_VISIT}))::int as reports,
     count(*) filter (where ${IS_TEST_VISIT})::int as tests,
-    (select count(*)::int from feedback) as feedback from entries`, [TEST_VISIT_MARKER]);
-  if (view === "activity") {
-    return privateJson({ access: "granted", seconds, totals, view, today: parkToday(), rows: await visitStats(q) });
+    (select count(*)::int from feedback) as feedback,
+    (select count(*)::int from feedback where not is_read) as unread,
+    (select count(*)::int from feedback where not resolved) as unresolved from entries`, [TEST_VISIT_MARKER]);
+  const base = { access: "granted", seconds, totals, today, recentErrors: await hasRecentErrors(q) };
+  const result = (value: object) => privateJson({ ...base, view, ...value });
+
+  if (view === "overview") return result({ summary: await overview(q, today) });
+  if (view === "coverage") return result({ summary: await coverage(q, today) });
+  if (view === "quality") return result({ summary: await quality(q, today, requested) });
+  if (view === "activity") return result({ rows: await visitStats(q) });
+  if (view === "health") {
+    const start = performance.now();
+    await q("select 1");
+    const latency = Math.round(performance.now() - start);
+    return result({ latency, checkedAt: new Date().toISOString(), rows: await readHealth(q) });
   }
-  const tab = view === "feedback" ? "feedback" : "reports";
-  const rowCount = Number(totals[tab]) + (tab === "reports" ? Number(totals.tests) : 0);
-  const pages = Math.max(1, Math.ceil(rowCount / PAGE_SIZE));
-  const page = Math.min(pages, Math.max(1, Math.floor(Number(params.get("page"))) || 1));
-  const slice = [PAGE_SIZE, (page - 1) * PAGE_SIZE];
-  const rows = view === "feedback"
-    ? await q(`select id::text, created_at, category, message, email
-        from feedback order by created_at desc, feedback.id desc limit $1 offset $2`, slice)
-    : await q(`select id::text, created_at, visit_date::text, start_time, end_time, people,
-        people_with_dogs, dogs, notes, name, email, phone, flags, distance_m,
-        (select count(*)::int from entry_photos where entry_id = entries.id) as photos,
-        case when ${IS_TEST_VISIT} then 0 else
-          (select count(public_id)::int from entry_photos where entry_id = entries.id) end as shared,
-        ${IS_TEST_VISIT} as is_test
-        from entries order by visit_date desc, start_time desc, entries.id desc limit $2 offset $3`,
-      [TEST_VISIT_MARKER, ...slice]);
-  return privateJson({ access: "granted", seconds, totals, view: tab, page, pages, rows });
+
+  const paginate = (n: number) => {
+    const pages = Math.max(1, Math.ceil(n / PAGE_SIZE));
+    const page = Math.min(pages, requested);
+    return { pages, page, offset: (page - 1) * PAGE_SIZE };
+  };
+  if (view === "feedback") {
+    const status = params.get("status") || "all";
+    const category = params.get("category") || "";
+    const filters: Record<string, string> = {
+      all: "true", unread: "not is_read", open: "not resolved", resolved: "resolved",
+    };
+    if (!Object.hasOwn(filters, status) || (category && !FEEDBACK_TYPES.includes(category)))
+      return privateJson({ error: "Choose a valid filter." }, 400);
+    const where = `from feedback where ${filters[status]} and ($1::text = '' or category = $1)`;
+    const [{ n }] = await q(`select count(*)::int as n ${where}`, [category]);
+    const { page, pages, offset } = paginate(Number(n));
+    const rows = await q(`select id::text, created_at, category, message, email, is_read, resolved
+      ${where} order by created_at desc, feedback.id desc limit $2 offset $3`, [category, PAGE_SIZE, offset]);
+    return result({ rows, status, category, page, pages, matches: n });
+  }
+
+  const id = params.get("id");
+  if (id !== null && !/^[1-9]\d{0,17}$/.test(id)) return privateJson({ error: "Invalid report." }, 400);
+  const { page, pages, offset } = paginate(id ? 1 : Number(totals.reports) + Number(totals.tests));
+  const rows = await q(`select id::text, created_at, visit_date::text, start_time, end_time, people,
+    people_with_dogs, dogs, notes, name, email, phone, flags, distance_m,
+    (select count(*)::int from entry_photos where entry_id = entries.id) as photos,
+    case when ${IS_TEST_VISIT} then 0 else
+      (select count(public_id)::int from entry_photos where entry_id = entries.id) end as shared,
+    ${IS_TEST_VISIT} as is_test
+    from entries where ($4::bigint is null or entries.id = $4)
+    order by visit_date desc, start_time desc, entries.id desc limit $2 offset $3`,
+    [TEST_VISIT_MARKER, PAGE_SIZE, offset, id]);
+  return result({ view: "reports", rows, page, pages, id });
+}
+
+// Feedback actions are shared by organizers. Each action specifies the desired
+// state so repeating a request after a network interruption is safe.
+export async function PATCH(req: NextRequest) {
+  if (!sameOrigin(req)) return privateJson({ error: "Invalid origin." }, 403);
+  if (!await sessionSeconds(req)) return privateJson({ error: "Sign in again." }, 401);
+  if (req.headers.get("content-type")?.split(";")[0] !== "application/json")
+    return privateJson({ error: "Expected JSON." }, 415);
+  let body;
+  try {
+    body = await boundedPayload(req, 256).json();
+  } catch {
+    return privateJson({ error: "Invalid request." }, 400);
+  }
+  const changes: Record<string, string> = {
+    read: "is_read = true", unread: "is_read = false",
+    resolve: "resolved = true, is_read = true", reopen: "resolved = false",
+  };
+  if (typeof body?.id !== "string" || !/^[1-9]\d{0,17}$/.test(body.id) ||
+    typeof body.action !== "string" || !Object.hasOwn(changes, body.action))
+    return privateJson({ error: "Invalid feedback action." }, 400);
+  const q = await db();
+  const [row] = await q(`update feedback set ${changes[body.action]} where id = $1 returning is_read, resolved`, [body.id]);
+  return row ? privateJson(row) : privateJson({ error: "Message not found." }, 404);
 }
 
 export async function POST(req: NextRequest) {
   if (!sameOrigin(req)) return privateJson({ error: "Open this page on the park website." }, 403);
   if (req.headers.get("content-type")?.split(";")[0] !== "application/json")
     return privateJson({ error: "Invalid request." }, 415);
-  const blocked = await checkBrowser();
+  const blocked = await checkBrowser(req);
   if (blocked) return blocked;
   let body;
   try {

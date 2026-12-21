@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { FEEDBACK_TYPES, LIMITS } from "@/lib/park";
+import { reportClientIssue } from "@/lib/client-errors";
 import { Icon } from "./icons";
 
 export default function Feedback() {
@@ -29,6 +30,7 @@ export default function Feedback() {
       const data = await response.json().catch(() => ({}));
       setError(data.error ?? "Couldn’t send your feedback. Please try again.");
     } catch {
+      reportClientIssue("feedback_network");
       setError("Check your connection and try sending again.");
     }
     setStatus("idle");

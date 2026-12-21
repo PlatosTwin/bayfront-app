@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { LIMITS } from "@/lib/park";
+import { reportClientIssue } from "@/lib/client-errors";
 import { Icon } from "./icons";
 
 export type VisitPhotos = { files: Blob[]; shared: boolean; busy: boolean };
@@ -71,6 +72,7 @@ export function PhotoPicker({ value, testVisit, onChange }: {
       try {
         added.push(await preparePhoto(file));
       } catch {
+        reportClientIssue("photo_processing");
         setMessage("Some photos couldn’t be added. Try a smaller photo or a JPEG.");
       }
     }
@@ -141,7 +143,10 @@ function PhotoImage({ photo, small = false }: { photo: Photo; small?: boolean })
     <>
       {/* eslint-disable-next-line @next/next/no-img-element -- local object URLs or already sized JPEGs */}
       <img ref={ref} src={src} alt="" loading={small ? "lazy" : "eager"}
-        onLoad={() => setState("ready")} onError={() => setState("error")} />
+        onLoad={() => setState("ready")} onError={() => {
+          setState("error");
+          reportClientIssue("photo_load");
+        }} />
       {state === "loading" && !small && (
         <span className="photo-wait" role="status">
           <span className="spinner" aria-hidden="true" /> Loading photo…

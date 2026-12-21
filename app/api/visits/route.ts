@@ -9,7 +9,7 @@ export async function POST(req: NextRequest) {
   if (!sameOrigin(req)) return new Response(null, { status: 403 });
   if (req.headers.get("content-type")?.split(";")[0] !== "application/json")
     return new Response(null, { status: 415 });
-  const blocked = await checkBrowser();
+  const blocked = await checkBrowser(req);
   if (blocked) return blocked;
   let data;
   try {
@@ -20,6 +20,6 @@ export async function POST(req: NextRequest) {
   const visit = visitInfo(data);
   if (!visit || (data.stage !== "open" && data.stage !== "start"))
     return new Response(null, { status: 400 });
-  await recordVisit(await db(), visit, data.stage);
+  await recordVisit(await db(), visit, data.stage, req);
   return new Response(null, { status: 204 });
 }

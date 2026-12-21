@@ -1,5 +1,6 @@
 import { boundedPayload, ipHashFor } from "@/lib/submission";
 import { checkBrowser } from "@/lib/bots";
+import { recordAfter } from "@/lib/monitor";
 import { after } from "next/server";
 import { recordVisit, visitInfo } from "@/lib/traffic";
 import { randomUUID } from "node:crypto";
@@ -9,10 +10,7 @@ import { LIMITS, PARK, TEST_VISIT_MARKER, addDays, distanceM, parkToday } from "
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const MAX_REQUEST_BYTES = 4_000_000;
-
-function bad(message: string, status = 400) {
-  return Response.json({ error: message }, { status });
-}
+type Rejection = "report_rejected" | "report_limit" | "upload_rejected" | "upload_size";
 
 function int(v: unknown) {
   const n = typeof v === "string" ? Number(v) : v;
@@ -48,8 +46,13 @@ async function cleanPhoto(file: FormDataEntryValue, shared: boolean) {
 }
 
 export async function POST(req: Request) {
+  function bad(message: string, status = 400, code: Rejection = "report_rejected") {
+    if (status !== 403) recordAfter(req, code);
+    return Response.json({ error: message }, { status });
+  }
+
   if (req.headers.get("sec-fetch-site") === "cross-site") return bad("Open the visit form to save a count.", 403);
-  const blocked = await checkBrowser();
+  const blocked = await checkBrowser(req);
   if (blocked) return blocked;
   let body: Record<string, unknown>;
   let files: FormDataEntryValue[] = [];
@@ -59,15 +62,17 @@ export async function POST(req: Request) {
       const form = await payload.formData();
       files = form.getAll("photo");
       if (!files.length || files.length > LIMITS.photos)
-        return bad(`Attach between 1 and ${LIMITS.photos} photos.`);
+        return bad(`Attach between 1 and ${LIMITS.photos} photos.`, 400, "upload_rejected");
       body = JSON.parse(String(form.get("entry")));
     } else {
       body = await payload.json();
     }
     if (!body || typeof body !== "object" || Array.isArray(body)) return bad("Invalid visit.");
   } catch (error) {
-    if (error instanceof RangeError) return bad("This visit is too large. Try removing a photo.", 413);
-    return bad("We couldn’t read this visit. Please try again.");
+    const upload = req.headers.get("content-type")?.startsWith("multipart/form-data");
+    if (error instanceof RangeError)
+      return bad("This visit is too large. Try removing a photo.", 413, upload ? "upload_size" : "report_rejected");
+    return bad("We couldn’t read this visit. Please try again.", 400, upload ? "upload_rejected" : "report_rejected");
   }
 
   const today = parkToday();
@@ -142,14 +147,14 @@ export async function POST(req: Request) {
       [ipHash],
     )) as { n: number }[];
     if (n >= LIMITS.perIpPerHour)
-      return bad("Lots of reports from this device in the last hour. Try again later.", 429);
+      return bad("Lots of reports from this device in the last hour. Try again later.", 429, "report_limit");
   }
 
   const photos = [];
   const sharePhotos = body.sharePhotos === true && !notes?.includes(TEST_VISIT_MARKER);
   for (const file of files) {
     const photo = await cleanPhoto(file, sharePhotos);
-    if (!photo) return bad(`Remove or replace photo ${photos.length + 1} and try again.`);
+    if (!photo) return bad(`Remove or replace photo ${photos.length + 1} and try again.`, 400, "upload_rejected");
     photos.push(photo);
   }
 
@@ -179,6 +184,6 @@ export async function POST(req: Request) {
 
   const visit = visitInfo(body.visit);
   const stage = notes?.includes(TEST_VISIT_MARKER) ? "test" : "save";
-  if (visit) after(() => recordVisit(q, visit, stage));
+  if (visit) after(() => recordVisit(q, visit, stage, req));
   return Response.json({ ok: true }, { status: 201 });
 }

@@ -20,11 +20,21 @@ Neighbors count people and dogs at Bayfront Park in Mill Valley, California. No 
 
 ## For organizers
 
-Sign in to [Admin](https://bayfront-app.vercel.app/admin) to review **Reports** and **Feedback**. Expand a report for contact details and review flags. Each tab’s **Export CSV** includes all pages. Keep downloads private. Sessions last eight hours. Sign out on shared devices.
+Sign in to [Admin](https://bayfront-app.vercel.app/admin) to review counts and site activity. Sessions last eight hours. Sign out on shared devices. All dates and hours use Pacific time.
 
-**Activity** shows visits to either public tab, visits with a form edit and visits with a saved count. Completion is the share of visits with at least one successful save. Multiple saves count as one completion. Visits with only test reports are excluded. Periods use the day the visit began in Pacific time.
+| Section | What to look for |
+| --- | --- |
+| Overview | Today’s reports, weekly comparisons, peak counts and the latest submission. Switch the 14-day chart between reports, people and dogs. |
+| Reports | All reports, including labeled tests and private photos. Expand a report to see contact details and flags. |
+| Coverage | Days and hours with few observations in the last 30 days. A cell counts distinct dates with any overlap in that hour. A dash means no observation. |
+| Data quality | Location and count flags, plus possible duplicates with the same visit date, times and counts. Open a report to check it. Flags leave reports intact. |
+| Activity | Visits, starts, completions and trends by source and device. A visit with multiple saves counts as one completion. |
+| Feedback | Filter by category or status. Mark messages read or unread, resolve them or reopen them. Status is shared across organizers. Resolving also marks a message read. |
+| System health | Check database response time and review issues by category, browser and operating system. The dot turns amber for server errors recorded in the last hour. |
 
-A random ID in session storage groups activity in one browser tab until 30 minutes of inactivity. The activity table stores the ID, day, QR source flag, form and test flags, and number of saves. It contains no contact details, location, IP address or report IDs. The next activity event clears visits older than the 30-day window. Counts are approximate because browsers can block tracking or clear storage.
+**Export all CSV** in Reports and Feedback includes every page regardless of filters. Keep downloads private. Observation summaries exclude test reports and use the visit date. Site activity excludes test-only visits and uses the date the browser tab first opened.
+
+A random ID in session storage groups activity in one browser tab until 30 minutes of inactivity. The activity table stores the ID, day, QR source flag, broad device category, form and test flags, and number of saves. It contains no contact details, location, IP address or report IDs. The next activity event clears visits older than the 30-day window. Counts are approximate because browsers can block tracking or clear storage.
 
 To **log a test visit**, enter `##314##` in **Visit notes** and confirm the button reads **Save test visit**. The visit and its photos stay out of public results. Admin labels it **Test data**. Filter the reports CSV to `is_test = false` before analyzing counts. Tests still use storage and count toward submission limits.
 
@@ -55,7 +65,7 @@ See the [design guide](DESIGN.md) for layout and interaction checks.
 
 Vercel deploys `main` from GitHub. The app creates its tables on first use. Keep production secrets separate from local and preview settings.
 
-On Vercel, [BotID Basic](https://vercel.com/docs/botid) checks report, feedback, activity and sign-in requests. Leave system environment variables and OIDC enabled. Public pages remain discoverable. Local builds skip BotID.
+On Vercel, [BotID Basic](https://vercel.com/docs/botid) checks report, feedback, activity, diagnostic and sign-in requests. Leave system environment variables and OIDC enabled. Public pages remain discoverable. Local builds skip BotID.
 
 | Server variable | Purpose |
 | --- | --- |
@@ -99,8 +109,14 @@ Send `Authorization: Bearer <ADMIN_TOKEN>` in the request header. Keep the token
 | GET request | Download |
 | --- | --- |
 | `/api/export` | Reports CSV, including private fields, flags, photo counts and test status |
-| `/api/export?type=feedback` | Feedback CSV, including optional email addresses |
+| `/api/export?type=feedback` | Feedback CSV, including optional email addresses and read and resolution status |
 | `/api/export?entry=42&photo=2` | Second photo for report 42. Use the report `id` and a number from 1 to `photo_count`. |
+
+### Monitoring
+
+[Diagnostic events](lib/diagnostics.ts) cover browser errors, location issues, failed requests, photo errors, bot blocks and server failures. The app saves daily totals and first and last times for each category and browser/OS family. The diagnostic table never receives exception text, URLs, stacks, form fields, IP addresses or device identifiers.
+
+Repeated events are limited. Older data expires from the 30-day view and is deleted on the next diagnostic write or health check. The database check runs when you open or refresh System health. If the database is down, Admin may also be unavailable. Check [Vercel logs](https://vercel.com/docs/logs/runtime) for recent server failures. Offline browser events can be lost when the tab closes.
 
 ### Review flags and storage
 

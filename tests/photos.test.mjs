@@ -357,7 +357,7 @@ test("activity counts distinct visits and accepted saves, with private, aggregat
     assert.equal((await event(qr, stage)).status, 204);
   assert.equal((await event(direct, "open")).status, 204);
   assert.equal((await submit(qr, "", 0)).status, 400);
-  const abandoned = { day: date, qr: false, visits: 1, started: 0, completed: 0, reports: 0 };
+  const abandoned = { day: date, qr: false, device: "unknown", visits: 1, started: 0, completed: 0, reports: 0 };
   assert.deepEqual(await stats(), [{ ...abandoned, qr: true, started: 1 }, abandoned]);
   assert.equal((await event(testVisit, "start")).status, 204);
   assert.equal((await submit(testVisit, "##314##")).status, 201);
@@ -415,6 +415,119 @@ test("a browser visit survives reload, records only the first edit and expires a
   assert.notEqual(second.id, first.id);
   assert.equal(second.qr, false);
   assert.deepEqual(calls.map(c => c.stage), ["open", "start", "open", "open"]);
+});
+
+test("organizer summaries separate observation dates, overlaps, test data and matching reports", async () => {
+  for (const view of ["overview", "coverage", "quality", "health", "feedback"]) {
+    const denied = await fetch(origin + "/api/admin?view=" + view);
+    assert.deepEqual(await denied.json(), { access: "login" });
+  }
+  const login = await auth("POST", password);
+  const cookie = login.headers.get("set-cookie").split(";")[0];
+  const get = async view => {
+    const r = await fetch(origin + "/api/admin?view=" + view, { headers: { cookie } });
+    assert.match(r.headers.get("cache-control"), /private, no-store/);
+    return r.json();
+  };
+  const before = await get("coverage");
+  const day = new Date(date + "T12:00:00Z").getUTCDay();
+  const submit = (notes = "") => fetch(origin + "/api/entries", {
+    method: "POST", headers: { "content-type": "application/json", "fly-client-ip": "192.0.2.91" },
+    body: JSON.stringify({ date, start: "03:50", end: "05:00", people: notes ? 500 : 175,
+      peopleWithDogs: 1, dogs: 2, notes, location: { lat: 37.8931, lng: -122.5207 } }),
+  });
+  for (const notes of ["", "", "##314##"]) assert.equal((await submit(notes)).status, 201);
+  const overview = await get("overview");
+  assert.equal(overview.summary.days.length, 14);
+  assert.equal(overview.summary.days.at(-1).reports, overview.totals.reports);
+  assert.equal(overview.summary.latest.people, 175);
+  assert.ok(overview.summary.days.at(-1).people < 500);
+  const coverage = (await get("coverage")).summary;
+  assert.equal(coverage.reports, before.summary.reports + 2);
+  assert.equal(coverage.weekdays.reduce((n, row) => n + row.days, 0), 30);
+  assert.deepEqual(coverage.weekdays[day].hours.slice(3, 6), [1, 1, 0]);
+  const { summary } = await get("quality");
+  assert.equal(summary.reports, coverage.reports);
+  assert.equal(summary.inside + summary.unknown + summary.outside, summary.reports);
+  assert.ok(summary.odd >= 2 && summary.large >= 2 && summary.duplicates >= 2);
+  const reviewed = [...summary.rows];
+  for (let page = 2; page <= summary.pages; page++) {
+    reviewed.push(...(await get("quality&page=" + page)).summary.rows);
+  }
+  assert.equal(new Set(reviewed.map(r => r.id)).size, summary.review);
+  const matching = reviewed.filter(r => r.people === 175);
+  assert.equal(matching.length, 2);
+  assert.equal(matching[0].matches, 2);
+  const detail = await get("reports&id=" + matching[0].id);
+  assert.equal(detail.rows.length, 1);
+  assert.equal(detail.rows[0].id, matching[0].id);
+  assert.doesNotMatch(JSON.stringify(summary), /private@example|ip_hash|notes|email|user_agent|accuracy_m/);
+  await auth("DELETE", null, cookie);
+});
+
+test("feedback status changes require a same-origin organizer and respect inbox filters", async () => {
+  const login = await auth("POST", password);
+  const cookie = login.headers.get("set-cookie").split(";")[0];
+  const url = origin + "/api/admin";
+  const inbox = async filter => (await fetch(url + "?view=feedback&" + filter, { headers: { cookie } })).json();
+  const first = await inbox("status=unread&category=Idea");
+  assert.equal(first.rows.length, 1);
+  const id = first.rows[0].id;
+  const patch = (action, site = origin, session = cookie) => fetch(url, {
+    method: "PATCH", headers: { cookie: session, origin: site, "content-type": "application/json" },
+    body: JSON.stringify({ id, action }),
+  });
+  assert.equal((await patch("read", origin, "")).status, 401);
+  assert.equal((await patch("resolve", "https://elsewhere.invalid")).status, 403);
+  assert.equal((await patch("toString")).status, 400);
+  assert.equal((await patch("delete")).status, 400);
+  assert.equal((await patch("read")).status, 200);
+  assert.equal((await inbox("status=unread")).totals.unread, first.totals.unread - 1);
+  assert.equal((await patch("unread")).status, 200);
+  assert.equal((await patch("resolve")).status, 200);
+  assert.equal((await patch("resolve")).status, 200);
+  const updated = await inbox("status=resolved&category=Idea");
+  assert.equal(updated.rows[0].id, id);
+  assert.equal(updated.rows[0].is_read, true);
+  assert.equal((await inbox("status=open&category=Idea")).matches, 0);
+  assert.equal((await patch("reopen")).status, 200);
+  assert.equal((await inbox("status=open&category=Idea")).matches, 1);
+  const csv = await fetch(origin + "/api/export?type=feedback", { headers: { cookie } });
+  assert.match(await csv.text(), /is_read,resolved/);
+  await auth("DELETE", null, cookie);
+});
+
+test("health accepts only fixed client categories and groups events without private details", async () => {
+  const phone = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Version/17.0 Mobile/15E148 Safari/604.1";
+  const post = (body, site = origin, path = "diagnostics") => fetch(origin + "/api/" + path, {
+    method: "POST", headers: { origin: site, "content-type": "application/json", "user-agent": phone },
+    body: JSON.stringify(body),
+  });
+  assert.equal((await post({ code: "javascript" }, "https://elsewhere.invalid")).status, 403);
+  for (const code of ["bot_report", "server_error", "report_error", "toString", "", 2])
+    assert.equal((await post({ code })).status, 400);
+  assert.equal((await post({ code: "javascript", message: "private@example.org" })).status, 400);
+  assert.equal((await post({ code: "a".repeat(120) })).status, 413);
+  for (const code of ["location_blocked", "javascript", "javascript"])
+    assert.equal((await post({ code })).status, 204);
+  assert.equal((await post({ id: randomUUID(), qr: false, stage: "open" }, origin, "visits")).status, 204);
+  const login = await auth("POST", password);
+  const cookie = login.headers.get("set-cookie").split(";")[0];
+  const get = async view => (await fetch(origin + "/api/admin?view=" + view, { headers: { cookie } })).json();
+  const data = await get("health");
+  assert.equal(data.recentErrors, false);
+  assert.ok(data.latency >= 0);
+  const js = data.rows.find(r => r.code === "javascript");
+  assert.equal(js.count, 2);
+  assert.ok(js.first <= js.last && js.day === date);
+  assert.equal(js.browser, "Safari");
+  assert.equal(js.os, "iOS");
+  assert.ok(data.rows.some(r => r.code === "upload_rejected"));
+  assert.ok(data.rows.some(r => r.code === "report_rejected"));
+  assert.ok(data.rows.some(r => r.code === "feedback_rejected"));
+  assert.doesNotMatch(JSON.stringify(data), /private@example|Mozilla|browser_version|Mobile\/|ip_hash|user_agent|iPhone/);
+  assert.ok((await get("activity")).rows.some(r => r.device === "mobile" && r.visits === 1));
+  await auth("DELETE", null, cookie);
 });
 
 test("failed sign-in attempts are limited across requests", async () => {

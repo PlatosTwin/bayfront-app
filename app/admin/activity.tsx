@@ -1,0 +1,69 @@
+import { useState } from "react";
+import { addDays } from "@/lib/park";
+import { Metrics, Period, Trend, pct, shortDate } from "./charts";
+
+export type Traffic = {
+  day: string; qr: boolean; device: "mobile" | "desktop" | "unknown";
+  visits: number; started: number; completed: number; reports: number;
+};
+
+function total(rows: Traffic[], field: "visits" | "started" | "completed" | "reports") {
+  return rows.reduce((sum, r) => sum + r[field], 0);
+}
+
+function Breakdown({ title, groups }: { title: string; groups: [string, Traffic[]][] }) {
+  return <article className="card pane">
+    <h2>{title}</h2>
+    <div className="table-scroll"><table className="admin-table breakdown">
+      <thead><tr><th>{title === "Devices" ? "Device" : "Source"}</th><th>Visits</th><th>With a save</th><th>Rate</th></tr></thead>
+      <tbody>{groups.map(([label, rows]) => {
+        const visits = total(rows, "visits"), saves = total(rows, "completed");
+        return <tr key={label}><th scope="row">{label}</th><td>{visits}</td><td>{saves}</td><td>{pct(saves, visits)}</td></tr>;
+      })}</tbody>
+    </table></div>
+  </article>;
+}
+
+export function Activity({ rows, today }: { rows: Traffic[]; today: string }) {
+  const [days, setDays] = useState(7);
+  const from = addDays(today, 1 - days);
+  const range = rows.filter(row => row.day >= from);
+  const visits = total(range, "visits"), started = total(range, "started");
+  const completed = total(range, "completed"), reports = total(range, "reports");
+  const trend = Array.from({ length: days }, (_, i) => {
+    const day = addDays(from, i);
+    const daily = range.filter(r => r.day === day);
+    return { day, value: total(daily, "visits"), subset: total(daily, "completed") };
+  });
+  return <section className="admin-stack" aria-label="Site activity">
+    <header className="pane-head">
+      <h2>Site activity</h2>
+      <Period name="Activity" days={days} change={setDays} />
+    </header>
+    <Metrics items={[
+      ["Unique visits", visits, (visits - completed) + " without a saved count"],
+      ["Started a count", started, (started - completed) + " started without saving"],
+      ["Saved a count", completed, reports + (reports === 1 ? " report saved" : " reports saved")],
+      ["Completion rate", pct(completed, visits), "Visits with at least one save"],
+    ]} />
+    {days > 1 && <article className="card pane">
+      <header className="pane-head">
+        <div><h2>Daily visits</h2><p>{shortDate(from)} – {shortDate(today)}</p></div>
+        <div className="trend-legend"><i /> All visits <i /> With a save</div>
+      </header>
+      {visits ? <Trend points={trend} unit="visits" /> : <p className="fine-print">No visits recorded in this period.</p>}
+    </article>}
+    <div className="split equal">
+      <Breakdown title="How people arrived" groups={[
+        ["QR sign", range.filter(r => r.qr)], ["Direct or other", range.filter(r => !r.qr)],
+      ]} />
+      <Breakdown title="Devices" groups={[
+        ["Mobile & tablet", range.filter(r => r.device === "mobile")],
+        ["Desktop", range.filter(r => r.device === "desktop")],
+        ["Unknown", range.filter(r => r.device === "unknown")],
+      ]} />
+    </div>
+    <p className="fine-print">Each browser tab counts as one visit until 30 minutes of inactivity. A visit may include several reports.
+      Test-only visits are excluded. Older QR signs count as direct traffic. Visits before device tracking appear as unknown.</p>
+  </section>;
+}

@@ -1,4 +1,5 @@
 import "server-only";
+import { MONITOR_SCHEMA } from "./monitor-schema";
 
 // One small query function. In production it talks to Postgres through
 // DATABASE_URL (Neon on Vercel, or Fly Postgres). Without DATABASE_URL it
@@ -44,6 +45,8 @@ const SCHEMA = [
     ip_hash text
   )`,
   `create index if not exists feedback_ip_created on feedback (ip_hash, created_at)`,
+  `alter table feedback add column if not exists is_read boolean not null default false,
+      add column if not exists resolved boolean not null default false`,
   `create index if not exists entries_ip_created on entries (ip_hash, created_at)`,
   `create table if not exists site_visits (
     id uuid primary key,
@@ -54,6 +57,8 @@ const SCHEMA = [
     test boolean not null
   )`,
   `create index if not exists site_visits_day on site_visits (opened_on)`,
+  `alter table site_visits add column if not exists device text not null default 'unknown'`,
+  ...MONITOR_SCHEMA,
   `create table if not exists organizer_sessions (
     digest text primary key,
     expires_at timestamptz not null

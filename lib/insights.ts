@@ -1,0 +1,110 @@
+import "server-only";
+import { IS_TEST_VISIT, type Query } from "./db";
+import { addDays, TEST_VISIT_MARKER } from "./park";
+
+export type Submission = {
+  id: string; created_at: string; visit_date: string; start_time: string; end_time: string;
+  people: number; people_with_dogs: number; dogs: number;
+};
+
+export type Overview = {
+  days: { day: string; reports: number; people: number | null; dogs: number | null }[];
+  latest: Submission | null;
+};
+
+const visitFields = `id::text as id, to_json(created_at) as created_at, visit_date::text as visit_date,
+  start_time, end_time, people, people_with_dogs, dogs`;
+const inPeriod = `visit_date between $2 and $3 and not (${IS_TEST_VISIT})`;
+
+export async function overview(q: Query, today: string): Promise<Overview> {
+  const from = addDays(today, -13);
+  const [rows, latest] = await Promise.all([
+    q(`select visit_date::text as day, count(*)::int as reports, max(people) as people, max(dogs) as dogs
+       from entries where ${inPeriod} group by visit_date`, [TEST_VISIT_MARKER, from, today]),
+    q(`select ${visitFields} from entries where visit_date <= $2 and not (${IS_TEST_VISIT})
+       order by entries.created_at desc, entries.id desc limit 1`, [TEST_VISIT_MARKER, today]),
+  ]);
+  const daily = new Map((rows as Overview["days"]).map(row => [row.day, row]));
+  const days = Array.from({ length: 14 }, (_, index) => {
+    const day = addDays(from, index);
+    return daily.get(day) ?? { day, reports: 0, people: null, dogs: null };
+  });
+  return { days, latest: (latest[0] as Submission | undefined) ?? null };
+}
+
+export type Coverage = {
+  weekdays: { weekday: number; days: number; hours: number[] }[];
+  daysCovered: number;
+  reports: number;
+};
+
+export async function coverage(q: Query, today: string): Promise<Coverage> {
+  const from = addDays(today, -29);
+  // A report ending at 10:00 covers no part of the 10 AM hour. Count each
+  // date once per hour even when several reports cover the same interval.
+  const days = await q(`select visit_date::text as day, count(distinct id)::int as reports,
+      array_agg(distinct hour) as hours
+    from entries cross join lateral generate_series(
+      left(start_time, 2)::int,
+      left(end_time, 2)::int - case when right(end_time, 2) = '00' then 1 else 0 end
+    ) as covered(hour)
+    where ${inPeriod} group by visit_date`, [TEST_VISIT_MARKER, from, today]) as
+    { day: string; reports: number; hours: number[] }[];
+
+  const weekdays = Array.from({ length: 7 }, (_, weekday) => ({
+    weekday, days: 0, hours: Array<number>(24).fill(0),
+  }));
+  // These are already Pacific calendar dates. Do not shift them to server time.
+  const weekdayFor = (day: string) => weekdays[new Date(day + "T12:00:00Z").getUTCDay()];
+  for (let i = 0; i < 30; i++) weekdayFor(addDays(from, i)).days++;
+  let reports = 0;
+  for (const row of days) {
+    const weekday = weekdayFor(row.day);
+    for (const hour of row.hours) weekday.hours[hour]++;
+    reports += row.reports;
+  }
+  return { weekdays, daysCovered: days.length, reports };
+}
+
+export type ReviewRow = Submission & { flags: string[]; distance_m: number | null; matches: number };
+export type Quality = {
+  reports: number; flagged: number; inside: number; outside: number; unknown: number;
+  large: number; odd: number; duplicateGroups: number; duplicates: number; review: number;
+  page: number; pages: number; rows: ReviewRow[];
+};
+
+export async function quality(q: Query, today: string, requestedPage = 1): Promise<Quality> {
+  const pageSize = 20;
+  const requested = Math.max(1, Math.floor(requestedPage) || 1);
+  // Use the review flags saved at submission, even if the park radius changes.
+  // A possible duplicate can also be flagged. Return it only once for review.
+  const [summary] = await q(`with grouped as (
+      select id, created_at, visit_date, start_time, end_time, people, people_with_dogs, dogs,
+        flags, distance_m, cardinality(flags) > 0 as flagged, 'outside_park' = any(flags) as outside,
+        count(*) over same_count as matches, min(id) over same_count as first_id
+      from entries where ${inPeriod}
+      window same_count as (partition by visit_date, start_time, end_time, people, people_with_dogs, dogs)
+    ), totals as (
+      select count(*)::int as reports,
+        count(*) filter (where flagged)::int as flagged,
+        count(*) filter (where distance_m is not null and not outside)::int as inside,
+        count(*) filter (where distance_m is not null and outside)::int as outside,
+        count(*) filter (where distance_m is null)::int as unknown,
+        count(*) filter (where 'large_count' = any(flags))::int as large,
+        count(*) filter (where 'odd_hour' = any(flags))::int as odd,
+        count(*) filter (where matches > 1 and id = first_id)::int as "duplicateGroups",
+        count(*) filter (where matches > 1)::int as duplicates,
+        count(*) filter (where flagged or matches > 1)::int as review
+      from grouped
+    ), review_page as (
+      select ${visitFields}, flags, distance_m, matches
+      from grouped where flagged or matches > 1
+      order by visit_date desc, start_time desc, end_time desc, first_id desc, grouped.id desc
+      limit $4 offset (select least($5::int - 1, greatest(0, review - 1) / $4::int) * $4 from totals)
+    )
+    select totals.*, coalesce((select json_agg(review_page) from review_page), '[]') as rows from totals`,
+  [TEST_VISIT_MARKER, addDays(today, -29), today, pageSize, Math.min(requested, 2147483647)]) as
+    Omit<Quality, "page" | "pages">[];
+  const pages = Math.max(1, Math.ceil(summary.review / pageSize));
+  return { ...summary, page: Math.min(requested, pages), pages };
+}

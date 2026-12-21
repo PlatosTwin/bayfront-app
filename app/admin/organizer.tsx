@@ -4,40 +4,41 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Icon } from "../icons";
 import { PhotoGrid } from "../visit-photos";
-import { addDays } from "@/lib/park";
+import { FEEDBACK_TYPES } from "@/lib/park";
+import type { Coverage, Overview, Quality } from "@/lib/insights";
+import { Pages, parkDate, parkTimestamp, time } from "./charts";
+import { OverviewPanel, CoveragePanel, QualityPanel } from "./observations";
+import { Activity, type Traffic } from "./activity";
+import { HealthPanel, type Health } from "./health";
 
-const views = { reports: "Reports", feedback: "Feedback", activity: "Activity" };
+const views = { overview: "Overview", reports: "Reports", coverage: "Coverage", quality: "Data quality",
+  activity: "Activity", feedback: "Feedback", health: "System health" };
 type View = keyof typeof views;
+type Target = { view: View; page?: number; status?: string; category?: string; id?: string };
+type Load = (target: Target, preserveScroll?: boolean) => void;
 type Report = {
   id: string; created_at: string; visit_date: string; start_time: string; end_time: string;
   people: number; people_with_dogs: number; dogs: number; photos: number; shared: number;
   name: string | null; email: string | null; phone: string | null; notes: string | null;
   flags: string[]; distance_m: number | null; is_test: boolean;
 };
-type Message = { id: string; category: string; created_at: string; email: string | null; message: string };
-type Traffic = {
-  day: string; qr: boolean; visits: number; started: number; completed: number; reports: number;
+type Message = {
+  id: string; category: string; created_at: string; email: string | null; message: string;
+  is_read: boolean; resolved: boolean;
 };
 type Records = {
-  access: "granted"; seconds: number; totals: Record<"reports" | "feedback" | "tests", number>;
+  access: "granted"; seconds: number; today: string; recentErrors: boolean;
+  totals: Record<"reports" | "feedback" | "tests" | "unread" | "unresolved", number>;
 } & (
-  | { view: "activity"; today: string; rows: Traffic[] }
-  | ({ page: number; pages: number } & ({ view: "reports"; rows: Report[] } | { view: "feedback"; rows: Message[] }))
+  | { view: "overview"; summary: Overview }
+  | { view: "coverage"; summary: Coverage }
+  | { view: "quality"; summary: Quality }
+  | { view: "activity"; rows: Traffic[] }
+  | Health
+  | { view: "reports"; rows: Report[]; page: number; pages: number; id: string | null }
+  | { view: "feedback"; rows: Message[]; page: number; pages: number; status: string; category: string; matches: number }
 );
 type Access = Records | { access: "login" | "unavailable" };
-
-const parkDate = new Intl.DateTimeFormat("en-US", {
-  month: "short", day: "numeric", year: "numeric", timeZone: "America/Los_Angeles",
-});
-const parkTimestamp = new Intl.DateTimeFormat("en-US", {
-  month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit",
-  timeZone: "America/Los_Angeles",
-});
-
-function time(value: string) {
-  const hour = Number(value.slice(0, 2));
-  return `${hour % 12 || 12}:${value.slice(3, 5)} ${hour < 12 ? "AM" : "PM"}`;
-}
 
 function SignIn({ onLogin }: { onLogin: () => void }) {
   const [busy, setBusy] = useState(false);
@@ -68,7 +69,7 @@ function SignIn({ onLogin }: { onLogin: () => void }) {
       <div className="admin-landscape" />
       <div className="admin-login-body">
         <h1>Organizer sign-in</h1>
-        <p className="hint">Sign in to see reports, private photos and feedback.</p>
+        <p className="hint">Review park counts, visitor feedback and site activity.</p>
         <form className="stack" onSubmit={submit}>
           <input type="hidden" name="username" autoComplete="username" value="Bayfront organizer" />
           <label className="field">Password
@@ -122,179 +123,173 @@ function ReportCard({ report: r }: { report: Report }) {
   );
 }
 
-function FeedbackCard({ message: m }: { message: Message }) {
+function FeedbackCard({ message: m, refresh }: { message: Message; refresh: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState("");
+  async function change(action: string) {
+    setBusy(true);
+    setProblem("");
+    try {
+      const res = await fetch("/api/admin", {
+        method: "PATCH", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: m.id, action }),
+      });
+      if (!res.ok && res.status !== 401) throw Error();
+      refresh();
+    } catch {
+      setProblem("Couldn’t update the message. Please try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
   return (
-    <article className="card record">
-      <header><h2>{m.category}</h2><span>{parkTimestamp.format(new Date(m.created_at))}</span></header>
+    <article className="card record feedback-card" data-unread={!m.is_read}>
+      <header>
+        <h2>{m.category}
+          {!m.is_read && <mark>Unread</mark>}
+          {m.resolved && <mark className="resolved">Resolved</mark>}
+        </h2>
+        <span>{parkTimestamp.format(new Date(m.created_at))}</span>
+      </header>
       <p>{m.message}</p>
       {m.email && <p className="record-email">{m.email}</p>}
+      <div className="record-actions">
+        <button className="text-action" disabled={busy} onClick={() => change(m.is_read ? "unread" : "read")}>
+          {m.is_read ? "Mark unread" : "Mark read"}
+        </button>
+        <button className="text-action" disabled={busy} onClick={() => change(m.resolved ? "reopen" : "resolve")}>
+          {m.resolved ? "Reopen" : "Resolve"}
+        </button>
+      </div>
+      {problem && <p role="alert" className="error">{problem}</p>}
     </article>
   );
 }
 
-function Activity({ rows, today }: { rows: Traffic[]; today: string }) {
-  const [days, setDays] = useState(7);
-  const from = addDays(today, 1 - days);
-  const range = rows.filter(row => row.day >= from);
-  const sum = (field: "visits" | "started" | "completed" | "reports", qr?: boolean) =>
-    range.reduce((n, row) => n + (qr === undefined || row.qr === qr ? row[field] : 0), 0);
-  const visits = sum("visits");
-  const started = sum("started");
-  const completed = sum("completed");
-  const reports = sum("reports");
-  const rate = visits ? Math.round(100 * completed / visits) : 0;
-  const stages = [
-    ["Unique visits", visits], ["Started a count", started], ["Saved a count", completed],
-  ] as const;
-  return (
-    <section className="stack activity" aria-label="Site activity">
-      <div className="card">
-        <header>
-          <h2>Site visits</h2>
-          <select aria-label="Activity period" value={days} onChange={e => setDays(Number(e.target.value))}>
-            <option value={1}>Today</option>
-            <option value={7}>Last 7 days</option>
-            <option value={30}>Last 30 days</option>
-          </select>
-        </header>
-        <div aria-live="polite">
-          {visits ? (
-            <>
-              <div className="conversion">
-                <strong>{rate}%</strong>
-                <div><b>Completion rate</b>
-                  <p>{visits - completed} {visits - completed === 1 ? "visit" : "visits"} without a saved count</p>
-                </div>
-              </div>
-              <dl className="stages">
-                {stages.map(([label, count]) => (
-                  <div key={label}>
-                    <dt>{label}</dt>
-                    <dd>
-                      <span aria-hidden="true"><i style={{ width: `${100 * count / visits}%` }} /></span>
-                      <b>{count.toLocaleString()}</b>
-                    </dd>
-                  </div>
-                ))}
-              </dl>
-              <p className="activity-note">{reports.toLocaleString()} {reports === 1 ? "report" : "reports"} saved.
-                A visit can include multiple reports.</p>
-            </>
-          ) : <p className="activity-note">No site visits recorded for this period yet.</p>}
-        </div>
-      </div>
-      <div className="card">
-        <h2>How people arrived</h2>
-        <table>
-          <thead><tr><th scope="col">Source</th><th scope="col">Visits</th><th scope="col">With a save</th></tr></thead>
-          <tbody>
-            {[true, false].map(qr => (
-              <tr key={String(qr)}>
-                <th scope="row">{qr ? "QR sign" : "Direct or other"}</th>
-                <td>{sum("visits", qr).toLocaleString()}</td>
-                <td>{sum("completed", qr).toLocaleString()}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        <p className="activity-note">Only links from the new QR sign carry a tag. Older signs count as direct or other.</p>
-      </div>
-      <p className="activity-note">A visit starts when someone opens either public tab. Reloads in the same browser tab
-        count once until 30 minutes of inactivity. Completion measures visits with at least one saved count.
-        Dates use Pacific time. Test visits are excluded.</p>
-    </section>
-  );
-}
-
-function Dashboard({ data, load }: { data: Records; load: (view: View, page: number) => void }) {
-  return (
-    <>
-      <h1>Organizer dashboard</h1>
-      <nav className="tabs" aria-label="Organizer records">
-        {(Object.keys(views) as View[]).map(tab => (
-          <button key={tab} type="button" aria-pressed={tab === data.view} onClick={() => load(tab, 1)}>
-            {views[tab]} {tab !== "activity" && <span>{data.totals[tab]}</span>}
-          </button>
-        ))}
-      </nav>
-      {data.view === "activity" ? <Activity rows={data.rows} today={data.today} /> : <RecordsList data={data} load={load} />}
-    </>
-  );
-}
-
-function RecordsList({ data, load }: {
-  data: Exclude<Records, { view: "activity" }>; load: (view: View, page: number) => void;
+function RecordsList({ data, load, back }: {
+  data: Extract<Records, { view: "reports" | "feedback" }>; load: Load; back: Target;
 }) {
   const { view, totals, page, pages } = data;
   const reports = view === "reports";
-  return (
-    <>
-      <div className="record-tools">
-        <span>{pages > 1 ? `Page ${page} of ${pages}` : "Newest first"}
-          {reports && totals.tests > 0 && ` · ${totals.tests} ${totals.tests === 1 ? "test" : "tests"}`}
-        </span>
-        <a href={reports ? "/api/export" : "/api/export?type=feedback"} download
-          aria-label={reports ? "Export all reports as CSV" : "Export all feedback as CSV"}>
-          <Icon name="download" size={17} /> Export CSV
-        </a>
-      </div>
-      <div className="stack">
-        {data.view === "reports"
-          ? data.rows.map(r => <ReportCard report={r} key={r.id} />)
-          : data.rows.map(m => <FeedbackCard message={m} key={m.id} />)}
-        {data.rows.length === 0 && (
-          <div className="card record-empty">
-            <Icon name={reports ? "log" : "message"} size={28} />
-            <h2>{reports ? "No reports yet" : "No feedback yet"}</h2>
-            <p className="hint">{reports ? "Visits will appear here when someone saves a count."
-              : "Messages, issues and ideas will appear here."}</p>
-          </div>
-        )}
-      </div>
-      {pages > 1 && <nav className="record-pages" aria-label="Pages">
-        <button className="btn" disabled={page === 1} onClick={() => load(view, page - 1)}>Previous</button>
-        <span>{page} of {pages}</span>
-        <button className="btn" disabled={page === pages} onClick={() => load(view, page + 1)}>Next</button>
-      </nav>}
-    </>
-  );
+  const target = reports ? { view } : { view, category: data.category, status: data.status };
+  return <>
+    <div className="record-tools">
+      {reports ? data.id
+        ? <button className="text-action" onClick={() => load(back)}>← Back to {views[back.view]}</button>
+        : <span>{totals.reports} reports · {totals.tests} test {totals.tests === 1 ? "report" : "reports"} · Newest visit first</span>
+        : <div className="filters">
+          <select aria-label="Message status" className="admin-select" value={data.status}
+            onChange={e => load({ ...target, status: e.target.value })}>
+            <option value="all">All messages</option><option value="unread">Unread</option>
+            <option value="open">Unresolved</option><option value="resolved">Resolved</option>
+          </select>
+          <select aria-label="Message category" className="admin-select" value={data.category}
+            onChange={e => load({ ...target, category: e.target.value })}>
+            <option value="">All categories</option>
+            {FEEDBACK_TYPES.map(type => <option key={type}>{type}</option>)}
+          </select>
+          <span>{data.matches} of {totals.feedback}</span>
+        </div>}
+      <a href={reports ? "/api/export" : "/api/export?type=feedback"} download
+        aria-label={reports ? "Export all reports as CSV" : "Export all feedback as CSV"}>
+        <Icon name="download" size={17} /> Export all CSV
+      </a>
+    </div>
+    <div className="stack">
+      {reports ? data.rows.map(r => <ReportCard report={r} key={r.id} />)
+        : data.rows.map(m => <FeedbackCard message={m} key={m.id} refresh={() => load({ ...target, page }, true)} />)}
+      {data.rows.length === 0 && (
+        <div className="card record-empty">
+          <Icon name={reports ? "log" : "message"} size={28} />
+          <h2>{reports ? "No reports yet" : "No messages here"}</h2>
+          <p className="hint">{reports ? "Visits will appear here when someone saves a count."
+            : totals.feedback ? "Choose another status or category." : "New messages will appear here."}</p>
+        </div>
+      )}
+    </div>
+    <Pages page={page} pages={pages} change={n => load({ ...target, page: n })} />
+  </>;
+}
+
+function Dashboard({ data, load, request, loading }: { data: Records; load: Load; request: Target; loading: string }) {
+  const [back, setBack] = useState<Target>({ view: "reports" });
+  const open = (id: string) => {
+    setBack(request);
+    load({ view: "reports", id });
+  };
+  const { totals, today } = data;
+  return <>
+    <header className="admin-title">
+      <h1>Organizer dashboard</h1>
+      <p>{parkDate.format(new Date(today + "T12:00:00Z"))} · Pacific time</p>
+    </header>
+    <nav className="admin-nav" aria-label="Organizer sections">
+      {(Object.keys(views) as View[]).map(tab => (
+        <button key={tab} type="button" aria-pressed={tab === request.view} onClick={() => load({ view: tab })}>
+          {views[tab]}
+          {tab === "feedback" && totals.unread > 0 && <span className="unread" aria-label={totals.unread + " unread"}>{totals.unread}</span>}
+          {tab === "health" && <span className="status-dot" data-warning={data.recentErrors} role="img"
+            aria-label={data.recentErrors ? "Recent server errors" : "No recent server errors"}
+            title={data.recentErrors ? "Server errors in the last hour" : "No server errors recorded in the last hour"} />}
+        </button>
+      ))}
+    </nav>
+    {loading ? <p className="card loading-label" role="status"><span className="spinner" aria-hidden="true" />{loading}</p>
+      : data.view === "overview" ? <OverviewPanel summary={data.summary} open={open} unread={totals.unread}
+        pending={totals.unresolved} inbox={() => load({ view: "feedback" })} />
+      : data.view === "coverage" ? <CoveragePanel summary={data.summary} today={today} />
+      : data.view === "quality" ? <QualityPanel summary={data.summary} open={open} page={page => load({ view: "quality", page })} />
+      : data.view === "activity" ? <Activity rows={data.rows} today={today} />
+      : data.view === "health" ? <HealthPanel data={data} refresh={() => load(request, true)} />
+      : <RecordsList data={data} load={load} back={back} />}
+  </>;
 }
 
 export default function Organizer() {
   const [data, setData] = useState<Access | null>(null);
   const [problem, setProblem] = useState("");
   const [loading, setLoading] = useState("Checking organizer access…");
-  const [request, setRequest] = useState<{view: View; page: number}>({ view: "reports", page: 1 });
+  const [request, setRequest] = useState<Target>({ view: "overview" });
+  const active = useRef<AbortController | null>(null);
   const failedLogout = useRef(false);
 
-  function load(view: View = "reports", page = 1) {
-    setLoading(`Loading ${views[view].toLowerCase()}…`);
-    setData(null);
+  const load: Load = (target, preserveScroll = false) => {
+    active.current?.abort();
+    setLoading(preserveScroll ? "" : `Loading ${views[target.view].toLowerCase()}…`);
     setProblem("");
-    setRequest({ view, page });
-    window.scrollTo(0, 0);
-  }
+    setRequest({ ...target });
+    if (!preserveScroll) window.scrollTo(0, 0);
+  };
 
   useEffect(() => {
     const next = new AbortController();
-    fetch(`/api/admin?view=${request.view}&page=${request.page}`, { cache: "no-store", signal: next.signal })
+    active.current = next;
+    const params = new URLSearchParams({ view: request.view });
+    for (const [key, value] of Object.entries(request)) {
+      if (value !== undefined) params.set(key, String(value));
+    }
+    fetch("/api/admin?" + params, { cache: "no-store", signal: next.signal })
       .then(res => {
         if (!res.ok) throw Error();
         return res.json();
       })
-      .then(result => { if (!next.signal.aborted) setData(result); })
-      .catch(() => { if (!next.signal.aborted) setProblem("Couldn’t load organizer records."); });
+      .then(result => { if (!next.signal.aborted) { setLoading(""); setData(result); } })
+      .catch(() => { if (!next.signal.aborted) setProblem("Couldn’t reach the dashboard. Check your connection and retry. If this continues, check the database and Vercel logs."); });
     return () => next.abort();
   }, [request]);
 
   useEffect(() => {
     if (data?.access !== "granted") return;
-    const timer = window.setTimeout(() => setData({ access: "login" }), data.seconds * 1000);
+    function lock() {
+      active.current?.abort();
+      setData({ access: "login" });
+    }
+    const timer = window.setTimeout(lock, data.seconds * 1000);
     function restore(event: PageTransitionEvent) {
       if (event.persisted) window.location.reload();
     }
     function signedOut(event: StorageEvent) {
-      if (event.key === "organizer-logout") setData({ access: "login" });
+      if (event.key === "organizer-logout") lock();
     }
     window.addEventListener("pageshow", restore);
     window.addEventListener("storage", signedOut);
@@ -306,6 +301,7 @@ export default function Organizer() {
   }, [data]);
 
   async function signOut() {
+    active.current?.abort();
     setLoading("Signing out…");
     failedLogout.current = false;
     setData(null);
@@ -329,13 +325,13 @@ export default function Organizer() {
       </header>
       {problem ? <div className="card stack">
         <p role="alert">{problem}</p>
-        <button className="btn primary" onClick={() => failedLogout.current ? signOut() : load(request.view, request.page)}>Retry</button>
+        <button className="btn primary" onClick={() => failedLogout.current ? signOut() : load(request)}>Retry</button>
       </div> : !data ? <p className="card loading-label" role="status">
         <span className="spinner" aria-hidden="true" />{loading}
       </p>
         : data.access === "unavailable" ? <p className="card">Organizer access hasn’t been configured yet.</p>
-        : data.access === "granted" ? <Dashboard data={data} load={load} />
-        : <SignIn onLogin={() => load()} />}
+        : data.access === "granted" ? <Dashboard data={data} load={load} request={request} loading={loading} />
+        : <SignIn onLogin={() => { setData(null); load({ view: "overview" }); }} />}
     </main>
   );
 }

@@ -1,17 +1,19 @@
 import { db } from "@/lib/db";
 import { checkBrowser } from "@/lib/bots";
+import { recordAfter } from "@/lib/monitor";
 import { FEEDBACK_TYPES, LIMITS } from "@/lib/park";
 import { boundedPayload, ipHashFor } from "@/lib/submission";
 
-function bad(error: string, status = 400) {
-  return Response.json({ error }, { status });
-}
-
 export async function POST(req: Request) {
+  function bad(error: string, status = 400) {
+    if (status !== 403 && status !== 415) recordAfter(req, status === 429 ? "feedback_limit" : "feedback_rejected");
+    return Response.json({ error }, { status });
+  }
+
   if (req.headers.get("sec-fetch-site") === "cross-site") return bad("Open the feedback form to send a message.", 403);
   if (req.headers.get("content-type")?.split(";")[0] !== "application/json")
     return bad("Send feedback as JSON.", 415);
-  const blocked = await checkBrowser();
+  const blocked = await checkBrowser(req);
   if (blocked) return blocked;
   let body;
   try {
