@@ -806,7 +806,7 @@ summary::-webkit-details-marker { display: none; }
 .time-scale span:last-child { justify-self: end; }
 .timeline-head > span:last-child, .duration { text-align: right; }
 .entries { margin: 0; }
-.entries li { position: relative; padding-block: 10px 12px; }
+.entries li { position: relative; isolation: isolate; padding-block: 10px 12px; }
 .entries li + li { border-top: 1px solid var(--line); padding-top: 12px; }
 .entries li:last-child { padding-bottom: 14px; }
 .report-time { font-weight: 600; }
@@ -829,7 +829,17 @@ summary::-webkit-details-marker { display: none; }
   .chart-caption button:hover { text-decoration: underline; text-underline-offset: 3px; }
   .day-card:has(.day-head:hover) { border-color: var(--edge); box-shadow: 0 3px 14px #17372c14; }
   .day-head:hover { color: var(--green); }
-  .entries li:hover { background: #f6f9f6; box-shadow: 8px 0 #f6f9f6, -8px 0 #f6f9f6; }
+  /* The highlight is wider than the dividers. Round it and hide the dividers it touches. */
+  .entries li:hover::before {
+    content: "";
+    position: absolute;
+    inset: 0 -8px;
+    z-index: -1;
+    border-radius: 10px;
+    background: #f6f9f6;
+  }
+  .entries li:last-child:hover::before { bottom: 5px; }
+  .entries li:hover, .entries li:hover + li { border-top-color: transparent; }
   .entries li:hover .duration { color: var(--green); }
   .entries li:hover .track div { background: var(--deep); }
   .entries .photo-tile button:hover { outline: 2px solid var(--green); outline-offset: 2px; }
