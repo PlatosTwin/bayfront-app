@@ -142,8 +142,8 @@ export default function TimePicker({ name, label, date, value, invalid, onChange
 
   useEffect(() => {
     if (!clock) return;
-    const interval = VISIT_STEP_MINUTES * 60_000;
-    const timer = window.setTimeout(() => setClock(visitTimes()), interval - Date.now() % interval);
+    // The nearest mark changes mid-step, and the date changes at midnight. Check every minute.
+    const timer = window.setTimeout(() => setClock(visitTimes()), 60_000 - Date.now() % 60_000);
     return () => window.clearTimeout(timer);
   }, [clock]);
 

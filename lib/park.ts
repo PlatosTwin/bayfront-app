@@ -56,14 +56,16 @@ function timeOfDay(minutes: number) {
   return [Math.floor(minutes / 60), minutes % 60].map(n => String(n).padStart(2, "0")).join(":");
 }
 
-/** Round down in park time so the suggested end and Now never point into the future. */
+/** Round to the nearest step in park time: 2:07 becomes 2:05, and 2:08 becomes 2:10. */
 export function visitTimes(now = new Date()) {
   const local = new Intl.DateTimeFormat("en-GB", {
     timeZone: PARK.timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23",
   }).format(now);
   const [hour, minute] = local.split(":").map(Number);
-  const to = hour * 60 + minute - minute % VISIT_STEP_MINUTES;
-  // A report covers one calendar day. Keep the suggested start on that day.
+  const nearest = Math.round((hour * 60 + minute) / VISIT_STEP_MINUTES) * VISIT_STEP_MINUTES;
+  // A report covers one calendar day. The last minutes of the day round down,
+  // and the suggested start stays on that day.
+  const to = Math.min(nearest, 24 * 60 - VISIT_STEP_MINUTES);
   return { date: parkToday(now), start: timeOfDay(Math.max(0, to - 30)), end: timeOfDay(to) };
 }
 
