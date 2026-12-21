@@ -50,16 +50,21 @@ export function parkToday(now = new Date()) {
   }).format(now);
 }
 
-/** Visit times are local to the park, including for phones set to another time zone. */
+export const VISIT_STEP_MINUTES = 5;
+
+function timeOfDay(minutes: number) {
+  return [Math.floor(minutes / 60), minutes % 60].map(n => String(n).padStart(2, "0")).join(":");
+}
+
+/** Round down in park time so the suggested end and Now never point into the future. */
 export function visitTimes(now = new Date()) {
-  const end = new Intl.DateTimeFormat("en-GB", {
+  const local = new Intl.DateTimeFormat("en-GB", {
     timeZone: PARK.timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23",
   }).format(now);
-  const [hour, minute] = end.split(":").map(Number);
+  const [hour, minute] = local.split(":").map(Number);
+  const to = hour * 60 + minute - minute % VISIT_STEP_MINUTES;
   // A report covers one calendar day. Keep the suggested start on that day.
-  const from = Math.max(0, hour * 60 + minute - 30);
-  const start = [Math.floor(from / 60), from % 60].map(n => String(n).padStart(2, "0")).join(":");
-  return { date: parkToday(now), start, end };
+  return { date: parkToday(now), start: timeOfDay(Math.max(0, to - 30)), end: timeOfDay(to) };
 }
 
 export function addDays(date: string, n: number) {

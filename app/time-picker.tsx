@@ -1,12 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { visitTimes } from "@/lib/park";
+import { VISIT_STEP_MINUTES, visitTimes } from "@/lib/park";
 import { changeTimePart, clockParts, fmtTime, type TimePart } from "@/lib/visit-time";
 import { Icon } from "./icons";
 
 const wheels = {
-  hour: { label: "Hour", first: 1, count: 12, copies: 7 },
-  minute: { label: "Minute", first: 0, count: 60, copies: 3 },
-  period: { label: "AM or PM", first: 0, count: 2, copies: 1 },
+  hour: { label: "Hour", first: 1, step: 1, count: 12, copies: 7 },
+  minute: { label: "Minute", first: 0, step: VISIT_STEP_MINUTES, count: 60 / VISIT_STEP_MINUTES, copies: 7 },
+  period: { label: "AM or PM", first: 0, step: 1, count: 2, copies: 1 },
 };
 
 function text(part: TimePart, value: number) {
@@ -17,14 +17,15 @@ function text(part: TimePart, value: number) {
 function Wheel({ part, value, change }: {
   part: TimePart; value: number; change: (value: number) => void;
 }) {
-  const { label, first, count, copies } = wheels[part];
+  const { label, first, step, count, copies } = wheels[part];
   const middle = Math.floor(copies / 2) * count;
-  const [initial] = useState(middle + value - first);
+  const current = middle + (value - first) / step;
+  const [initial] = useState(current);
   const list = useRef<HTMLDivElement>(null);
   const settle = useRef<ReturnType<typeof setTimeout> | null>(null);
   const drag = useRef<{ y: number; top: number } | null>(null);
   const clamp = (index: number) => Math.max(0, Math.min(count * copies - 1, index));
-  const numberAt = (index: number) => first + index % count;
+  const numberAt = (index: number) => first + (index % count) * step;
 
   // Position the initial selection once. Repositioning on every render interrupts iOS momentum.
   useLayoutEffect(() => {
@@ -43,13 +44,13 @@ function Wheel({ part, value, change }: {
   return (
     <div className="time-wheel" ref={list} role="spinbutton" tabIndex={0}
       aria-label={label} aria-valuenow={value} aria-valuetext={text(part, value)}
-      aria-valuemin={first} aria-valuemax={first + count - 1}
+      aria-valuemin={first} aria-valuemax={numberAt(count - 1)}
       onScroll={e => {
         const el = e.currentTarget;
         const height = el.firstElementChild!.clientHeight;
         const index = clamp(Math.round(el.scrollTop / height));
         if (numberAt(index) !== value) change(numberAt(index));
-        // Recenter only after the wheel settles, so 59 → 00 and 12 → 1 keep rolling.
+        // Recenter only after the wheel settles, so 55 → 00 and 12 → 1 keep rolling.
         if (settle.current) clearTimeout(settle.current);
         if (copies > 1 && (index < count || index >= (copies - 1) * count)) {
           settle.current = setTimeout(() => {
@@ -58,13 +59,12 @@ function Wheel({ part, value, change }: {
         }
       }}
       onKeyDown={e => {
-        const current = middle + value - first;
-        const step = part === "minute" ? 5 : 1;
+        const page = part === "minute" ? 3 : 1;
         switch (e.key) {
           case "ArrowUp": select(current - 1); break;
           case "ArrowDown": select(current + 1); break;
-          case "PageUp": select(current - step); break;
-          case "PageDown": select(current + step); break;
+          case "PageUp": select(current - page); break;
+          case "PageDown": select(current + page); break;
           case "Home": select(middle); break;
           case "End": select(middle + count - 1); break;
           default: return;
@@ -142,7 +142,8 @@ export default function TimePicker({ name, label, date, value, invalid, onChange
 
   useEffect(() => {
     if (!clock) return;
-    const timer = window.setTimeout(() => setClock(visitTimes()), 60_000 - Date.now() % 60_000);
+    const interval = VISIT_STEP_MINUTES * 60_000;
+    const timer = window.setTimeout(() => setClock(visitTimes()), interval - Date.now() % interval);
     return () => window.clearTimeout(timer);
   }, [clock]);
 

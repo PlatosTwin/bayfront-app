@@ -362,20 +362,30 @@ test("canceling location sharing ignores late permission and position callbacks"
   assert.equal(calls, 1);
 });
 
-test("opening a visit uses the exact park minute, including daylight saving time and midnight", async () => {
+test("new visits and Now use the last five-minute mark in park time", async () => {
   const { visitTimes } = await import("../lib/park.ts");
-  assert.deepEqual(visitTimes(new Date("2026-12-21T00:07:57Z")), {
-    date: "2026-12-20", start: "15:37", end: "16:07",
-  });
+  const pad = n => String(n).padStart(2, "0");
+  for (let minute = 0; minute < 60; minute++) {
+    const rounded = Math.floor(minute / 5) * 5;
+    const now = new Date(Date.UTC(2026, 11, 21, 0, minute, 59));
+    assert.deepEqual(visitTimes(now), {
+      date: "2026-12-20",
+      start: rounded < 30 ? `15:${pad(rounded + 30)}` : `16:${pad(rounded - 30)}`,
+      end: `16:${pad(rounded)}`,
+    });
+  }
   assert.deepEqual(visitTimes(new Date("2026-06-11T07:12:03Z")), {
-    date: "2026-06-11", start: "00:00", end: "00:12",
+    date: "2026-06-11", start: "00:00", end: "00:10",
+  });
+  assert.deepEqual(visitTimes(new Date("2026-12-20T07:59:59Z")), {
+    date: "2026-12-19", start: "23:25", end: "23:55",
   });
   assert.deepEqual(visitTimes(new Date("2026-12-20T08:00:01Z")), {
     date: "2026-12-20", start: "00:00", end: "00:00",
   });
 });
 
-test("the three wheels represent every minute and preserve the other two selections", async () => {
+test("time conversions preserve each field and existing reports with exact minutes", async () => {
   const { clockParts, changeTimePart, fmtTime } = await import("../lib/visit-time.ts");
   for (let minute = 0; minute < 1440; minute++) {
     const time = [Math.floor(minute / 60), minute % 60].map(n => String(n).padStart(2, "0")).join(":");
