@@ -100,6 +100,8 @@ export async function POST(req: Request) {
     return bad("People with dogs can't be more than the total number of people.");
   if (dogs > 0 && withDogs === 0)
     return bad("Count at least one person with a dog first.");
+  if (withDogs > 0 && dogs === 0)
+    return bad("Count at least one dog, or set People with dogs to 0.");
 
   const notes = text(body.notes, LIMITS.notes);
   // Never truncate a test marker and accidentally publish a visit.

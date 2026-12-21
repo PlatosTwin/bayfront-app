@@ -675,6 +675,7 @@ test("invalid counts never reach Past Days, but one person can have several dogs
   for (const withPhoto of [false, true]) {
     assert.equal((await submit(4, 5, 2, withPhoto)).status, 400);
     assert.equal((await submit(4, 0, 1, withPhoto)).status, 400);
+    assert.equal((await submit(14, 9, 0, withPhoto)).status, 400);
   }
   assert.deepEqual(await history(), before);
   assert.equal((await submit(1, 1, 3)).status, 201);
