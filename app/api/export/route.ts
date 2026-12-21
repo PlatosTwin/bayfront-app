@@ -4,7 +4,7 @@ import { db, IS_TEST_VISIT } from "@/lib/db";
 import { LIMITS, TEST_VISIT_MARKER } from "@/lib/park";
 import { privateJson, sameSecret, sessionSeconds } from "@/lib/organizer";
 
-// Full export for organizers, with contact details, location and quality flags.
+// Full export for organizers, with contact details, location, and quality flags.
 // Browser downloads use the organizer session. Scripts can send a bearer token.
 
 async function allowed(req: NextRequest) {

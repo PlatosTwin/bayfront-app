@@ -69,7 +69,7 @@ function SignIn({ onLogin }: { onLogin: () => void }) {
       <div className="admin-landscape" />
       <div className="admin-login-body">
         <h1>Organizer sign-in</h1>
-        <p className="hint">Review park counts, visitor feedback and site activity.</p>
+        <p className="hint">Review park counts, visitor feedback, and site activity.</p>
         <form className="stack" onSubmit={submit}>
           <input type="hidden" name="username" autoComplete="username" value="Bayfront organizer" />
           <label className="field">Password

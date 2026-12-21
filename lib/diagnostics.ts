@@ -1,4 +1,4 @@
-// Codes are the full payload. Never include exceptions, paths or user input.
+// Codes are the full payload. Never include exceptions, paths, or user input.
 export const DIAGNOSTICS = {
   javascript: { label: "JavaScript error", group: "Browser", source: "client" },
   unhandled_rejection: { label: "Unhandled promise rejection", group: "Browser", source: "client" },

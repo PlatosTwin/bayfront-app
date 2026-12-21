@@ -14,7 +14,7 @@ export function visitInfo(value: unknown): Visit | null {
   return { id, qr };
 }
 
-// Open, edit and save can arrive out of order. Only a successful entry handler can
+// Open, edit, and save can arrive out of order. Only a successful entry handler can
 // increment reports. There is no visitor key on the reports themselves.
 export async function recordVisit(q: Query, visit: Visit, stage: Stage, request: Request) {
   const date = parkToday();

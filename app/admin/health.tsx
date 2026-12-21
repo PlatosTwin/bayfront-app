@@ -79,6 +79,6 @@ export function HealthPanel({ data, refresh }: { data: Health & { today: string 
       </div> : <p className="fine-print">No events recorded for this selection.</p>}
     </article>
     <p className="fine-print">Counts reflect recorded events. Offline devices and database outages can leave gaps. Repeated events are limited.
-      Only category, browser and operating system families, counts and times are kept for the last 30 days.</p>
+      Only category, browser and operating system families, counts, and times are kept for the last 30 days.</p>
   </section>;
 }

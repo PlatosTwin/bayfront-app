@@ -1,4 +1,4 @@
-// A random tab ID survives reloads. No cookies, full URLs or form fields.
+// A random tab ID survives reloads. No cookies, full URLs, or form fields.
 const key = "bayfront-visit";
 const idle = 30 * 60_000;
 type Session = { id: string; qr: boolean; last: number; started: boolean };

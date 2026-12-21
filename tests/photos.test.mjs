@@ -206,7 +206,7 @@ function auth(method, pass, cookie = "", site = origin) {
   });
 }
 
-test("only a current same-site session can read the organizer dashboard, CSVs and attachments", async () => {
+test("only a current same-site session can read the organizer dashboard, CSVs, and attachments", async () => {
   const shell = await fetch(origin + "/admin");
   assert.equal(shell.status, 200);
   assert.equal(shell.headers.get("x-frame-options"), "DENY");
@@ -277,7 +277,7 @@ test("report pages stay bounded and contain every report", async () => {
   await auth("DELETE", null, cookie);
 });
 
-test("test visits stay private and labeled in the dashboard, report CSV and photo download", async () => {
+test("test visits stay private and labeled in the dashboard, report CSV, and photo download", async () => {
   const login = await auth("POST", password);
   const cookie = login.headers.get("set-cookie").split(";")[0];
   const get = path => fetch(origin + path, { headers: { cookie } });
@@ -317,7 +317,7 @@ test("test visits stay private and labeled in the dashboard, report CSV and phot
   assert.equal(csv.split("\n").filter(line => line.endsWith(',"true"')).length, 2);
   assert.match(csv, /"phone ##314## camera".*"1","0","true"$/m);
   assert.match(csv, /"##314##".*"0","0","true"$/m);
-  assert.equal((await submit("314, #314# or ##314#")).status, 201);
+  assert.equal((await submit("314, #314#, or ##314#")).status, 201);
   assert.equal((await history()).days[0].reports, before.days[0].reports + 1);
   assert.equal((await dashboard()).totals.tests, 2);
   await auth("DELETE", null, cookie);
@@ -377,7 +377,7 @@ test("activity counts distinct visits and accepted saves, with private, aggregat
   await auth("DELETE", null, cookie);
 });
 
-test("a browser visit survives reload, records only the first edit and expires after inactivity", async t => {
+test("a browser visit survives reload, records only the first edit, and expires after inactivity", async t => {
   const calls = [];
   const store = new Map();
   const original = ["location", "sessionStorage"].map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]);
@@ -417,7 +417,7 @@ test("a browser visit survives reload, records only the first edit and expires a
   assert.deepEqual(calls.map(c => c.stage), ["open", "start", "open", "open"]);
 });
 
-test("organizer summaries separate observation dates, overlaps, test data and matching reports", async () => {
+test("organizer summaries separate observation dates, overlaps, test data, and matching reports", async () => {
   for (const view of ["overview", "coverage", "quality", "health", "feedback"]) {
     const denied = await fetch(origin + "/api/admin?view=" + view);
     assert.deepEqual(await denied.json(), { access: "login" });

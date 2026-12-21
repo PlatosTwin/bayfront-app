@@ -128,7 +128,7 @@ export function QualityPanel({ summary: q, open, page }: OpenReport & { summary:
         </table>
       </div>}
       <Pages page={q.page} pages={q.pages} change={page} />
-      <p className="fine-print">Possible duplicates have identical dates, times and all three counts. The distance uses the shared device location at submission.
+      <p className="fine-print">Possible duplicates have identical dates, times, and all three counts. The distance uses the shared device location at submission.
         Flags leave the original reports intact.</p>
     </article>
   </section>;
