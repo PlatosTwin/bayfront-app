@@ -1,80 +1,113 @@
 # Bayfront Park Count
 
-A phone-first web app where neighbors log who they see at Bayfront Park in Mill Valley. People reach it from a QR code at the park or from a short address such as `survey.savebayfrontdogpark.org`.
+Neighbors count people and dogs at Bayfront Park in Mill Valley, California. No account needed.
 
-- **Log a visit** with a date, time window, total people, people with dogs, and dogs. Tap a number to type or hold a button to count faster. People with dogs cannot exceed the total. Count at least one person with a dog before adding dogs. Optional visit notes and contact details stay private to organizers.
-- **Photos** are optional. On phones, tap **Take photo** to use the camera or **Add photos** to choose several at once. Attach up to 10 per visit. Tap a thumbnail to review it or the × to remove it.
-- **Past Days** shows visit times, counts and photos visitors chose to share. A camera beside the report total counts shared photos even when the day is collapsed. The 14-day chart shows the highest count each day.
-- **Feedback** opens a private form below either tab. Visitors can describe an issue, suggest an idea or share feedback. They can leave an email for a reply. Sending feedback preserves any unfinished visit.
-- **No accounts.** Anyone can log a visit, like the paper notebook.
-- **Optional location.** It is used only to check quality later. The server works out the distance from the park and adds flags. It never blocks a report.
-- **Printable QR sign** at `/poster`. Add `?url=https://...` to point the code at a different address.
+[Log a visit](https://bayfront-app.vercel.app/#log) · [Past Days](https://bayfront-app.vercel.app/#past) · [Print a QR sign](https://bayfront-app.vercel.app/poster) · [Save Bayfront Dog Park](https://www.savebayfrontdogpark.org/)
 
-## Test visits
+## Log a visit
 
-Include `##314##` anywhere in Visit notes. Check that the button says **Save test visit**. The visit stays out of Past Days, public photo links, charts and report totals. Organizers see a **Test data** label and a separate test count. The reports CSV includes every visit. Filter `is_test` to `false` to analyze real visits. Test photo downloads have `test-` in the filename.
+1. Choose today or any of the previous seven days. Set **From** and **To** in five-minute steps using Pacific time. The form suggests a 30-minute visit ending at the last five-minute mark. For today’s visits, **Now** rounds down the same way.
+2. Count yourself in **Total people**. Enter **People with dogs** before adding dogs. Tap a number to type, or hold **+** or **−** to count faster.
+3. On a phone, you can attach up to 10 images with **Take photo** or **Add photos**. Review the sharing setting and tap **Save count**.
 
-The marker is part of the saved note. It also applies to older notes containing that exact sequence. Test visits use storage and count toward submission limits like other visits.
+## What people can see
 
-## Photo privacy and storage
+**Past Days** shows 30 days of visit times, counts and shared photos. The 14-day **Daily peaks** chart shows each day’s highest single count of **People** or **Dogs**. Select a day to see its reports.
 
-Photos start private on every visit. Turning on **Make photos public** makes all photos for that visit public when the count is saved. Removing the last attachment turns sharing off. Public photos are available by link even after the visit leaves the 30-day view.
+**Photos start private.** Turning on **Make photos public** shares every photo on that visit. Public links keep working after the visit leaves Past Days. The app strips original filenames and embedded metadata, including GPS tags. People and places in the image remain visible.
 
-The browser resizes photos before sending them. The server validates and re-encodes each JPEG, removing the original filename, EXIF location, camera tags and XMP metadata. A location explicitly shared on the form is separate from the photo. People or landmarks visible in the image remain visible. The app stores the count and its photos in one Postgres statement. Only shared photos get a public ID and thumbnail.
+**Only organizers can see notes, contact details, location and feedback.** Sharing location is optional and helps organizers check the distance from the park. Send **Feedback** from either tab without losing your draft.
 
-Photo storage counts toward the database quota. Monitor usage as visits accumulate. To take a shared visit's photos out of public view, an organizer with database access can set `public_id` and `thumbnail` to `NULL` in `entry_photos` for that `entry_id`. This keeps the organizer copies.
+## For organizers
 
-## Quality flags
+Sign in to [Admin](https://bayfront-app.vercel.app/admin) to review **Reports** and **Feedback**. Expand a report for contact details and review flags. **Export CSV** includes every page of the selected tab. Keep downloads private. Sessions last eight hours. Sign out on shared devices.
 
-Each report is saved with flags for later review. Organizers can see flags under report details and in the CSV export.
+To **log a test visit**, enter `##314##` in **Visit notes** and confirm the button reads **Save test visit**. The visit and its photos stay out of public results. Admin labels it **Test data**. Filter the reports CSV to `is_test = false` before analyzing counts. Tests still use storage and count toward submission limits.
 
-| Flag | Meaning |
-|---|---|
-| `outside_park` | The shared location is more than 500 m from the park |
-| `odd_hour` | The visit starts before 5am or ends after 10pm |
-| `large_count` | More than 150 people or dogs |
-| `dogs_without_owners` | An older report counted dogs without any people with dogs. New reports reject this combination. |
+The [QR sign](https://bayfront-app.vercel.app/poster) opens the visit form on the same site. For a different destination, append `?url=` and a URL-encoded link. Some long links need the center for scanning, so the paw disappears. Scan a proof copy before printing more signs.
 
-The server keeps a salted hash of the IP address and the browser name with each report. Each IP address can submit up to 20 reports and 10 feedback messages per hour.
+## Run locally
 
-## Organizer dashboard
+From the repository root, use Node.js 24 and npm. Leave `DATABASE_URL` unset to use local Postgres via PGlite in `.data/pglite`.
 
-Open **Admin** at the bottom of the form or go to `/admin`. Sign in using the shared organizer password. Reports show visit notes and photos, including private photos. Expand the details for contact information. Choose **Feedback** to see ideas, issues and messages. **Export CSV** downloads all rows for the selected tab, including rows on other pages. Sign out on shared devices.
-
-The dashboard uses a server-side session that expires after eight hours. Signing out revokes the current session. Set `ORGANIZER_PASSWORD_HASH` as a sensitive production variable before deploying. Use a random 16-byte salt and Node scrypt with N=32768, r=8, p=3 and a 64-byte output. Store the lowercase hex salt and derived key separated by a colon. Keep the password itself out of source and environment files. An absent or malformed hash disables sign-in. Deploying a new hash invalidates existing sessions on that deployment.
-
-## Optional API export
-
-`GET /api/export` returns the visit CSV, including private notes, contact details, location and flags. Use `?type=feedback` for a separate CSV with the date, category, message and optional email. Both exports require an organizer session or an API bearer token. Never include the token in a URL. Store downloaded files privately.
-
-```bash
-curl -H "Authorization: Bearer $ADMIN_TOKEN" https://<site>/api/export -o entries.csv
-curl -H "Authorization: Bearer $ADMIN_TOKEN" "https://<site>/api/export?type=feedback" -o feedback.csv
-```
-
-The CSV includes `photo_count` and `public_photo_count`. To download an attachment, use the entry's `id` and a photo number from 1 through `photo_count`. For example, this downloads the second photo from entry 42.
-
-```bash
-curl -H "Authorization: Bearer $ADMIN_TOKEN" \
-  "https://<site>/api/export?entry=42&photo=2" \
-  -o bayfront-42-2.jpg
-```
-
-## Run it locally
-
-```bash
-npm install
+```sh
+npm ci
 npm run dev
 ```
 
-With no `DATABASE_URL`, the app uses PGlite, a Postgres that runs inside Node and stores its data in `./.data/pglite`. No setup is needed.
+Open [localhost:3000](http://localhost:3000). If macOS reports an FSEvent error, run `WATCHPACK_POLLING=true npm run dev -- --webpack`.
 
-Run `npm run build` followed by `npm test` to test uploads, notes, feedback, privacy, organizer access and size limits against a temporary local database.
+Build before running the tests. They create and remove their own local database.
 
-## Hosting on Vercel
+```sh
+npm run lint
+npm run build
+npm test
+```
 
-1. Connect the GitHub repository to Vercel and set `main` as the production branch.
-2. Connect a production Postgres database using `DATABASE_URL`. The app creates its tables on first use. Keep local data and sample photos out of production.
-3. Configure `ORGANIZER_PASSWORD_HASH` as described above. Set `IP_SALT` and the optional API token `ADMIN_TOKEN` to separate, long random values. Keep production secrets and data separate from preview deployments.
-4. Check the park center before printing signs. Set `PARK_LAT`, `PARK_LNG` or `PARK_RADIUS_M` to adjust the location check.
-5. Verify `/api/days` on the deployed site. Open `/poster` on the final public domain and scan the code before printing.
+See the [design guide](DESIGN.md) for layout and interaction checks.
+
+## Deployment
+
+Vercel deploys `main` from GitHub. The app creates its tables on first use. Keep production secrets separate from local and preview settings.
+
+| Server variable | Purpose |
+| --- | --- |
+| `DATABASE_URL` | Neon Postgres connection string. Required on Vercel. |
+| `ORGANIZER_PASSWORD_HASH` | Enables Admin sign-in. Store the hash only. |
+| `IP_SALT` | Random secret for hashing IP addresses used to limit submissions. |
+| `ADMIN_TOKEN` | Optional, separate random secret for scripted exports. |
+| `PARK_LAT`, `PARK_LNG`, `PARK_RADIUS_M` | Optional overrides for the [park center and review radius](lib/park.ts). |
+
+<details>
+<summary>Organizer access, exports and data review</summary>
+
+### Set or change the organizer password
+
+Run this in Bash or Zsh to generate the [sign-in hash](lib/organizer.ts). Store the output as `ORGANIZER_PASSWORD_HASH` in Vercel or in `.env.local` for local development.
+
+```sh
+(
+  printf 'Organizer password: '
+  IFS= read -rs password || exit 1
+  printf '\n'
+  [ -n "$password" ] || exit 1
+  printf '%s' "$password" | node -e '
+    const crypto = require("node:crypto")
+    const salt = crypto.randomBytes(16).toString("hex")
+    const password = require("node:fs").readFileSync(0)
+    const key = crypto.scryptSync(password, salt, 64, {
+      N: 32768, r: 8, p: 3, maxmem: 64 * 1024 * 1024
+    })
+    console.log(salt + ":" + key.toString("hex"))
+  '
+)
+```
+
+Deploying a new hash invalidates existing sessions on that deployment. Missing or malformed hashes disable sign-in.
+
+### Scripted exports
+
+Send `Authorization: Bearer <ADMIN_TOKEN>` in the request header. Keep the token out of URLs. The [export endpoint](app/api/export/route.ts) also accepts an organizer session.
+
+| GET request | Download |
+| --- | --- |
+| `/api/export` | Reports CSV, including private fields, flags, photo counts and test status |
+| `/api/export?type=feedback` | Feedback CSV, including optional email addresses |
+| `/api/export?entry=42&photo=2` | Second photo for report 42. Use the report `id` and a number from 1 to `photo_count`. |
+
+### Review flags and storage
+
+[Review flags](app/api/entries/route.ts) never block a report.
+
+| Flag | Default condition |
+| --- | --- |
+| `outside_park` | Shared location more than 500 m from the park center |
+| `odd_hour` | Start before 5 AM or end after 10 PM |
+| `large_count` | More than 150 people or dogs |
+
+Reports store a salted IP hash and the browser's user-agent string. Each IP address can submit 20 visits and 10 feedback messages per hour.
+
+To unpublish photos and retain organizer copies, a database administrator can set `public_id` and `thumbnail` to `NULL` for the matching `entry_id` in `entry_photos`.
+
+</details>
