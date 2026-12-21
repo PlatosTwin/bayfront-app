@@ -7,6 +7,8 @@ import Link from "next/link";
 import { addDays, LIMITS, TEST_VISIT_MARKER, visitTimes } from "@/lib/park";
 import { Icon, type IconName } from "./icons";
 import ParkHeader from "./park-header";
+import TimePicker from "./time-picker";
+import { fmtTime } from "@/lib/visit-time";
 import { PhotoGrid, PhotoPicker, type VisitPhotos } from "./visit-photos";
 import Feedback from "./feedback";
 
@@ -21,11 +23,6 @@ const locationHelp = {
   unavailable: "Your device couldn’t find a location. Check that Location Services is on.",
   unsupported: "This browser can’t share a location. Open the secure link in Safari or another browser.",
 };
-
-function fmtTime(hhmm: string) {
-  const [h, m] = hhmm.split(":");
-  return `${Number(h) % 12 || 12}:${m} ${Number(h) < 12 ? "AM" : "PM"}`;
-}
 
 function fmtRange(a: string, b: string) {
   return `${fmtTime(a)} – ${fmtTime(b)}`;
@@ -92,14 +89,18 @@ export default function ParkApp() {
               aria-label="Save Bayfront Dog Park (opens in a new tab)">
               Save Bayfront Dog Park <Icon name="external" size={15} />
             </a>
+            <span aria-hidden="true" />
             <Feedback />
+          </div>
+          <div className="foot-links">
+            <a className="github-link" href="https://github.com/PlatosTwin/bayfront-app"
+              target="_blank" rel="noopener noreferrer" title="View source on GitHub"
+              aria-label="View Bayfront Park Count on GitHub (opens in a new tab)">
+              <Icon name="github" size={18} />
+            </a>
+            <span aria-hidden="true" />
             <Link href="/admin" prefetch={false} className="admin-link">Admin</Link>
           </div>
-          <a className="github-link" href="https://github.com/PlatosTwin/bayfront-app"
-            target="_blank" rel="noopener noreferrer" title="View source on GitHub"
-            aria-label="View Bayfront Park Count on GitHub (opens in a new tab)">
-            <Icon name="github" size={18} />
-          </a>
         </footer>
       </div>
     </>
@@ -272,15 +273,6 @@ function LogForm({ onNewVisit, draft, setDraft }: {
     setDraft(true);
     setError(null);
   };
-  const chooseTime = (field: "start" | "end", minutesAgo: number) => {
-    const choice = visitTimes(new Date(Date.now() - minutesAgo * 60_000));
-    const current = visitTimes();
-    setToday(current.date);
-    if (date !== current.date || date !== choice.date) return;
-    edit();
-    if (field === "start") setStart(choice.end);
-    else setEnd(choice.end);
-  };
   const updateCount = (name: CountName, value: React.SetStateAction<number>, hint = "") => {
     edit();
     setCountHint(hint);
@@ -306,12 +298,12 @@ function LogForm({ onNewVisit, draft, setDraft }: {
                 })}
               </select>
             </label>
-            <TimeField name="start" label="From" value={start} onChange={setStart} invalid={fieldError("start")}
-              onQuickTime={date === today ? offset => chooseTime("start", offset) : undefined} />
-            <TimeField name="end" label="To" value={end} onChange={setEnd} invalid={fieldError("end")}
-              onQuickTime={date === today ? offset => chooseTime("end", offset) : undefined} />
-            {date === today && start && end && end <= start && !error && (
-              <p className="time-hint" role="status">When you finish counting, set the end time or choose Now from the arrow beside it.</p>
+            <TimePicker name="start" label="From" value={start} date={date} invalid={fieldError("start")}
+              onChange={next => { edit(); setStart(next); }} />
+            <TimePicker name="end" label="To" value={end} date={date} invalid={fieldError("end")}
+              onChange={next => { edit(); setEnd(next); }} />
+            {date === today && end <= start && !error && (
+              <p className="time-hint" role="status">When you finish counting, open “To” and tap Now.</p>
             )}
             {(fieldError("date") || fieldError("start") || fieldError("end")) && problem}
           </section>
@@ -404,89 +396,6 @@ function LogForm({ onNewVisit, draft, setDraft }: {
         </button>
       </fieldset>
     </form>
-  );
-}
-
-const quickTimes = [
-  { offset: 0, label: "Now" },
-  { offset: 15, label: "15 min ago" },
-  { offset: 30, label: "30 min ago" },
-  { offset: 60, label: "1 hour ago" },
-];
-
-function TimeField({ name, label, value, onChange, invalid, onQuickTime }: {
-  name: "start" | "end"; label: string; value: string; onChange: (time: string) => void;
-  invalid: boolean; onQuickTime?: (minutesAgo: number) => void;
-}) {
-  const shortcuts = useRef<HTMLDivElement>(null);
-  const trigger = useRef<HTMLButtonElement>(null);
-  const [preview, setPreview] = useState<number | null>(null);
-  const open = preview !== null && !!onQuickTime;
-
-  useEffect(() => {
-    if (!open) return;
-    const close = () => setPreview(null);
-    function outside(event: Event) {
-      if (!shortcuts.current?.contains(event.target as Node)) close();
-    }
-    document.addEventListener("pointerdown", outside);
-    document.addEventListener("focusin", outside);
-    document.addEventListener("visibilitychange", close);
-    window.addEventListener("hashchange", close);
-    return () => {
-      document.removeEventListener("pointerdown", outside);
-      document.removeEventListener("focusin", outside);
-      document.removeEventListener("visibilitychange", close);
-      window.removeEventListener("hashchange", close);
-    };
-  }, [open]);
-
-  // Refresh relative times while the list is open, leaving the visit itself unchanged.
-  useEffect(() => {
-    if (!open) return;
-    const timer = window.setTimeout(() => setPreview(Date.now()), 60_000 - Date.now() % 60_000);
-    return () => window.clearTimeout(timer);
-  }, [open, preview]);
-
-  function finish() {
-    setPreview(null);
-    trigger.current?.focus({ preventScroll: true });
-  }
-
-  const menuDate = preview === null ? null : visitTimes(new Date(preview)).date;
-  return (
-    <div className="time-field">
-      <label className="picker">
-        <span><Icon name="clock" size={15} /> {label}</span>
-        <input type="time" name={name} value={value} onChange={e => onChange(e.target.value)}
-          aria-invalid={invalid} aria-describedby={invalid ? "error" : undefined} required />
-      </label>
-      {onQuickTime && (
-        <div className="time-shortcuts" ref={shortcuts} onKeyDown={e => {
-          if (open && e.key === "Escape") {
-            e.preventDefault();
-            finish();
-          }
-        }}>
-          <button type="button" className="time-toggle" ref={trigger} aria-label={`Quick ${name} times`}
-            title="Now and recent times" aria-expanded={open} aria-controls={`${name}-times`}
-            onClick={() => setPreview(open ? null : Date.now())}>
-            <Icon name="down" size={18} />
-          </button>
-          <div className="time-options" id={`${name}-times`} role="group" aria-label={`${label} time`} hidden={!open}>
-            {preview !== null && quickTimes.map(option => {
-              const time = visitTimes(new Date(preview - option.offset * 60_000));
-              if (time.date !== menuDate) return null;
-              return (
-                <button type="button" key={option.offset} onClick={() => { onQuickTime(option.offset); finish(); }}>
-                  {option.label} <span>{fmtTime(time.end)}</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      )}
-    </div>
   );
 }
 

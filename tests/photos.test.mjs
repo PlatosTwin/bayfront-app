@@ -375,6 +375,23 @@ test("opening a visit uses the exact park minute, including daylight saving time
   });
 });
 
+test("the three wheels represent every minute and preserve the other two selections", async () => {
+  const { clockParts, changeTimePart, fmtTime } = await import("../lib/visit-time.ts");
+  for (let minute = 0; minute < 1440; minute++) {
+    const time = [Math.floor(minute / 60), minute % 60].map(n => String(n).padStart(2, "0")).join(":");
+    const parts = clockParts(time);
+    assert.ok(parts.hour >= 1 && parts.hour <= 12);
+    assert.equal(parts.period, minute < 720 ? 0 : 1);
+    const actual = Object.entries(parts).reduce((t, [part, n]) => changeTimePart(t, part, n), "00:00");
+    assert.equal(actual, time);
+  }
+  assert.equal(fmtTime("00:00"), "12:00 AM");
+  assert.equal(fmtTime("12:09"), "12:09 PM");
+  assert.equal(changeTimePart("23:59", "minute", 0), "23:00");
+  assert.equal(changeTimePart("11:47", "hour", 12), "00:47");
+  assert.equal(changeTimePart("00:47", "period", 1), "12:47");
+});
+
 test("typed counts and repeated steps respect the other fields in either edit order", async () => {
   const { changeCount } = await import("../lib/counter.ts");
   let counts = { people: 0, peopleWithDogs: 0, dogs: 0 };

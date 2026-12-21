@@ -1,0 +1,200 @@
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { visitTimes } from "@/lib/park";
+import { changeTimePart, clockParts, fmtTime, type TimePart } from "@/lib/visit-time";
+import { Icon } from "./icons";
+
+const wheels = {
+  hour: { label: "Hour", first: 1, count: 12, copies: 7 },
+  minute: { label: "Minute", first: 0, count: 60, copies: 3 },
+  period: { label: "AM or PM", first: 0, count: 2, copies: 1 },
+};
+
+function text(part: TimePart, value: number) {
+  if (part === "period") return value ? "PM" : "AM";
+  return part === "minute" ? String(value).padStart(2, "0") : String(value);
+}
+
+function Wheel({ part, value, change }: {
+  part: TimePart; value: number; change: (value: number) => void;
+}) {
+  const { label, first, count, copies } = wheels[part];
+  const middle = Math.floor(copies / 2) * count;
+  const [initial] = useState(middle + value - first);
+  const list = useRef<HTMLDivElement>(null);
+  const settle = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const drag = useRef<{ y: number; top: number } | null>(null);
+  const clamp = (index: number) => Math.max(0, Math.min(count * copies - 1, index));
+  const numberAt = (index: number) => first + index % count;
+
+  // Position the initial selection once. Repositioning on every render interrupts iOS momentum.
+  useLayoutEffect(() => {
+    const el = list.current!;
+    el.scrollTop = initial * el.firstElementChild!.clientHeight;
+    return () => { if (settle.current) clearTimeout(settle.current); };
+  }, [initial]);
+
+  function select(index: number) {
+    const el = list.current!;
+    const row = clamp(index);
+    el.scrollTop = row * el.firstElementChild!.clientHeight;
+    if (numberAt(row) !== value) change(numberAt(row));
+  }
+
+  return (
+    <div className="time-wheel" ref={list} role="spinbutton" tabIndex={0}
+      aria-label={label} aria-valuenow={value} aria-valuetext={text(part, value)}
+      aria-valuemin={first} aria-valuemax={first + count - 1}
+      onScroll={e => {
+        const el = e.currentTarget;
+        const height = el.firstElementChild!.clientHeight;
+        const index = clamp(Math.round(el.scrollTop / height));
+        if (numberAt(index) !== value) change(numberAt(index));
+        // Recenter only after the wheel settles, so 59 → 00 and 12 → 1 keep rolling.
+        if (settle.current) clearTimeout(settle.current);
+        if (copies > 1 && (index < count || index >= (copies - 1) * count)) {
+          settle.current = setTimeout(() => {
+            if (!drag.current) el.scrollTop = (middle + index % count) * height;
+          }, 180);
+        }
+      }}
+      onKeyDown={e => {
+        const current = middle + value - first;
+        const step = part === "minute" ? 5 : 1;
+        switch (e.key) {
+          case "ArrowUp": select(current - 1); break;
+          case "ArrowDown": select(current + 1); break;
+          case "PageUp": select(current - step); break;
+          case "PageDown": select(current + step); break;
+          case "Home": select(middle); break;
+          case "End": select(middle + count - 1); break;
+          default: return;
+        }
+        e.preventDefault();
+      }}
+      onPointerDown={e => {
+        if (e.pointerType !== "mouse" || e.button !== 0) return;
+        drag.current = { y: e.clientY, top: e.currentTarget.scrollTop };
+      }}
+      onPointerMove={e => {
+        if (!drag.current || e.pointerType !== "mouse" || !(e.buttons & 1)) return;
+        const el = e.currentTarget;
+        const delta = drag.current.y - e.clientY;
+        if (Math.abs(delta) < 4 && !el.hasPointerCapture(e.pointerId)) return;
+        el.setPointerCapture(e.pointerId);
+        el.style.scrollSnapType = "none";
+        el.scrollTop = drag.current.top + delta;
+      }}
+      onPointerUp={() => { drag.current = null; }}
+      onLostPointerCapture={e => {
+        const el = e.currentTarget;
+        drag.current = null;
+        if (e.pointerType === "mouse") {
+          select(Math.round(el.scrollTop / el.firstElementChild!.clientHeight));
+          el.style.scrollSnapType = "";
+        }
+      }}>
+      {Array.from({ length: count * copies }, (_, index) => (
+        <span key={index} aria-hidden="true" className={numberAt(index) === value ? "chosen" : undefined}
+          onClick={() => select(index)}>{text(part, numberAt(index))}</span>
+      ))}
+    </div>
+  );
+}
+
+export default function TimePicker({ name, label, date, value, invalid, onChange }: {
+  name: "start" | "end"; label: string; date: string; value: string; invalid: boolean;
+  onChange: React.Dispatch<React.SetStateAction<string>>;
+}) {
+  const field = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const original = useRef(value);
+  const [clock, setClock] = useState<ReturnType<typeof visitTimes> | null>(null);
+  const open = clock !== null;
+  const parts = clockParts(value);
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    const reveal = () => panel.current?.scrollIntoView({ block: "nearest" });
+    reveal();
+    panel.current?.querySelector<HTMLElement>('[role="spinbutton"]')?.focus({ preventScroll: true });
+    window.addEventListener("resize", reveal);
+    return () => window.removeEventListener("resize", reveal);
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const close = () => setClock(null);
+    function outside(event: Event) {
+      if (!field.current?.contains(event.target as Node)) close();
+    }
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("focusin", outside);
+    document.addEventListener("visibilitychange", close);
+    window.addEventListener("hashchange", close);
+    return () => {
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("focusin", outside);
+      document.removeEventListener("visibilitychange", close);
+      window.removeEventListener("hashchange", close);
+    };
+  }, [open]);
+
+  useEffect(() => {
+    if (!clock) return;
+    const timer = window.setTimeout(() => setClock(visitTimes()), 60_000 - Date.now() % 60_000);
+    return () => window.clearTimeout(timer);
+  }, [clock]);
+
+  function finish() {
+    setClock(null);
+    trigger.current?.focus({ preventScroll: true });
+  }
+
+  return (
+    <div className="time-field" ref={field} onKeyDown={e => {
+      if (!open) return;
+      if (e.key === "Escape") {
+        e.preventDefault();
+        if (value !== original.current) onChange(original.current);
+        finish();
+      } else if (e.key === "Enter" && !(e.target instanceof HTMLButtonElement)) {
+        e.preventDefault();
+        finish();
+      }
+    }}>
+      <button type="button" className="picker" name={name} ref={trigger}
+        aria-expanded={open} aria-haspopup="dialog" aria-controls={open ? `${name}-picker` : undefined}
+        aria-describedby={invalid ? "error" : undefined}
+        onClick={() => {
+          original.current = value;
+          setClock(open ? null : visitTimes());
+        }}>
+        <span><Icon name="clock" size={15} /> {label} <Icon name="down" size={13} /></span>
+        {fmtTime(value)}
+      </button>
+      {clock && (
+        <div className="time-panel" id={`${name}-picker`} ref={panel} role="dialog" aria-label={`${label} time`}>
+          <div className="wheel-actions">
+            {date === clock.date ? (
+              <button type="button" className="wheel-now" onClick={() => {
+                const now = visitTimes();
+                if (date === now.date) onChange(now.end);
+                finish();
+              }}>
+                <Icon name="clock" size={17} /> Now <span>{fmtTime(clock.end)}</span>
+              </button>
+            ) : <span>{label}</span>}
+            <button type="button" onClick={finish}>Done</button>
+          </div>
+          <div className="wheels">
+            {(["hour", "minute", "period"] as const).map(part => (
+              <Wheel key={part} part={part} value={parts[part]}
+                change={next => onChange(current => changeTimePart(current, part, next))} />
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
