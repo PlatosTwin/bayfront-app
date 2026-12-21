@@ -142,7 +142,7 @@ fieldset { min-inline-size: 0; padding: 0; border: 0; }
 .visit { padding-block: 0; }
 .when {
   display: grid;
-  grid-template-columns: minmax(0, 1.38fr) repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, .94fr) repeat(2, minmax(0, 1fr));
   padding-block: 9px;
   border-bottom: 1px solid var(--line);
 }
@@ -182,6 +182,7 @@ fieldset { min-inline-size: 0; padding: 0; border: 0; }
   content: "";
   position: absolute;
   inset: 8px auto 8px 0;
+  pointer-events: none;
   width: 1px;
   background: var(--line);
 }
@@ -200,14 +201,29 @@ fieldset { min-inline-size: 0; padding: 0; border: 0; }
 }
 .picker svg { color: var(--green); }
 .date > svg { position: absolute; top: 6px; left: calc(50% + 28px); pointer-events: none; }
-button.picker {
+/* Keep dividers clear of the outline on either side of the active field. */
+.when > :focus-within + .time-field::before,
+.time-field:focus-within::before,
+.time-field:has([aria-expanded="true"])::before,
+.time-field:has([aria-expanded="true"]) + .time-field::before { visibility: hidden; }
+.time-toggle {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 54px;
+  color: var(--green);
+  border-radius: 9px;
   background: transparent;
-  padding-top: 20px;
-  font-variant-numeric: tabular-nums;
 }
-.picker strong { font-weight: 590; letter-spacing: -.018em; }
-.picker[aria-expanded="true"] { background: var(--tint); }
-.picker[aria-expanded="true"] span svg:last-child { transform: rotate(180deg); }
+.time-toggle svg {
+  width: 26px;
+  height: 26px;
+  padding: 4px;
+  border-radius: 8px;
+  background: var(--tint);
+}
+.time-toggle[aria-expanded="true"] svg { transform: rotate(180deg); background: #d5e6db; }
+.time-toggle:focus-visible { outline: 2px solid var(--green); outline-offset: -2px; }
 .time-options {
   position: absolute;
   z-index: 2;
@@ -222,7 +238,7 @@ button.picker {
   box-shadow: 0 8px 28px #16372722, 0 2px 6px #1637270f;
 }
 .time-field:last-of-type .time-options { left: auto; right: 0; transform: none; }
-.time-options button, .time-options label {
+.time-options button {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -236,28 +252,9 @@ button.picker {
   font-weight: 580;
   cursor: pointer;
 }
-.time-options button { color: var(--green); }
-.time-options button span, .time-options input {
-  width: 96px;
-  margin-right: -6px;
-  text-align: center;
-  font-size: 16px;
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-}
-.time-options button span { color: var(--muted); }
-.time-options label { position: relative; }
-.time-options label::before { content: ""; position: absolute; inset: 0 10px auto; height: 1px; background: var(--line); }
-.time-options input {
-  height: 44px;
-  color: var(--ink);
-  background: transparent;
-  appearance: none;
-  -webkit-appearance: none;
-  cursor: pointer;
-}
-.time-options label:focus-within, .time-options button:focus-visible { outline: 2px solid var(--green); outline-offset: -2px; }
-.time-options input:focus { outline: none; }
+.time-options button:first-child { color: var(--green); font-weight: 660; }
+.time-options button span { color: var(--muted); font-weight: 480; font-variant-numeric: tabular-nums; }
+.time-options button:focus-visible { outline: 2px solid var(--green); outline-offset: -2px; }
 .time-hint { grid-column: 1 / -1; margin: 6px; font-size: 14px; color: var(--muted); }
 .picker input, .picker select {
   position: absolute;
@@ -509,7 +506,8 @@ summary::-webkit-details-marker { display: none; }
   .primary:enabled:hover, a.primary:hover, .stepper button:last-child:enabled:hover { background: var(--deep); }
   .stepper button:first-child:enabled:hover { background: #d5e6db; }
   .contact input:hover, .stepper input:enabled:hover, .field textarea:hover { border-color: var(--green); }
-  .picker:hover, .time-options button:hover, .time-options label:hover, .extra-button[aria-expanded=false]:hover, .photo-actions button:enabled:hover { background: #f0f6f1; }
+  .time-toggle:hover svg { background: #d5e6db; }
+  .picker:hover, .time-options button:hover, .extra-button[aria-expanded=false]:hover, .photo-actions button:enabled:hover { background: #f0f6f1; }
 }
 
 @media (max-width: 1023px) {
@@ -569,16 +567,18 @@ summary::-webkit-details-marker { display: none; }
   .counter { padding-block: 5px; }
   .save { min-height: 48px; }
 }
-@media (max-width: 359px) {
-  :root { --pad: 12px; }
-  .park-header p { font-size: 10px; margin-top: 3px; }
-  .when { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 439px) {
+  .when { grid-template-columns: repeat(2, minmax(0, 1fr)); padding-block: 0 4px; }
   .date { grid-column: 1 / -1; height: 44px; }
   .date span { inset: 0 auto 0 8px; }
   .date > svg { inset: 15px 7px auto auto; }
   .date select { padding: 0 28px 0 76px; text-align: end; text-align-last: end; }
   .date + .time-field::before { display: none; }
   .date + .time-field .time-options { left: 0; transform: none; }
+}
+@media (max-width: 359px) {
+  :root { --pad: 12px; }
+  .park-header p { font-size: 10px; margin-top: 3px; }
   .counter label { flex: 1; font-size: 14px; }
   .counter label svg { display: none; }
   .stepper input { width: 50px; }
