@@ -310,7 +310,7 @@ function LogForm({ onNewVisit, draft, setDraft }: {
             <TimeField name="end" label="To" value={end} onChange={setEnd} invalid={fieldError("end")}
               onNow={date === today ? () => setNow("end") : undefined} />
             {date === today && start && end && end <= start && !error && (
-              <p className="time-hint" role="status">When you finish counting, tap Now beside the end time.</p>
+              <p className="time-hint" role="status">When you finish counting, open “To” and choose “Now”.</p>
             )}
             {(fieldError("date") || fieldError("start") || fieldError("end")) && problem}
           </section>
@@ -410,18 +410,69 @@ function TimeField({ name, label, value, onChange, invalid, onNow }: {
   name: "start" | "end"; label: string; value: string; onChange: (time: string) => void;
   invalid: boolean; onNow?: () => void;
 }) {
+  const field = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const [menuTime, setMenuTime] = useState<string | null>(null);
+  const open = menuTime !== null && !!onNow;
+  const heading = <span><Icon name="clock" size={15} /> {label} <Icon name="down" size={13} /></span>;
+  const time = (
+    <input type="time" name={onNow ? undefined : name} value={value} onChange={e => onChange(e.target.value)}
+      aria-invalid={invalid} aria-describedby={invalid ? "error" : undefined} required />
+  );
+
+  useEffect(() => {
+    if (!open) return;
+    const close = () => setMenuTime(null);
+    function outside(event: Event) {
+      if (!field.current?.contains(event.target as Node)) close();
+    }
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("focusin", outside);
+    document.addEventListener("visibilitychange", close);
+    window.addEventListener("hashchange", close);
+    return () => {
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("focusin", outside);
+      document.removeEventListener("visibilitychange", close);
+      window.removeEventListener("hashchange", close);
+    };
+  }, [open]);
+
+  // Refresh the preview at the next minute without changing the selected time.
+  useEffect(() => {
+    if (!open) return;
+    const timer = window.setTimeout(() => setMenuTime(visitTimes().end), 60_000 - Date.now() % 60_000);
+    return () => window.clearTimeout(timer);
+  }, [open, menuTime]);
+
+  function finish() {
+    setMenuTime(null);
+    trigger.current?.focus({ preventScroll: true });
+  }
+
+  // For earlier dates the entire field opens the phone's time picker directly.
+  if (!onNow) return <div className="time-field"><label className="picker">{heading}{time}</label></div>;
+
   return (
-    <div className="time-field">
-      <label className="picker">
-        <span><Icon name="clock" size={15} /> {label}</span>
-        <input type="time" name={name} value={value} onChange={e => onChange(e.target.value)}
-          aria-invalid={invalid} aria-describedby={invalid ? "error" : undefined} required />
-      </label>
-      {onNow && (
-        <button type="button" className="now" aria-label={`Set ${name} time to now`} onClick={onNow}>
-          Now
+    <div className="time-field" ref={field} onKeyDown={e => {
+      if (open && (e.key === "Escape" || (e.key === "Enter" && e.target instanceof HTMLInputElement))) {
+        e.preventDefault();
+        finish();
+      }
+    }}>
+      <button type="button" className="picker" name={name} ref={trigger}
+        aria-expanded={open} aria-controls={`${name}-times`}
+        aria-describedby={invalid ? "error" : undefined}
+        onClick={() => setMenuTime(open ? null : visitTimes().end)}>
+        {heading}
+        <strong>{value ? fmtTime(value) : "Set time"}</strong>
+      </button>
+      <div className="time-options" id={`${name}-times`} role="group" aria-label={`${label} time`} hidden={!open}>
+        <button type="button" onClick={() => { onNow(); finish(); }}>
+          Now <span>{menuTime && fmtTime(menuTime)}</span>
         </button>
-      )}
+        <label>Set time {time}</label>
+      </div>
     </div>
   );
 }

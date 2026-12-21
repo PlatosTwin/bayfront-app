@@ -142,7 +142,7 @@ fieldset { min-inline-size: 0; padding: 0; border: 0; }
 .visit { padding-block: 0; }
 .when {
   display: grid;
-  grid-template-columns: minmax(0, .94fr) repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1.38fr) repeat(2, minmax(0, 1fr));
   padding-block: 9px;
   border-bottom: 1px solid var(--line);
 }
@@ -163,7 +163,7 @@ fieldset { min-inline-size: 0; padding: 0; border: 0; }
   color: var(--ink);
   height: 46px;
 }
-/* The label and value share the same native picker and tap target. */
+/* Each label and value share a single tap target. */
 .picker {
   position: relative;
   height: 54px;
@@ -175,7 +175,7 @@ fieldset { min-inline-size: 0; padding: 0; border: 0; }
   display: flex;
   align-items: center;
   position: relative;
-  padding: 0 8px;
+  min-width: 0;
 }
 .time-field .picker { flex: 1; }
 .time-field::before {
@@ -200,29 +200,64 @@ fieldset { min-inline-size: 0; padding: 0; border: 0; }
 }
 .picker svg { color: var(--green); }
 .date > svg { position: absolute; top: 6px; left: calc(50% + 28px); pointer-events: none; }
-.now {
-  display: grid;
-  place-items: center;
-  min-height: 44px;
-  min-width: 44px;
+button.picker {
+  background: transparent;
+  padding-top: 20px;
+  font-variant-numeric: tabular-nums;
+}
+.picker strong { font-weight: 590; letter-spacing: -.018em; }
+.picker[aria-expanded="true"] { background: var(--tint); }
+.picker[aria-expanded="true"] span svg:last-child { transform: rotate(180deg); }
+.time-options {
+  position: absolute;
+  z-index: 2;
+  top: calc(100% + 5px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: 216px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--card);
+  box-shadow: 0 8px 28px #16372722, 0 2px 6px #1637270f;
+}
+.time-field:last-of-type .time-options { left: auto; right: 0; transform: none; }
+.time-options button, .time-options label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 46px;
+  padding: 0 12px;
   border-radius: 10px;
   background: transparent;
-  color: var(--green);
-  font-size: 13px;
-  font-weight: 620;
-  position: relative;
-  isolation: isolate;
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 580;
+  cursor: pointer;
 }
-.now::before {
-  content: "";
-  position: absolute;
-  inset: 8px 0;
-  border-radius: 9px;
-  z-index: -1;
-  background: var(--tint);
+.time-options button { color: var(--green); }
+.time-options button span, .time-options input {
+  width: 96px;
+  margin-right: -6px;
+  text-align: center;
+  font-size: 16px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
 }
-.now:active::before { background: #cce2d5; }
-.now:focus-visible { outline-offset: -2px; }
+.time-options button span { color: var(--muted); }
+.time-options label { position: relative; }
+.time-options label::before { content: ""; position: absolute; inset: 0 10px auto; height: 1px; background: var(--line); }
+.time-options input {
+  height: 44px;
+  color: var(--ink);
+  background: transparent;
+  appearance: none;
+  -webkit-appearance: none;
+  cursor: pointer;
+}
+.time-options label:focus-within, .time-options button:focus-visible { outline: 2px solid var(--green); outline-offset: -2px; }
+.time-options input:focus { outline: none; }
 .time-hint { grid-column: 1 / -1; margin: 6px; font-size: 14px; color: var(--muted); }
 .picker input, .picker select {
   position: absolute;
@@ -240,10 +275,10 @@ fieldset { min-inline-size: 0; padding: 0; border: 0; }
   letter-spacing: -.018em;
   cursor: pointer;
 }
-.picker input::-webkit-date-and-time-value { text-align: center; margin: 0; }
-.picker input::-webkit-datetime-edit { padding: 0; }
-.picker input::-webkit-datetime-edit-fields-wrapper { padding: 0; display: inline-flex; justify-content: center; }
-.picker input::-webkit-calendar-picker-indicator {
+.time-field input::-webkit-date-and-time-value { text-align: center; margin: 0; }
+.time-field input::-webkit-datetime-edit { padding: 0; }
+.time-field input::-webkit-datetime-edit-fields-wrapper { padding: 0; display: inline-flex; justify-content: center; }
+.time-field input::-webkit-calendar-picker-indicator {
   position: absolute;
   inset: 0;
   margin: 0;
@@ -472,9 +507,9 @@ summary::-webkit-details-marker { display: none; }
 @media (hover: hover) {
   .tabs a:not([aria-current]):hover, .tabs [aria-pressed=false]:hover, .btn:not(.primary):hover { --tab-bg: var(--tint); background: var(--tint); }
   .primary:enabled:hover, a.primary:hover, .stepper button:last-child:enabled:hover { background: var(--deep); }
-  .stepper button:first-child:enabled:hover, .now:hover::before { background: #d5e6db; }
+  .stepper button:first-child:enabled:hover { background: #d5e6db; }
   .contact input:hover, .stepper input:enabled:hover, .field textarea:hover { border-color: var(--green); }
-  .picker:hover, .extra-button[aria-expanded=false]:hover, .photo-actions button:enabled:hover { background: #f0f6f1; }
+  .picker:hover, .time-options button:hover, .time-options label:hover, .extra-button[aria-expanded=false]:hover, .photo-actions button:enabled:hover { background: #f0f6f1; }
 }
 
 @media (max-width: 1023px) {
@@ -501,18 +536,7 @@ summary::-webkit-details-marker { display: none; }
   .park-header h1 { font-size: clamp(28px, 8.45vw, 38px); }
   .park-header p { font-size: 11px; margin-top: 5px; }
   .tabs a { gap: 7px; }
-  .when {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    margin-inline: -5px;
-    padding-block: 2px 5px;
-  }
-  .date { grid-column: 1 / -1; height: 44px; }
-  .date span { inset: 0 auto 0 8px; }
-  .date > svg { inset: 15px 7px auto auto; }
-  .date select { padding: 0 28px 0 76px; text-align: end; text-align-last: end; }
-  .time-field { padding: 0 8px 0 0; }
-  .time-field:last-of-type { padding: 0 4px 0 6px; }
-  .date + .time-field::before { display: none; }
+  .when { margin-inline: -7px; padding-block: 6px; }
   .field { font-size: 13px; gap: 5px; }
   .picker > span { font-size: 12px; }
   h2 { font-size: 20px; }
@@ -540,7 +564,7 @@ summary::-webkit-details-marker { display: none; }
 @media (max-width: 599px) and (max-height: 749px) {
   :root { --gap: 9px; }
   .park-header { padding-top: 10px; height: calc(20vw + 69px + env(safe-area-inset-top)); }
-  .when { padding-block: 0 3px; }
+  .when { padding-block: 4px; }
   .tally { padding-block: 11px 9px; }
   .counter { padding-block: 5px; }
   .save { min-height: 48px; }
@@ -548,7 +572,13 @@ summary::-webkit-details-marker { display: none; }
 @media (max-width: 359px) {
   :root { --pad: 12px; }
   .park-header p { font-size: 10px; margin-top: 3px; }
-  .time-field, .time-field:last-of-type { padding-inline: 0 3px; }
+  .when { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .date { grid-column: 1 / -1; height: 44px; }
+  .date span { inset: 0 auto 0 8px; }
+  .date > svg { inset: 15px 7px auto auto; }
+  .date select { padding: 0 28px 0 76px; text-align: end; text-align-last: end; }
+  .date + .time-field::before { display: none; }
+  .date + .time-field .time-options { left: 0; transform: none; }
   .counter label { flex: 1; font-size: 14px; }
   .counter label svg { display: none; }
   .stepper input { width: 50px; }
