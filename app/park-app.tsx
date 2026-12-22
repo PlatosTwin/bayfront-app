@@ -145,6 +145,7 @@ function LogForm({ onNewVisit, draft, setDraft }: {
   const { people, peopleWithDogs: withDogs, dogs } = counts;
   const [countHint, setCountHint] = useState("");
   const [notes, setNotes] = useState("");
+  const notesBefore = useRef("");
   const [panel, setPanel] = useState<"notes" | "contact" | null>(null);
   const testVisit = notes.includes(TEST_VISIT_MARKER);
   const [photos, setPhotos] = useState<VisitPhotos>({ files: [], shared: false, busy: false });
@@ -204,16 +205,16 @@ function LogForm({ onNewVisit, draft, setDraft }: {
     setDraft(true);
     locationRequest.current?.abort();
     if (loc.kind === "on" || loc.kind === "asking") {
-      trackAction("location_off");
+      trackAction(loc.kind === "on" ? "location_off" : "location_canceled");
       setLoc({ kind: "off" });
     } else {
-      trackAction("location_on");
+      trackAction(loc.kind === "error" ? "location_retry" : "location_on");
       const request = new AbortController();
       locationRequest.current = request;
       setLoc({ kind: "asking" });
       const finish = (result: LocationResult) => {
         setLoc(result);
-        trackAction(result.kind === "on" ? "location_shared" : "location_failed");
+        trackAction(result.kind === "on" ? "location_shared" : `location_${result.reason}`);
         if (result.kind === "error") reportClientIssue(`location_${result.reason}`);
       };
       try {
@@ -315,7 +316,8 @@ function LogForm({ onNewVisit, draft, setDraft }: {
     setError(null);
   };
   const togglePanel = (name: "notes" | "contact") => {
-    if (panel !== name) trackAction(`${name}_open`);
+    if (panel && panel !== name) trackAction(`${panel}_close`);
+    trackAction(panel === name ? `${name}_close` : `${name}_open`);
     setPanel(panel === name ? null : name);
   };
   const updateCount = (name: CountName, value: React.SetStateAction<number>, hint = "") => {
@@ -385,7 +387,10 @@ function LogForm({ onNewVisit, draft, setDraft }: {
           <div className="contact" id="visit-notes" hidden={panel !== "notes"}>
             <label className="field">
               What did you notice?
-              <textarea name="notes" rows={3} value={notes} onChange={e => {
+              <textarea name="notes" rows={3} value={notes}
+                onFocus={() => { notesBefore.current = notes; }}
+                onBlur={() => { if (notes.trim() && notes !== notesBefore.current) trackAction("notes_written"); }}
+                onChange={e => {
                 const text = e.target.value;
                 setNotes(text);
                 if (photos.shared && text.includes(TEST_VISIT_MARKER))

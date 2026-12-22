@@ -57,11 +57,13 @@ export function PhotoPicker({ value, testVisit, onChange }: {
   }, [files.length, message]);
 
   async function add(event: React.ChangeEvent<HTMLInputElement>) {
+    const taken = event.currentTarget === camera.current;
     const selection = Array.from(event.currentTarget.files ?? []);
     event.currentTarget.value = ""; // Let the user choose the same photo again.
     if (!selection.length || busy) return;
     const remaining = LIMITS.photos - files.length;
     if (selection.length > remaining) {
+      trackAction("photo_limit");
       setMessage(`Choose up to ${remaining} ${files.length ? "more " : ""}${remaining === 1 ? "photo" : "photos"}.`);
       return;
     }
@@ -73,11 +75,12 @@ export function PhotoPicker({ value, testVisit, onChange }: {
       try {
         added.push(await preparePhoto(file));
       } catch {
+        trackAction("photo_unreadable");
         reportClientIssue("photo_processing");
         setMessage("Some photos couldn’t be added. Try a smaller photo or a JPEG.");
       }
     }
-    if (added.length) trackAction("photos_added");
+    if (added.length) trackAction(taken ? "photo_taken" : "photos_chosen");
     // A test marker can switch sharing off while the phone prepares the files.
     onChange(current => ({ ...current, files: [...current.files, ...added], busy: false }));
   }
@@ -108,7 +111,7 @@ export function PhotoPicker({ value, testVisit, onChange }: {
         {message && <p role="alert" className="error">{message}</p>}
         {files.length > 0 && (
           <div className="attachments">
-            <PhotoGrid photos={files} onRemove={remove} />
+            <PhotoGrid photos={files} onRemove={remove} onOpen={() => trackAction("draft_photo_open")} />
             <div className="switch-row">
               <span id="share-label">{one ? "Make photo public" : "Make photos public"}</span>
               <button type="button" role="switch" disabled={testVisit} aria-checked={shared && !testVisit}
