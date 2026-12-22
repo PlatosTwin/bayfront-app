@@ -755,7 +755,7 @@ test("reports and feedback send private-safe alerts, and a failed alert never bl
     body: JSON.stringify({ date: past, start: "09:00", end: "09:30", people: 7, peopleWithDogs: 0, dogs: 0 }),
   })).status, 201);
   await until(() => mail.length === 5);
-  assert.match(mail[4].text, /All reports for \w+, \w+ \d+: \d+ reports?, peak people \d+, peak dogs \d+\n/);
+  assert.match(mail[4].text, /Reports for \w+, \w+ \d+: \d+ reports?, peak people \d+, peak dogs \d+\n/);
   assert.doesNotMatch(mail[4].text, /today/);
   assert.doesNotMatch(JSON.stringify(mail), /Private Name|private@example|555-0100|secret|37\.89/);
   status = 500;
