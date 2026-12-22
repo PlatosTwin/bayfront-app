@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { ACTIONS, type Action, type ActionRow } from "@/lib/actions";
 import { addDays } from "@/lib/park";
 import { Metrics, Period, Trend, pct, shortDate } from "./charts";
 
@@ -38,7 +39,25 @@ function Breakdown({ title, groups }: { title: string; groups: [string, Traffic[
   </article>;
 }
 
-export function Activity({ rows, today }: { rows: Traffic[]; today: string }) {
+function Actions({ rows, visits }: { rows: ActionRow[]; visits: number }) {
+  const totals = new Map<Action, { visits: number; times: number }>();
+  for (const row of rows) {
+    const sum = totals.get(row.action) ?? { visits: 0, times: 0 };
+    totals.set(row.action, { visits: sum.visits + row.visits, times: sum.times + row.times });
+  }
+  const sorted = [...totals].sort((a, b) => b[1].visits - a[1].visits || b[1].times - a[1].times);
+  return <article className="card pane">
+    <h2>What people tapped</h2>
+    {sorted.length ? <div className="table-scroll"><table className="admin-table breakdown">
+      <thead><tr><th>Action</th><th>Times</th><th>Visits</th><th>Share of visits</th></tr></thead>
+      <tbody>{sorted.map(([action, sum]) => <tr key={action}>
+        <th scope="row">{ACTIONS[action]}</th><td>{sum.times}</td><td>{sum.visits}</td><td>{pct(sum.visits, visits)}</td>
+      </tr>)}</tbody>
+    </table></div> : <p className="fine-print">No actions recorded in this period.</p>}
+  </article>;
+}
+
+export function Activity({ rows, actions, today }: { rows: Traffic[]; actions: ActionRow[]; today: string }) {
   const [days, setDays] = useState(7);
   const from = addDays(today, 1 - days);
   const range = rows.filter(row => row.day >= from);
@@ -73,6 +92,7 @@ export function Activity({ rows, today }: { rows: Traffic[]; today: string }) {
       ]} />
       <Breakdown title="Devices" groups={byDevice(range)} />
     </div>
+    <Actions rows={actions.filter(row => row.day >= from)} visits={visits} />
     <p className="fine-print">Each browser tab counts as one visit until 30 minutes of inactivity. A visit may include several reports.
       Test-only visits are excluded. Older QR signs count as direct traffic. Older visits may show a broader device type or no operating system.</p>
   </section>;

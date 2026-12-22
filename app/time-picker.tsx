@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { VISIT_STEP_MINUTES, visitTimes } from "@/lib/park";
 import { changeTimePart, clockParts, fmtTime, type TimePart } from "@/lib/visit-time";
+import { trackAction } from "@/lib/browser-visit";
 import { Icon } from "./icons";
 
 const wheels = {
@@ -169,6 +170,7 @@ export default function TimePicker({ name, label, date, value, invalid, onChange
         aria-describedby={invalid ? "error" : undefined}
         onClick={() => {
           original.current = value;
+          if (!open) trackAction(name === "start" ? "start_open" : "end_open");
           setClock(open ? null : visitTimes());
         }}>
         <span><Icon name="clock" size={15} /> {label} <Icon name="down" size={13} /></span>
@@ -180,6 +182,7 @@ export default function TimePicker({ name, label, date, value, invalid, onChange
             {date === clock.date ? (
               <button type="button" className="wheel-now" onClick={() => {
                 const now = visitTimes();
+                trackAction("time_now");
                 if (date === now.date) onChange(now.end);
                 finish();
               }}>

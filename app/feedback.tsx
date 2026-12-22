@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { FEEDBACK_TYPES, LIMITS } from "@/lib/park";
+import { trackAction } from "@/lib/browser-visit";
 import { reportClientIssue } from "@/lib/client-errors";
 import { Icon } from "./icons";
 
@@ -24,12 +25,15 @@ export default function Feedback() {
         body: JSON.stringify({ category: fields.get("category"), message, email: fields.get("email") }),
       });
       if (response.ok) {
+        trackAction("feedback_sent");
         setStatus("sent");
         return;
       }
+      trackAction("feedback_failed");
       const data = await response.json().catch(() => ({}));
       setError(data.error ?? "Couldn’t send your feedback. Please try again.");
     } catch {
+      trackAction("feedback_failed");
       reportClientIssue("feedback_network");
       setError("Check your connection and try sending again.");
     }
@@ -39,7 +43,7 @@ export default function Feedback() {
   return (
     <>
       <button type="button" className="feedback-open" aria-haspopup="dialog"
-        onClick={() => dialog.current?.showModal()}>
+        onClick={() => { trackAction("feedback_open"); dialog.current?.showModal(); }}>
         <Icon name="message" size={16} /> Feedback
       </button>
       <dialog ref={dialog} className="card feedback" aria-labelledby="feedback-title"

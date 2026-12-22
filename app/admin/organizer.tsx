@@ -8,6 +8,7 @@ import { FEEDBACK_TYPES } from "@/lib/park";
 import type { Coverage, Overview, Quality } from "@/lib/insights";
 import { Pages, parkDate, parkTimestamp, time } from "./charts";
 import { OverviewPanel, CoveragePanel, QualityPanel } from "./observations";
+import type { ActionRow } from "@/lib/actions";
 import { Activity, type Traffic } from "./activity";
 import { HealthPanel, type Health } from "./health";
 
@@ -33,7 +34,7 @@ type Records = {
   | { view: "overview"; summary: Overview }
   | { view: "coverage"; summary: Coverage }
   | { view: "quality"; summary: Quality }
-  | { view: "activity"; rows: Traffic[] }
+  | { view: "activity"; rows: Traffic[]; actions: ActionRow[] }
   | Health
   | { view: "reports"; rows: Report[]; page: number; pages: number; id: string | null }
   | { view: "feedback"; rows: Message[]; page: number; pages: number; status: string; category: string; matches: number }
@@ -239,7 +240,7 @@ function Dashboard({ data, load, request, loading }: { data: Records; load: Load
         pending={totals.unresolved} inbox={() => load({ view: "feedback" })} />
       : data.view === "coverage" ? <CoveragePanel summary={data.summary} today={today} />
       : data.view === "quality" ? <QualityPanel summary={data.summary} open={open} page={page => load({ view: "quality", page })} />
-      : data.view === "activity" ? <Activity rows={data.rows} today={today} />
+      : data.view === "activity" ? <Activity rows={data.rows} actions={data.actions} today={today} />
       : data.view === "health" ? <HealthPanel data={data} refresh={() => load(request, true)} />
       : <RecordsList data={data} load={load} back={back} />}
   </>;

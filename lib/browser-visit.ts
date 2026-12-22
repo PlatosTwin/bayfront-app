@@ -1,3 +1,5 @@
+import type { Action } from "./actions";
+
 // A random tab ID survives reloads. No cookies, full URLs, or form fields.
 const key = "bayfront-visit";
 const idle = 30 * 60_000;
@@ -44,6 +46,43 @@ function send(event: object, hints?: Hints) {
     method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ ...event, details: details(hints) }), keepalive: true,
   }).catch(() => {});
+}
+
+let queue: { info: { id: string; qr: boolean }; action: Action; at: number }[] = [];
+let timer: ReturnType<typeof setTimeout> | undefined;
+let watching = false;
+
+function flush() {
+  clearTimeout(timer);
+  timer = undefined;
+  const batch = queue;
+  queue = [];
+  if (!batch.length) return;
+  const now = Date.now();
+  void fetch("/api/visits", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      ...batch[0].info, stage: "actions",
+      actions: batch.map(({ action, at }) => ({ action, ago: now - at })),
+    }), keepalive: true,
+  }).catch(() => {});
+}
+
+// Group quick taps into one request, and send early when the page is hidden.
+export function trackAction(action: Action) {
+  try {
+    const info = browserVisit("touch");
+    if (!info) return;
+    if (queue.length && queue[0].info.id !== info.id) flush();
+    queue.push({ info, action, at: Date.now() });
+    if (!watching) {
+      watching = true;
+      document.addEventListener("visibilitychange", () => { if (document.hidden) flush(); });
+      window.addEventListener("pagehide", flush);
+    }
+    if (queue.length >= 20) flush();
+    else timer ??= setTimeout(flush, 2000);
+  } catch { /* Tracking must never interrupt the page. */ }
 }
 
 function session(now: number) {

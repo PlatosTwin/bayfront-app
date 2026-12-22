@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
 import { db, IS_TEST_VISIT } from "@/lib/db";
 import { FEEDBACK_TYPES, parkToday, TEST_VISIT_MARKER } from "@/lib/park";
-import { visitStats } from "@/lib/traffic";
+import { actionStats, visitStats } from "@/lib/traffic";
 import {
   allowAttempt, credentials, endSession, passwordHash, privateJson, sameOrigin, sameSecret,
   sessionSeconds, startSession,
@@ -34,7 +34,10 @@ export async function GET(req: NextRequest) {
   if (view === "overview") return result({ summary: await overview(q, today) });
   if (view === "coverage") return result({ summary: await coverage(q, today) });
   if (view === "quality") return result({ summary: await quality(q, today, requested) });
-  if (view === "activity") return result({ rows: await visitStats(q) });
+  if (view === "activity") {
+    const [rows, actions] = await Promise.all([visitStats(q), actionStats(q)]);
+    return result({ rows, actions });
+  }
   if (view === "health") {
     const start = performance.now();
     await q("select 1");

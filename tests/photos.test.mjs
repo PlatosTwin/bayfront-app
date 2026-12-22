@@ -584,6 +584,76 @@ test("visits keep device, place, and browser details, and later events do not er
   assert.deepEqual(await q("select id from site_visits where id in ($1, $2)", [kept, expired]), [{ id: kept }]);
 });
 
+test("visits record only listed actions, count them for organizers, and delete them with the visit", async () => {
+  const post = body => fetch(origin + "/api/visits", {
+    method: "POST", headers: { origin, "content-type": "application/json" }, body: JSON.stringify(body),
+  });
+  const [visit, tester] = [{ id: randomUUID(), qr: false }, { id: randomUUID(), qr: false }];
+  const send = (info, actions) => post({ ...info, stage: "actions", actions });
+  const tap = (action, ago = 0) => ({ action, ago });
+  for (const actions of [undefined, "past_open", [], [null], [tap("typed: hello")], [tap("toString")], [{ action: "past_open" }]])
+    assert.equal((await send(visit, actions)).status, 400);
+  // Actions can arrive before the open event.
+  assert.equal((await send(visit, [tap("past_open", 60_000), tap("chart_day"), tap("chart_day", -5), tap("nope")])).status, 204);
+  assert.equal((await post({ ...visit, stage: "open" })).status, 204);
+  assert.equal((await send(visit, Array(25).fill(tap("day_toggle")))).status, 204);
+  assert.equal((await send(tester, [tap("notes_open")])).status, 204);
+  const q = await globalThis.__bayfrontDb;
+  await q("update site_visits set test = true where id = $1", [tester.id]);
+  const [row] = await q("select started, reports from site_visits where id = $1", [visit.id]);
+  assert.deepEqual(row, { started: false, reports: 0 });
+  const [{ age }] = await q(`select extract(epoch from now() - happened_at)::int as age
+    from visit_actions where visit_id = $1 and action = 'past_open'`, [visit.id]);
+  assert.ok(age >= 60 && age < 90);
+
+  const login = await auth("POST", password);
+  const cookie = login.headers.get("set-cookie").split(";")[0];
+  const data = await (await fetch(origin + "/api/admin?view=activity", { headers: { cookie } })).json();
+  assert.deepEqual(data.actions, [
+    { day: date, action: "chart_day", visits: 1, times: 2 },
+    { day: date, action: "day_toggle", visits: 1, times: 20 },
+    { day: date, action: "past_open", visits: 1, times: 1 },
+  ]);
+  await auth("DELETE", null, cookie);
+  await q("update site_visits set opened_on = opened_on - 731 where id = $1", [visit.id]);
+  assert.equal((await post({ id: randomUUID(), qr: false, stage: "open" })).status, 204);
+  assert.deepEqual(await q("select 1 from visit_actions where visit_id = $1", [visit.id]), []);
+});
+
+test("taps are grouped into one request with the visit they belong to", async t => {
+  const calls = [], listeners = {};
+  const listen = { addEventListener: (name, run) => { listeners[name] = run; } };
+  const values = { location: { hash: "" }, document: { ...listen, hidden: false }, window: listen,
+    sessionStorage: { getItem: () => null, setItem() {} } };
+  const original = Object.keys(values).map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]);
+  t.after(() => {
+    for (const [key, descriptor] of original) {
+      if (descriptor) Object.defineProperty(globalThis, key, descriptor);
+      else delete globalThis[key];
+    }
+  });
+  for (const [key, value] of Object.entries(values))
+    Object.defineProperty(globalThis, key, { configurable: true, value });
+  t.mock.method(globalThis, "fetch", async (_, options) => { calls.push(JSON.parse(options.body)); });
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: Date.now() });
+  const { trackAction } = await import("../lib/browser-visit.ts?actions");
+  const batches = () => calls.filter(call => call.stage === "actions");
+  trackAction("past_open");
+  t.mock.timers.tick(500);
+  trackAction("chart_day");
+  assert.equal(batches().length, 0);
+  t.mock.timers.tick(1500);
+  assert.deepEqual(batches()[0].actions, [{ action: "past_open", ago: 2000 }, { action: "chart_day", ago: 1500 }]);
+  trackAction("day_toggle");
+  document.hidden = true;
+  listeners.visibilitychange();
+  assert.equal(batches().length, 2);
+  for (let i = 0; i < 20; i++) trackAction("day_toggle");
+  assert.equal(batches()[2].actions.length, 20);
+  t.mock.timers.tick(5000);
+  assert.equal(batches().length, 3);
+});
+
 test("failed sign-in attempts are limited across requests", async () => {
   for (let i = 0; i < 8; i++) assert.equal((await auth("POST", "wrong")).status, 401);
   assert.equal((await auth("POST", password)).status, 429);

@@ -73,6 +73,13 @@ const SCHEMA = [
       add column if not exists region text,
       add column if not exists city text,
       add column if not exists details jsonb`,
+  `create table if not exists visit_actions (
+    id bigserial primary key,
+    visit_id uuid not null references site_visits(id) on delete cascade,
+    action text not null,
+    happened_at timestamptz not null
+  )`,
+  `create index if not exists visit_actions_visit on visit_actions (visit_id)`,
   ...MONITOR_SCHEMA,
   `create table if not exists organizer_sessions (
     digest text primary key,
