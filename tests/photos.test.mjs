@@ -634,7 +634,11 @@ test("taps are grouped into one request with the visit they belong to", async t 
   });
   for (const [key, value] of Object.entries(values))
     Object.defineProperty(globalThis, key, { configurable: true, value });
-  t.mock.method(globalThis, "fetch", async (_, options) => { calls.push(JSON.parse(options.body)); });
+  let offline = false;
+  t.mock.method(globalThis, "fetch", async (_, options) => {
+    if (offline) throw new TypeError("offline");
+    calls.push(JSON.parse(options.body));
+  });
   t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: Date.now() });
   const { trackAction } = await import("../lib/browser-visit.ts?actions");
   const batches = () => calls.filter(call => call.stage === "actions");
@@ -652,6 +656,31 @@ test("taps are grouped into one request with the visit they belong to", async t 
   assert.equal(batches()[2].actions.length, 20);
   t.mock.timers.tick(5000);
   assert.equal(batches().length, 3);
+  // Failures caused by a lost connection wait for the next one.
+  offline = true;
+  trackAction("save_failed");
+  t.mock.timers.tick(2000);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(batches().length, 3);
+  offline = false;
+  listeners.online();
+  assert.deepEqual(batches()[3].actions, [{ action: "save_failed", ago: 2000 }]);
+  // Actions from two visits never share a request.
+  trackAction("past_open");
+  t.mock.timers.tick(1000);
+  document.hidden = false;
+  trackAction("log_open");
+  offline = true;
+  t.mock.timers.tick(1000);
+  await new Promise(resolve => setImmediate(resolve));
+  offline = false;
+  t.mock.timers.tick(31 * 60_000);
+  trackAction("chart_day");
+  t.mock.timers.tick(2000);
+  const [older, newer] = batches().slice(4);
+  assert.deepEqual(older.actions.map(tap => tap.action), ["past_open", "log_open"]);
+  assert.deepEqual(newer.actions.map(tap => tap.action), ["chart_day"]);
+  assert.notEqual(older.id, newer.id);
 });
 
 test("failed sign-in attempts are limited across requests", async () => {

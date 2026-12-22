@@ -1,5 +1,5 @@
 // The only actions a visit can record. A name is the full payload. Never add
-// what someone typed, chose, or attached.
+// typed text, counts, dates, times, or photos.
 export const ACTIONS = {
   past_open: "Opened Past Days",
   log_open: "Returned to Log a visit",

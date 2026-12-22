@@ -55,17 +55,22 @@ let watching = false;
 function flush() {
   clearTimeout(timer);
   timer = undefined;
-  const batch = queue;
-  queue = [];
-  if (!batch.length) return;
+  if (!queue.length) return;
+  // A request holds one visit and at most 20 actions.
+  const { info } = queue[0];
+  const end = queue.findIndex((tap, i) => i >= 20 || tap.info.id !== info.id);
+  const batch = queue.splice(0, end < 0 ? queue.length : end);
   const now = Date.now();
-  void fetch("/api/visits", {
+  fetch("/api/visits", {
     method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-      ...batch[0].info, stage: "actions",
-      actions: batch.map(({ action, at }) => ({ action, ago: now - at })),
+      ...info, stage: "actions", actions: batch.map(({ action, at }) => ({ action, ago: now - at })),
     }), keepalive: true,
-  }).catch(() => {});
+  }).catch(() => {
+    // Offline: keep them for the next action or the next connection.
+    queue = [...batch, ...queue].slice(0, 100);
+  });
+  if (queue.length) flush();
 }
 
 // Group quick taps into one request, and send early when the page is hidden.
@@ -73,12 +78,12 @@ export function trackAction(action: Action) {
   try {
     const info = browserVisit("touch");
     if (!info) return;
-    if (queue.length && queue[0].info.id !== info.id) flush();
     queue.push({ info, action, at: Date.now() });
     if (!watching) {
       watching = true;
       document.addEventListener("visibilitychange", () => { if (document.hidden) flush(); });
       window.addEventListener("pagehide", flush);
+      window.addEventListener("online", flush);
     }
     if (queue.length >= 20) flush();
     else timer ??= setTimeout(flush, 2000);
