@@ -374,6 +374,26 @@ test("activity counts distinct visits and accepted saves, with private, aggregat
   assert.deepEqual(rows, [{ ...abandoned, qr: true, started: 1, completed: 1, reports: 2 }, abandoned]);
   const csv = await (await fetch(origin + "/api/export", { headers })).text();
   assert.ok(!csv.includes(qr.id) && !csv.includes(testVisit.id));
+  const q = await globalThis.__bayfrontDb;
+  const linked = async id => (await q("select count(*)::int as n from entries where site_visit_id = $1", [id]))[0].n;
+  assert.deepEqual([await linked(qr.id), await linked(testVisit.id), await linked(direct.id)], [3, 1, 0]);
+  // A missing or malformed ID never blocks a report. Photo reports are linked too.
+  const unlinked = async () => (await q("select count(*)::int as n from entries where site_visit_id is null"))[0].n;
+  const before = await unlinked();
+  assert.equal((await submit(undefined, "##314##")).status, 201);
+  assert.equal((await submit({ id: "nope", qr: true }, "##314##")).status, 201);
+  assert.equal(await unlinked(), before + 2);
+  const form = new FormData();
+  form.set("entry", JSON.stringify({ date, start: "09:00", end: "10:00", people: 2, peopleWithDogs: 1, dogs: 2,
+    notes: "##314##", visit: testVisit }));
+  form.append("photo", photo, "photo.jpg");
+  assert.equal((await fetch(origin + "/api/entries", {
+    method: "POST", headers: { "fly-client-ip": "192.0.2.73" }, body: form })).status, 201);
+  assert.equal(await linked(testVisit.id), 2);
+  for (const [url, options] of [["/api/days"], ["/api/admin?view=reports", { headers: { cookie } }]]) {
+    const shown = await (await fetch(origin + url, options)).text();
+    assert.ok(!shown.includes(qr.id) && !shown.includes(testVisit.id));
+  }
   await auth("DELETE", null, cookie);
 });
 
