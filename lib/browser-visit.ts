@@ -6,6 +6,46 @@ let current: Session | undefined;
 let announced = "";
 let persisted = 0;
 
+type Hints = { model?: string; platformVersion?: string };
+type BrowserNavigator = Navigator & {
+  connection?: { effectiveType?: string };
+  userAgentData?: { getHighEntropyValues?: (names: string[]) => Promise<Hints> };
+};
+
+// Each value can be missing or throw in some browser. Never lose the visit over one.
+function details(hints: Hints = {}) {
+  const read: Record<string, () => string | undefined> = {
+    language: () => navigator.language,
+    timezone: () => Intl.DateTimeFormat().resolvedOptions().timeZone,
+    screen: () => screen.width + "x" + screen.height,
+    viewport: () => innerWidth + "x" + innerHeight,
+    pixelRatio: () => String(devicePixelRatio),
+    // The site only. A full address can hold private search terms.
+    referrer: () => document.referrer ? new URL(document.referrer).host : undefined,
+    connection: () => (navigator as BrowserNavigator).connection?.effectiveType,
+    colorScheme: () => matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light",
+    installed: () => String(matchMedia("(display-mode: standalone)").matches),
+    touch: () => String(navigator.maxTouchPoints),
+    model: () => hints.model,
+    platformVersion: () => hints.platformVersion,
+  };
+  const found: Record<string, string> = {};
+  for (const [name, get] of Object.entries(read)) {
+    try {
+      const value = get();
+      if (value) found[name] = value.slice(0, 100);
+    } catch { /* Skip this value. */ }
+  }
+  return found;
+}
+
+function send(event: object, hints?: Hints) {
+  void fetch("/api/visits", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ...event, details: details(hints) }), keepalive: true,
+  }).catch(() => {});
+}
+
 function session(now: number) {
   if (!current) {
     try {
@@ -35,10 +75,13 @@ export function browserVisit(stage: "open" | "start" | "save" | "touch") {
     }
     if (newVisit || firstEdit) {
       announced = visit.id;
-      void fetch("/api/visits", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...info, stage: firstEdit ? "start" : "open" }), keepalive: true,
-      }).catch(() => {});
+      const event = { ...info, stage: firstEdit ? "start" : "open" };
+      // Chromium shares the phone model and system version only on request.
+      const data = typeof navigator === "undefined" ? undefined : (navigator as BrowserNavigator).userAgentData;
+      if (data?.getHighEntropyValues) {
+        data.getHighEntropyValues(["model", "platformVersion"])
+          .then(hints => send(event, hints), () => send(event));
+      } else send(event);
     }
     return info;
   } catch {

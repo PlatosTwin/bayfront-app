@@ -351,13 +351,13 @@ test("activity counts distinct visits and accepted saves, with private, aggregat
   assert.equal((await event(qr, "save")).status, 400);
   assert.equal((await event(qr, "test")).status, 400);
   assert.equal((await event({ ...qr, id: "nope" }, "open")).status, 400);
-  assert.equal((await event({ ...qr, padding: "a".repeat(300) }, "open")).status, 400);
+  assert.equal((await event({ ...qr, padding: "a".repeat(2100) }, "open")).status, 400);
   assert.deepEqual(await stats(), []);
   for (const stage of ["open", "start", "start", "open"])
     assert.equal((await event(qr, stage)).status, 204);
   assert.equal((await event(direct, "open")).status, 204);
   assert.equal((await submit(qr, "", 0)).status, 400);
-  const abandoned = { day: date, qr: false, device: "unknown", visits: 1, started: 0, completed: 0, reports: 0 };
+  const abandoned = { day: date, qr: false, device: "unknown", os: "unknown", visits: 1, started: 0, completed: 0, reports: 0 };
   assert.deepEqual(await stats(), [{ ...abandoned, qr: true, started: 1 }, abandoned]);
   assert.equal((await event(testVisit, "start")).status, 204);
   assert.equal((await submit(testVisit, "##314##")).status, 201);
@@ -526,8 +526,37 @@ test("health accepts only fixed client categories and groups events without priv
   assert.ok(data.rows.some(r => r.code === "report_rejected"));
   assert.ok(data.rows.some(r => r.code === "feedback_rejected"));
   assert.doesNotMatch(JSON.stringify(data), /private@example|Mozilla|browser_version|Mobile\/|ip_hash|user_agent|iPhone/);
-  assert.ok((await get("activity")).rows.some(r => r.device === "mobile" && r.visits === 1));
+  assert.ok((await get("activity")).rows.some(r => r.device === "phone" && r.os === "iOS" && r.visits === 1));
   await auth("DELETE", null, cookie);
+});
+
+test("visits keep device, place, and browser details, and later events do not erase them", async () => {
+  const android = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 Chrome/140.0.0.0 Mobile Safari/537.36";
+  const id = randomUUID();
+  const post = (body, extra = {}) => fetch(origin + "/api/visits", {
+    method: "POST", headers: { origin, "content-type": "application/json", "user-agent": android, ...extra },
+    body: JSON.stringify({ id, qr: true, ...body }),
+  });
+  const place = { "x-vercel-ip-country": "US", "x-vercel-ip-country-region": "CA", "x-vercel-ip-city": "San%20Rafael" };
+  // An event without details arrives first and must not lock in Chrome's placeholders.
+  assert.equal((await post({ stage: "start", details: "bad" }, place)).status, 204);
+  assert.equal((await post({ stage: "open", details: {
+    model: "Pixel 9", platformVersion: "16.0.0", screen: "412x915", language: "en\u0000-US", touch: 5, extra: "no",
+  } })).status, 204);
+  assert.equal((await post({ stage: "start" })).status, 204);
+  // The server runs in this process and shares its connection.
+  const q = await globalThis.__bayfrontDb;
+  const [row] = await q("select * from site_visits where id = $1", [id]);
+  assert.equal(row.device, "phone");
+  assert.equal(row.os, "Android");
+  assert.equal(row.os_version, "16.0.0");
+  assert.equal(row.device_model, "Pixel 9");
+  assert.match(row.browser, /Chrome/);
+  assert.equal(row.user_agent, android);
+  assert.deepEqual([row.country, row.region, row.city], ["US", "CA", "San Rafael"]);
+  assert.deepEqual(row.details, { model: "Pixel 9", platformVersion: "16.0.0", screen: "412x915", language: "en-US" });
+  assert.ok(row.opened_at && row.started_at && row.last_event_at >= row.opened_at);
+  assert.equal(row.saved_at, null);
 });
 
 test("failed sign-in attempts are limited across requests", async () => {

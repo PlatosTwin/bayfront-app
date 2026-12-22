@@ -28,13 +28,20 @@ Sign in to [Admin](https://bayfront-app.vercel.app/admin) to review counts and s
 | Reports | All reports, including labeled tests and private photos. Expand a report to see contact details and flags. |
 | Coverage | Days and hours with few observations in the last 30 days. A cell counts distinct dates with any overlap in that hour. A dash means no observation. |
 | Data quality | Location and count flags, plus possible duplicates with the same visit date, times, and counts. Open a report to check it. Flags leave reports intact. |
-| Activity | Visits, starts, completions, and trends by source and device. A visit with multiple saves counts as one completion. |
+| Activity | Visits, starts, completions, and trends by source, device type, and operating system. A visit with multiple saves counts as one completion. |
 | Feedback | Filter by category or status. Mark messages read or unread, resolve them, or reopen them. Status is shared across organizers. Resolving also marks a message read. |
 | System health | Check database response time and review issues by category, browser, and operating system. The dot turns amber for server errors recorded in the last hour. |
 
 **Export all CSV** in Reports and Feedback includes every page regardless of filters. Keep downloads private. Observation summaries exclude test reports and use the visit date. Site activity excludes test-only visits and uses the date the browser tab first opened.
 
-A random ID in session storage groups activity in one browser tab until 30 minutes of inactivity. The activity table stores the ID, day, QR source flag, broad device category, form and test flags, and number of saves. It contains no contact details, location, IP address, or report IDs. The next activity event clears visits older than the 30-day window. Counts are approximate because browsers can block tracking or clear storage.
+A random ID in session storage groups activity in one browser tab until 30 minutes of inactivity. The activity table stores the ID, day, QR source flag, form and test flags, number of saves, and:
+
+- times of the first event, first edit, first save, and last event;
+- device type, vendor, and model, operating system, browser, their versions, and the user-agent string;
+- approximate country, region, and city, which Vercel derives from the connection;
+- language, time zone, screen and window size, pixel ratio, touch points, connection type, color scheme, whether the site was opened from the home screen, and the referring site’s host name.
+
+Details a browser does not share stay empty. iPhones never share their model. The table contains no contact details, IP address, precise location, or report IDs. The next activity event clears visits older than the 30-day window. Counts are approximate because browsers can block tracking or clear storage.
 
 To **log a test visit**, enter `##314##` in **Visit notes** and confirm the button reads **Save test visit**. The visit and its photos stay out of public results. Admin labels it **Test data**. Filter the reports CSV to `is_test = false` before analyzing counts. Tests still use storage and count toward submission limits.
 

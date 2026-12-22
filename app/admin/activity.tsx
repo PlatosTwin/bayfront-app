@@ -3,9 +3,22 @@ import { addDays } from "@/lib/park";
 import { Metrics, Period, Trend, pct, shortDate } from "./charts";
 
 export type Traffic = {
-  day: string; qr: boolean; device: "mobile" | "desktop" | "unknown";
+  day: string; qr: boolean; device: "phone" | "tablet" | "mobile" | "desktop" | "unknown"; os: string;
   visits: number; started: number; completed: number; reports: number;
 };
+
+const DEVICES: Record<Traffic["device"], string> = {
+  phone: "Phone", tablet: "Tablet", mobile: "Phone or tablet", desktop: "Desktop", unknown: "Unknown",
+};
+
+function byDevice(rows: Traffic[]) {
+  const groups = new Map<string, Traffic[]>();
+  for (const row of rows) {
+    const label = DEVICES[row.device] + (row.os === "unknown" ? "" : " · " + row.os);
+    groups.set(label, [...(groups.get(label) ?? []), row]);
+  }
+  return [...groups].sort((a, b) => total(b[1], "visits") - total(a[1], "visits") || a[0].localeCompare(b[0]));
+}
 
 function total(rows: Traffic[], field: "visits" | "started" | "completed" | "reports") {
   return rows.reduce((sum, r) => sum + r[field], 0);
@@ -21,6 +34,7 @@ function Breakdown({ title, groups }: { title: string; groups: [string, Traffic[
         return <tr key={label}><th scope="row">{label}</th><td>{visits}</td><td>{saves}</td><td>{pct(saves, visits)}</td></tr>;
       })}</tbody>
     </table></div>
+    {!groups.length && <p className="fine-print">No visits recorded in this period.</p>}
   </article>;
 }
 
@@ -57,13 +71,9 @@ export function Activity({ rows, today }: { rows: Traffic[]; today: string }) {
       <Breakdown title="How people arrived" groups={[
         ["QR sign", range.filter(r => r.qr)], ["Direct or other", range.filter(r => !r.qr)],
       ]} />
-      <Breakdown title="Devices" groups={[
-        ["Mobile & tablet", range.filter(r => r.device === "mobile")],
-        ["Desktop", range.filter(r => r.device === "desktop")],
-        ["Unknown", range.filter(r => r.device === "unknown")],
-      ]} />
+      <Breakdown title="Devices" groups={byDevice(range)} />
     </div>
     <p className="fine-print">Each browser tab counts as one visit until 30 minutes of inactivity. A visit may include several reports.
-      Test-only visits are excluded. Older QR signs count as direct traffic. Visits before device tracking appear as unknown.</p>
+      Test-only visits are excluded. Older QR signs count as direct traffic. Older visits may show a broader device type or no operating system.</p>
   </section>;
 }

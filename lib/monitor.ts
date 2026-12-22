@@ -18,7 +18,7 @@ function withinBudget(code: DiagnosticCode) {
   return true;
 }
 
-function platform(agent: string | undefined) {
+export function platform(agent: string | undefined) {
   const { browser, os } = userAgentFromString(agent?.slice(0, 500));
   // Store only these family names, never a version or a device model.
   const family = ["Safari", "Firefox", "Edge", "Chrome", "Samsung", "Opera"]
