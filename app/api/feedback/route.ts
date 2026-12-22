@@ -1,3 +1,5 @@
+import { after } from "next/server";
+import { alertFeedback } from "@/lib/alerts";
 import { db } from "@/lib/db";
 import { checkBrowser } from "@/lib/bots";
 import { recordAfter } from "@/lib/monitor";
@@ -41,5 +43,6 @@ export async function POST(req: Request) {
     [category, message, email || null, hash],
   );
   if (!rows.length) return bad("Too many messages in the past hour. Please try again later.", 429);
+  after(() => alertFeedback(category, message, !!email));
   return Response.json({ ok: true }, { status: 201 });
 }

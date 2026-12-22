@@ -45,6 +45,8 @@ A second table, `visit_actions`, stores the time of each action from a [fixed li
 
 Details a browser does not share stay empty. iPhones never share their model, and some browsers report an older, fixed system version. The tables contain no contact details, IP address, precise location, or report IDs. Admin shows the last 30 days. The tables keep visits for two years, and the next activity event deletes older ones. Counts are approximate because browsers can block tracking or clear storage.
 
+**Email alerts** go to one organizer address for each new report and feedback message. They include visit times, counts, the number of photos, or the feedback text. Names, contact details, visit notes, and location stay in Admin. Test visits also send an alert, labeled **Test report**. A failed alert never blocks a submission and appears in System health.
+
 To **log a test visit**, enter `##314##` in **Visit notes** and confirm the button reads **Save test visit**. The visit and its photos stay out of public results. Admin labels it **Test data**. Filter the reports CSV to `is_test = false` before analyzing counts. Tests still use storage and count toward submission limits.
 
 The [QR sign](https://bayfront-app.vercel.app/poster) opens the visit form with the `#qr` tag. Older signs still work and appear under **Direct or other**. For a different destination, append `?url=` and a URL-encoded link. Some long links need the center for scanning, so the paw disappears. Scan a proof copy before printing more signs.
@@ -82,6 +84,8 @@ On Vercel, [BotID Basic](https://vercel.com/docs/botid) checks report, feedback,
 | `ORGANIZER_PASSWORD_HASH` | Enables Admin sign-in. Store the hash only. |
 | `IP_SALT` | Random secret for hashing IP addresses used to limit submissions. |
 | `ADMIN_TOKEN` | Optional, separate random secret for scripted exports. |
+| `RESEND_API_KEY`, `ALERT_EMAIL` | Optional. Together they turn on [email alerts](lib/alerts.ts) through [Resend](https://resend.com). |
+| `ALERT_FROM` | Optional sender on a domain verified in Resend. The default sender only reaches the address on the Resend account. |
 | `PARK_LAT`, `PARK_LNG`, `PARK_RADIUS_M` | Optional overrides for the [park center and review radius](lib/park.ts). |
 
 <details>
