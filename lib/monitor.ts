@@ -18,13 +18,15 @@ function withinBudget(code: DiagnosticCode) {
   return true;
 }
 
-function platform(agent: string | undefined) {
+export function platform(agent: string | undefined) {
   const { browser, os } = userAgentFromString(agent?.slice(0, 500));
   // Store only these family names, never a version or a device model.
   const family = ["Safari", "Firefox", "Edge", "Chrome", "Samsung", "Opera"]
     .find(name => browser.name?.includes(name)) ?? "Other";
+  // The parser calls Chrome OS by its older name.
+  const name = os.name === "Chromium OS" ? "Chrome OS" : os.name;
   const system = ["iOS", "Android", "Mac OS", "Windows", "Chrome OS", "Linux"]
-    .find(name => os.name === name) ?? "Other";
+    .find(family => family === name) ?? "Other";
   return { browser: family, os: system === "Mac OS" ? "macOS" : system };
 }
 
