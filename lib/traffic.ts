@@ -4,6 +4,9 @@ import type { Query } from "./db";
 import { platform } from "./monitor";
 import { addDays, parkToday } from "./park";
 
+// Keep visits for two years. Admin shows only the last 30 days.
+const KEEP_DAYS = 730;
+
 type Visit = { id: string; qr: boolean };
 type Stage = "open" | "start" | "save" | "test";
 
@@ -98,7 +101,7 @@ export async function recordVisit(
       device_model = case when site_visits.details is null and excluded.details is not null
         then excluded.device_model else site_visits.device_model end,
       details = coalesce(site_visits.details, excluded.details)`,
-  [addDays(date, -29), visit.id, date, visit.qr, started,
+  [addDays(date, -KEEP_DAYS), visit.id, date, visit.qr, started,
     stage === "save" ? 1 : 0, stage === "test", category, system,
     clean(version), clean(device.vendor), clean(model), clean(browser.name), clean(browser.version),
     clean(agent, 500), place(request, "country"), place(request, "country-region"), place(request, "city"),

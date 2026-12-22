@@ -41,7 +41,7 @@ A random ID in session storage groups activity in one browser tab until 30 minut
 - approximate country, region, and city, which Vercel derives from the connection;
 - language, time zone, screen and window size, pixel ratio, touch points, connection type, color scheme, whether the site was opened from the home screen, and the referring site’s host name.
 
-Details a browser does not share stay empty. iPhones never share their model, and some browsers report an older, fixed system version. The table contains no contact details, IP address, precise location, or report IDs. The next activity event clears visits older than the 30-day window. Counts are approximate because browsers can block tracking or clear storage.
+Details a browser does not share stay empty. iPhones never share their model, and some browsers report an older, fixed system version. The table contains no contact details, IP address, precise location, or report IDs. Admin shows the last 30 days. The table keeps visits for two years, and the next activity event deletes older ones. Counts are approximate because browsers can block tracking or clear storage.
 
 To **log a test visit**, enter `##314##` in **Visit notes** and confirm the button reads **Save test visit**. The visit and its photos stay out of public results. Admin labels it **Test data**. Filter the reports CSV to `is_test = false` before analyzing counts. Tests still use storage and count toward submission limits.
 

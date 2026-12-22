@@ -573,10 +573,15 @@ test("visits keep device, place, and browser details, and later events do not er
     const [saved] = await q("select device, os, os_version, device_model from site_visits where id = $1", [visit.id]);
     assert.deepEqual(saved, { device, os, os_version: version, device_model: model });
   }
+  const [kept, expired] = [randomUUID(), randomUUID()];
+  for (const [old, days] of [[kept, 729], [expired, 731]])
+    await q(`insert into site_visits (id, opened_on, qr, started, reports, test)
+      values ($1, $2::date - $3::int, false, false, 0, false)`, [old, date, days]);
   const chromebook = randomUUID();
   await post({ id: chromebook, stage: "open" },
     { "user-agent": "Mozilla/5.0 (X11; CrOS x86_64 14541.0.0) AppleWebKit/537.36 Chrome/140.0.0.0 Safari/537.36" });
   assert.equal((await q("select os from site_visits where id = $1", [chromebook]))[0].os, "Chrome OS");
+  assert.deepEqual(await q("select id from site_visits where id in ($1, $2)", [kept, expired]), [{ id: kept }]);
 });
 
 test("failed sign-in attempts are limited across requests", async () => {
