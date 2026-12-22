@@ -47,7 +47,7 @@ function Actions({ rows, visits }: { rows: ActionRow[]; visits: number }) {
   }
   const sorted = [...totals].sort((a, b) => b[1].visits - a[1].visits || b[1].times - a[1].times);
   return <article className="card pane">
-    <h2>What people tapped</h2>
+    <h2>What people did</h2>
     {sorted.length ? <div className="table-scroll"><table className="admin-table breakdown">
       <thead><tr><th>Action</th><th>Times</th><th>Visits</th><th>Share of visits</th></tr></thead>
       <tbody>{sorted.map(([action, sum]) => <tr key={action}>
