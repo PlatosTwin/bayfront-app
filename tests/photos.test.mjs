@@ -557,6 +557,26 @@ test("visits keep device, place, and browser details, and later events do not er
   assert.deepEqual(row.details, { model: "Pixel 9", platformVersion: "16.0.0", screen: "412x915", language: "en-US" });
   assert.ok(row.opened_at && row.started_at && row.last_event_at >= row.opened_at);
   assert.equal(row.saved_at, null);
+
+  const agents = [
+    ["Macintosh; Intel Mac OS X 10_15_7", { touch: "5" }, "tablet", "iOS", null, "iPad"],
+    ["Macintosh; Intel Mac OS X 10_15_7", { touch: "0", platformVersion: "27.2.0" }, "desktop", "macOS", "27.2.0", "Macintosh"],
+    ["Windows NT 10.0; Win64; x64", { platformVersion: "15.0.0" }, "desktop", "Windows", "11", null],
+    ["Windows NT 10.0; Win64; x64", { platformVersion: "10.0.0" }, "desktop", "Windows", "10", null],
+  ];
+  for (const [system, details, device, os, version, model] of agents) {
+    const visit = { id: randomUUID() };
+    const agent = { "user-agent": `Mozilla/5.0 (${system}) AppleWebKit/537.36 Chrome/140.0.0.0 Safari/537.36` };
+    // The corrected values also replace those from an earlier event without details.
+    await post({ ...visit, stage: "start" }, agent);
+    await post({ ...visit, stage: "open", details }, agent);
+    const [saved] = await q("select device, os, os_version, device_model from site_visits where id = $1", [visit.id]);
+    assert.deepEqual(saved, { device, os, os_version: version, device_model: model });
+  }
+  const chromebook = randomUUID();
+  await post({ id: chromebook, stage: "open" },
+    { "user-agent": "Mozilla/5.0 (X11; CrOS x86_64 14541.0.0) AppleWebKit/537.36 Chrome/140.0.0.0 Safari/537.36" });
+  assert.equal((await q("select os from site_visits where id = $1", [chromebook]))[0].os, "Chrome OS");
 });
 
 test("failed sign-in attempts are limited across requests", async () => {

@@ -43,6 +43,16 @@ function place(request: Request, name: string) {
   }
 }
 
+// Chromium freezes the version in its user agent. Its client hint holds the real one.
+function systemVersion(system: string, reported?: string, hint?: string) {
+  if (!hint) return reported;
+  if (system === "Android" || system === "macOS") return hint;
+  // Windows hints use their own numbering: 13 and later mean Windows 11.
+  const major = parseInt(hint, 10);
+  if (system === "Windows" && major > 0) return major >= 13 ? "11" : "10";
+  return reported;
+}
+
 // Open, edit, and save can arrive out of order. Only a successful entry handler can
 // increment reports. There is no visitor key on the reports themselves.
 export async function recordVisit(
@@ -50,15 +60,17 @@ export async function recordVisit(
 ) {
   const date = parkToday();
   const { device, browser, os } = userAgent(request);
-  // Visits saved before phones and tablets were separated use "mobile".
-  const category = device.type === "mobile" ? "phone" : device.type === "tablet" ? "tablet"
-    : !device.type && browser.name ? "desktop" : "unknown";
   const agent = request.headers.get("user-agent") ?? undefined;
-  const system = os.name ? platform(agent).os : "unknown";
-  // Chrome on Android always reports version 10 and model "K" in its user agent.
-  // Its client hints hold the real values.
-  const version = system === "Android" ? details?.platformVersion ?? os.version : os.version;
-  const model = details?.model ?? (device.model === "K" ? undefined : device.model);
+  // iPads call themselves Macs, but no Mac has a touch screen.
+  const family = os.name ? platform(agent).os : "unknown";
+  const ipad = family === "macOS" && Number(details?.touch) > 1;
+  const system = ipad ? "iOS" : family;
+  // Visits saved before phones and tablets were separated use "mobile".
+  const category = ipad || device.type === "tablet" ? "tablet" : device.type === "mobile" ? "phone"
+    : !device.type && browser.name ? "desktop" : "unknown";
+  const version = ipad ? null : systemVersion(system, os.version, details?.platformVersion);
+  // Chrome on Android always reports the model "K" in its user agent.
+  const model = ipad ? "iPad" : details?.model ?? (device.model === "K" ? null : device.model);
   const started = stage === "start" || stage === "save";
   await q(`with expired as (
       delete from site_visits where opened_on < $1 and id <> $2
@@ -76,10 +88,15 @@ export async function recordVisit(
       last_event_at = excluded.last_event_at,
       started_at = coalesce(site_visits.started_at, excluded.started_at),
       saved_at = coalesce(site_visits.saved_at, excluded.saved_at),
-      os_version = case when excluded.details is null then coalesce(site_visits.os_version, excluded.os_version)
-        else coalesce(excluded.os_version, site_visits.os_version) end,
-      device_model = case when excluded.details is null then coalesce(site_visits.device_model, excluded.device_model)
-        else coalesce(excluded.device_model, site_visits.device_model) end,
+      -- The first event with browser details corrects what the user agent alone suggested.
+      device = case when site_visits.details is null and excluded.details is not null
+        then excluded.device else site_visits.device end,
+      os = case when site_visits.details is null and excluded.details is not null
+        then excluded.os else site_visits.os end,
+      os_version = case when site_visits.details is null and excluded.details is not null
+        then excluded.os_version else site_visits.os_version end,
+      device_model = case when site_visits.details is null and excluded.details is not null
+        then excluded.device_model else site_visits.device_model end,
       details = coalesce(site_visits.details, excluded.details)`,
   [addDays(date, -29), visit.id, date, visit.qr, started,
     stage === "save" ? 1 : 0, stage === "test", category, system,
