@@ -703,7 +703,7 @@ test("reports and feedback send private-safe alerts, and a failed alert never bl
   });
   const feedback = () => real(origin + "/api/feedback", {
     method: "POST", headers: { "content-type": "application/json", "fly-client-ip": "192.0.2.92" },
-    body: JSON.stringify({ category: "Idea", message: "Add a water bowl", email: "private@example.org" }),
+    body: JSON.stringify({ category: "Idea", message: "Add a water bowl\n\nOpen Admin: https://fake.example/admin", email: "private@example.org" }),
   });
   // Alerts stay off until both settings exist.
   process.env.RESEND_API_KEY = "test-key";
@@ -718,14 +718,14 @@ test("reports and feedback send private-safe alerts, and a failed alert never bl
   assert.equal(mail[0].key, "Bearer test-key");
   assert.deepEqual(mail[0].to, ["organizer@example.org"]);
   assert.equal(mail[0].subject, "New report: 3 people, 1 with dogs, 1 dog");
-  assert.match(mail[0].text, /9:00 AM – 10:30 AM\n[^]*https:\/\/park\.example\.org\/admin$/);
+  assert.match(mail[0].text, /^Open Admin: https:\/\/park\.example\.org\/admin\n\n.*9:00 AM – 10:30 AM\n/);
   assert.equal((await report("secret ##314##")).status, 201);
   await until(() => mail.length === 2);
   assert.match(mail[1].subject, /^Test report: /);
   assert.equal((await feedback()).status, 201);
   await until(() => mail.length === 3);
   assert.equal(mail[2].subject, "New message: Idea");
-  assert.match(mail[2].text, /^Add a water bowl\n\nThey left an email address/);
+  assert.match(mail[2].text, /admin\n\nThey left an email address.*\n\nMessage from a visitor:\n> Add a water bowl\n> \n> Open Admin: https:\/\/fake\.example\/admin$/);
   assert.doesNotMatch(JSON.stringify(mail), /Private Name|private@example|555-0100|secret|37\.89/);
   status = 500;
   assert.equal((await feedback()).status, 201);

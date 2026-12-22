@@ -16,7 +16,7 @@ async function sendAlert(subject: string, lines: string[]) {
         // Resend's own sender can only reach the address on the Resend account.
         from: process.env.ALERT_FROM || "Bayfront Park Count <onboarding@resend.dev>",
         to: [to], subject,
-        text: [...lines, ...(host ? ["", `Open Admin: https://${host}/admin`] : [])].join("\n"),
+        text: [...(host ? [`Open Admin: https://${host}/admin`, ""] : []), ...lines].join("\n"),
       }),
       signal: AbortSignal.timeout(8000),
     });
@@ -43,7 +43,9 @@ export function alertReport(report: {
 
 export function alertFeedback(category: string, message: string, reply: boolean) {
   return sendAlert(`New message: ${category}`, [
-    message,
-    ...(reply ? ["", "They left an email address for a reply. Find it in Admin."] : []),
+    ...(reply ? ["They left an email address for a reply. Find it in Admin.", ""] : []),
+    // Quote every line so a message cannot pass for the alert's own text or link.
+    "Message from a visitor:",
+    ...message.split(/\r\n|[\r\n\u2028\u2029]/).map(line => "> " + line),
   ]);
 }

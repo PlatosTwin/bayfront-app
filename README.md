@@ -45,7 +45,7 @@ A second table, `visit_actions`, stores the time of each action from a [fixed li
 
 Details a browser does not share stay empty. iPhones never share their model, and some browsers report an older, fixed system version. The tables contain no contact details, IP address, precise location, or report IDs. Admin shows the last 30 days. The tables keep visits for two years, and the next activity event deletes older ones. Counts are approximate because browsers can block tracking or clear storage.
 
-**Email alerts** go to one organizer address for each new report and feedback message. They include visit times, counts, the number of photos, or the feedback text. Names, contact details, visit notes, and location stay in Admin. Test visits also send an alert, labeled **Test report**. A failed alert never blocks a submission and appears in System health.
+**Email alerts** go to one organizer address for each new report and feedback message. They include visit times, counts, the number of photos, or the feedback text. The name and contact fields, visit notes, and location stay in Admin. Feedback text is sent as written. Set the keys for Production only. Resend’s free plan stops at 100 emails a day, and alerts past a limit are not sent later. Test visits also send an alert, labeled **Test report**. A failed alert never blocks a submission and appears in System health.
 
 To **log a test visit**, enter `##314##` in **Visit notes** and confirm the button reads **Save test visit**. The visit and its photos stay out of public results. Admin labels it **Test data**. Filter the reports CSV to `is_test = false` before analyzing counts. Tests still use storage and count toward submission limits.
 
