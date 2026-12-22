@@ -9,7 +9,7 @@ import { Icon, type IconName } from "./icons";
 import ParkHeader from "./park-header";
 import TimePicker from "./time-picker";
 import { fmtTime } from "@/lib/visit-time";
-import { browserVisit } from "@/lib/browser-visit";
+import { browserVisit, trackAction } from "@/lib/browser-visit";
 import { reportClientIssue } from "@/lib/client-errors";
 import { PhotoGrid, PhotoPicker, type VisitPhotos } from "./visit-photos";
 import Feedback from "./feedback";
@@ -83,10 +83,12 @@ export default function ParkApp() {
       <ParkHeader />
       <div className="shell">
         <nav className="tabs" aria-label="Park counts">
-          <a href="#log" aria-current={view !== "past" ? "page" : undefined}>
+          <a href="#log" aria-current={view !== "past" ? "page" : undefined}
+            onClick={() => { if (view === "past") trackAction("log_open"); }}>
             <Icon name="log" /> Log a visit
           </a>
-          <a href="#past" aria-current={view === "past" ? "page" : undefined}>
+          <a href="#past" aria-current={view === "past" ? "page" : undefined}
+            onClick={() => { if (view !== "past") trackAction("past_open"); }}>
             <Icon name="chart" /> Past Days
           </a>
         </nav>
@@ -106,7 +108,7 @@ export default function ParkApp() {
           <p><Icon name="lock" size={15} /> Notes, contact details, and location stay private.</p>
           <div className="foot-links">
             <a href="https://www.savebayfrontdogpark.org/" target="_blank" rel="noopener noreferrer"
-              aria-label="Save Bayfront Dog Park (opens in a new tab)">
+              aria-label="Save Bayfront Dog Park (opens in a new tab)" onClick={() => trackAction("park_link")}>
               Save Bayfront Dog Park <Icon name="external" size={15} />
             </a>
             <span aria-hidden="true" />
@@ -115,11 +117,13 @@ export default function ParkApp() {
           <div className="foot-links">
             <a className="github-link" href="https://github.com/PlatosTwin/bayfront-app"
               target="_blank" rel="noopener noreferrer" title="View source on GitHub"
-              aria-label="View Bayfront Park Count on GitHub (opens in a new tab)">
+              aria-label="View Bayfront Park Count on GitHub (opens in a new tab)"
+              onClick={() => trackAction("github_link")}>
               <Icon name="github" size={18} />
             </a>
             <span aria-hidden="true" />
-            <Link href="/admin" prefetch={false} className="admin-link">Admin</Link>
+            <Link href="/admin" prefetch={false} className="admin-link"
+              onClick={() => trackAction("admin_link")}>Admin</Link>
           </div>
         </footer>
       </div>
@@ -141,6 +145,7 @@ function LogForm({ onNewVisit, draft, setDraft }: {
   const { people, peopleWithDogs: withDogs, dogs } = counts;
   const [countHint, setCountHint] = useState("");
   const [notes, setNotes] = useState("");
+  const notesBefore = useRef("");
   const [panel, setPanel] = useState<"notes" | "contact" | null>(null);
   const testVisit = notes.includes(TEST_VISIT_MARKER);
   const [photos, setPhotos] = useState<VisitPhotos>({ files: [], shared: false, busy: false });
@@ -200,13 +205,16 @@ function LogForm({ onNewVisit, draft, setDraft }: {
     setDraft(true);
     locationRequest.current?.abort();
     if (loc.kind === "on" || loc.kind === "asking") {
+      trackAction(loc.kind === "on" ? "location_off" : "location_canceled");
       setLoc({ kind: "off" });
     } else {
+      trackAction(loc.kind === "error" ? "location_retry" : "location_on");
       const request = new AbortController();
       locationRequest.current = request;
       setLoc({ kind: "asking" });
       const finish = (result: LocationResult) => {
         setLoc(result);
+        trackAction(result.kind === "on" ? "location_shared" : `location_${result.reason}`);
         if (result.kind === "error") reportClientIssue(`location_${result.reason}`);
       };
       try {
@@ -226,6 +234,7 @@ function LogForm({ onNewVisit, draft, setDraft }: {
     const email = String(details.get("email") ?? "").trim();
 
     function invalid(field: string, message: string) {
+      trackAction("save_invalid");
       setError({ field, message });
       const input = form.elements.namedItem(field) as HTMLElement;
       if (field === "email") setPanel("contact");
@@ -267,6 +276,7 @@ function LogForm({ onNewVisit, draft, setDraft }: {
           : { body: entry, headers: { "content-type": "application/json" } }),
       });
       if (!res.ok) {
+        trackAction("save_failed");
         const j = await res.json().catch(() => ({}));
         setError({ message: j.error ?? "We couldn’t save your count. Please try again." });
         setStatus("idle");
@@ -276,6 +286,7 @@ function LogForm({ onNewVisit, draft, setDraft }: {
       setDraft(false);
       if (currentView() === "log") window.scrollTo(0, 0);
     } catch {
+      trackAction("save_failed");
       reportClientIssue(photos.files.length ? "upload_network" : "report_network");
       setError({ message: "We couldn’t save your count. Check your connection and try again." });
       setStatus("idle");
@@ -293,8 +304,8 @@ function LogForm({ onNewVisit, draft, setDraft }: {
         {photos.files.length > 0 && (
           <p>{plural(photos.files.length, "photo")} {photos.shared && !testVisit ? "shared in Past Days" : "saved for organizers only"}</p>
         )}
-        <button className="btn primary" onClick={onNewVisit}>Log another visit</button>
-        <a className="btn" href="#past">See past days</a>
+        <button className="btn primary" onClick={() => { trackAction("visit_again"); onNewVisit(); }}>Log another visit</button>
+        <a className="btn" href="#past" onClick={() => trackAction("past_open")}>See past days</a>
       </section>
     );
   }
@@ -303,6 +314,11 @@ function LogForm({ onNewVisit, draft, setDraft }: {
   const edit = () => {
     setDraft(true);
     setError(null);
+  };
+  const togglePanel = (name: "notes" | "contact") => {
+    if (panel && panel !== name) trackAction(`${panel}_close`);
+    trackAction(panel === name ? `${name}_close` : `${name}_open`);
+    setPanel(panel === name ? null : name);
   };
   const updateCount = (name: CountName, value: React.SetStateAction<number>, hint = "") => {
     edit();
@@ -319,7 +335,7 @@ function LogForm({ onNewVisit, draft, setDraft }: {
             <label className="picker date">
               <span><Icon name="calendar" size={15} /> Date</span>
               <Icon name="down" size={14} />
-              <select name="date" value={date} onChange={e => setDate(e.target.value)}
+              <select name="date" value={date} onChange={e => { trackAction("date_change"); setDate(e.target.value); }}
                 aria-invalid={fieldError("date")} aria-describedby={fieldError("date") ? "error" : undefined}>
                 {expired && <option value={date} disabled>{shortDate(date)}</option>}
                 {Array.from({ length: LIMITS.daysBack + 1 }, (_, i) => {
@@ -358,12 +374,12 @@ function LogForm({ onNewVisit, draft, setDraft }: {
         <section className="card extras" aria-label="Optional details">
           <PhotoPicker value={photos} testVisit={testVisit} onChange={next => { edit(); setPhotos(next); }} />
           <button type="button" className="extra-button" aria-controls="visit-notes" aria-expanded={panel === "notes"}
-            onClick={() => setPanel(panel === "notes" ? null : "notes")}>
+            onClick={() => togglePanel("notes")}>
             <Icon name="note" size={19} /> {testVisit ? "Test visit" : "Visit notes"}
             <Icon name={notes.trim() && panel !== "notes" ? "check" : "down"} size={15} />
           </button>
           <button type="button" className="extra-button" aria-controls="contact-info" aria-expanded={panel === "contact"}
-            onClick={() => setPanel(panel === "contact" ? null : "contact")}>
+            onClick={() => togglePanel("contact")}>
             <Icon name={loc.kind === "on" ? "pin" : "user"} size={19} />
             {loc.kind === "on" && panel !== "contact" ? "Location attached" : "Contact & location"}
             <Icon name="down" size={15} />
@@ -371,7 +387,10 @@ function LogForm({ onNewVisit, draft, setDraft }: {
           <div className="contact" id="visit-notes" hidden={panel !== "notes"}>
             <label className="field">
               What did you notice?
-              <textarea name="notes" rows={3} value={notes} onChange={e => {
+              <textarea name="notes" rows={3} value={notes}
+                onFocus={() => { notesBefore.current = notes; }}
+                onBlur={() => { if (notes.trim() && notes !== notesBefore.current) trackAction("notes_written"); }}
+                onChange={e => {
                 const text = e.target.value;
                 setNotes(text);
                 if (photos.shared && text.includes(TEST_VISIT_MARKER))
@@ -612,6 +631,7 @@ function PastDays() {
   }, [attempt]);
 
   const retry = () => {
+    trackAction("past_retry");
     setError(null);
     setData(null);
     setAttempt((n) => n + 1);
@@ -634,7 +654,7 @@ function PastDays() {
         <div className="badge"><Icon name="chart" size={28} /></div>
         <h2>No recent counts</h2>
         <p>No one has logged a visit in the last 30 days.</p>
-        <a className="btn primary" href="#log">Log a visit</a>
+        <a className="btn primary" href="#log" onClick={() => trackAction("log_open")}>Log a visit</a>
       </section>
     );
   }
@@ -658,6 +678,10 @@ function Chart({ data, metric, setMetric, selected, select }: {
   selected: string | null; select: (date: string | null) => void;
 }) {
   const [preview, setPreview] = useState<string | null>(null);
+  const changeMetric = (next: Metric) => {
+    if (next !== metric) trackAction(next === "peakPeople" ? "chart_people" : "chart_dogs");
+    setMetric(next);
+  };
   const byDate = new Map(data.days.map(d => [d.date, d]));
   const dates = Array.from({ length: 14 }, (_, i) => addDays(data.today, i - 13));
   const max = Math.max(1, ...dates.map(d => byDate.get(d)?.[metric] ?? 0));
@@ -675,8 +699,8 @@ function Chart({ data, metric, setMetric, selected, select }: {
           <p className="hint">Highest count in one visit</p>
         </div>
         <div className="metrics" role="group" aria-label="Show daily peaks for">
-          <button aria-pressed={metric === "peakPeople"} onClick={() => setMetric("peakPeople")}>People</button>
-          <button aria-pressed={metric === "peakDogs"} onClick={() => setMetric("peakDogs")}>Dogs</button>
+          <button aria-pressed={metric === "peakPeople"} onClick={() => changeMetric("peakPeople")}>People</button>
+          <button aria-pressed={metric === "peakDogs"} onClick={() => changeMetric("peakDogs")}>Dogs</button>
         </div>
       </div>
       {reports ? (
@@ -707,6 +731,7 @@ function Chart({ data, metric, setMetric, selected, select }: {
                   onBlur={() => setPreview(null)}
                   onClick={() => {
                     setPreview(null);
+                    trackAction(date === selected ? "chart_clear" : "chart_day");
                     select(date === selected ? null : date);
                   }}>
                   <span className="bar" style={{ height: `${100 * (count ?? 0) / max}%` }}>
@@ -731,7 +756,7 @@ function Chart({ data, metric, setMetric, selected, select }: {
             <span>{peakLabel(active, metric)} · {fmtRange(peak.start, peak.end)}</span>
           ) : reports ? <span>Select a day to see its reports.</span> : null}
         </div>
-        {selected && <button type="button" onClick={() => select(null)}>All days <Icon name="close" size={16} /></button>}
+        {selected && <button type="button" onClick={() => { trackAction("chart_clear"); select(null); }}>All days <Icon name="close" size={16} /></button>}
       </div>
     </section>
   );
@@ -749,7 +774,7 @@ function DayCard({ day, today, metric, selected }: {
     <section className={`card day-card${selected ? " selected" : ""}`}>
       <h2>
         <button className="day-head" aria-expanded={!collapsed}
-          aria-controls={`reports-${day.date}`} onClick={() => setCollapsed(!collapsed)}>
+          aria-controls={`reports-${day.date}`} onClick={() => { trackAction("day_toggle"); setCollapsed(!collapsed); }}>
           <span>
             <span className="day-long">{title}</span>
             <span className="day-short">{fmtDate(day.date, { weekday: "short" })}</span>,{" "}
@@ -797,7 +822,7 @@ function DayCard({ day, today, metric, selected }: {
                   <span><b>{entry.peopleWithDogs}</b> with dogs</span>
                   <span><b>{entry.dogs}</b> {entry.dogs === 1 ? "dog" : "dogs"}</span>
                 </div>
-                {!!entry.photos?.length && <PhotoGrid photos={entry.photos} />}
+                {!!entry.photos?.length && <PhotoGrid photos={entry.photos} onOpen={() => trackAction("shared_photo_open")} />}
               </li>
             );
           })}

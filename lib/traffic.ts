@@ -1,5 +1,6 @@
 import "server-only";
 import { userAgent } from "next/server";
+import { ACTION_BATCH, isAction, type Action, type ActionRow } from "./actions";
 import type { Query } from "./db";
 import { platform } from "./monitor";
 import { addDays, parkToday } from "./park";
@@ -8,7 +9,7 @@ import { addDays, parkToday } from "./park";
 const KEEP_DAYS = 730;
 
 type Visit = { id: string; qr: boolean };
-type Stage = "open" | "start" | "save" | "test";
+type Stage = "open" | "start" | "save" | "test" | "actions";
 
 export function visitInfo(value: unknown): Visit | null {
   if (!value || typeof value !== "object") return null;
@@ -106,6 +107,38 @@ export async function recordVisit(
     clean(version), clean(device.vendor), clean(model), clean(browser.name), clean(browser.version),
     clean(agent, 500), place(request, "country"), place(request, "country-region"), place(request, "city"),
     details && JSON.stringify(details)]);
+}
+
+type Tap = { action: Action; ago: number };
+
+export function visitActions(value: unknown): Tap[] {
+  if (!Array.isArray(value)) return [];
+  return value.slice(0, ACTION_BATCH).flatMap(item => {
+    if (!isAction(item?.action) || !Number.isFinite(item.ago)) return [];
+    // The phone sends an age, so a wrong clock cannot shift the time.
+    return [{ action: item.action, ago: Math.round(Math.min(Math.max(item.ago, 0), 86_400_000)) }];
+  });
+}
+
+// Save the visit first. Its open event may still be on the way.
+export async function recordActions(q: Query, visit: Visit, taps: Tap[], request: Request) {
+  await recordVisit(q, visit, "actions", request);
+  await q(`insert into visit_actions (visit_id, action, happened_at)
+    select $1::uuid, tap.action, now() - tap.ago * interval '1 millisecond'
+    from jsonb_to_recordset($2::text::jsonb) as tap(action text, ago integer)
+    where (select count(*) from visit_actions where visit_id = $1::uuid) < 500`,
+  [visit.id, JSON.stringify(taps)]);
+}
+
+export async function actionStats(q: Query) {
+  const today = parkToday();
+  const rows = await q(`select opened_on::text as day, action, count(distinct visit_id)::int as visits,
+      count(*)::int as times
+    from visit_actions join site_visits on site_visits.id = visit_id
+    where opened_on between $1 and $2 and (not test or reports > 0)
+    group by opened_on, action order by opened_on desc, action`,
+  [addDays(today, -29), today]);
+  return rows.filter(row => isAction(row.action)) as ActionRow[];
 }
 
 export async function visitStats(q: Query) {

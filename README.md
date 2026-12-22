@@ -28,7 +28,7 @@ Sign in to [Admin](https://bayfront-app.vercel.app/admin) to review counts and s
 | Reports | All reports, including labeled tests and private photos. Expand a report to see contact details and flags. |
 | Coverage | Days and hours with few observations in the last 30 days. A cell counts distinct dates with any overlap in that hour. A dash means no observation. |
 | Data quality | Location and count flags, plus possible duplicates with the same visit date, times, and counts. Open a report to check it. Flags leave reports intact. |
-| Activity | Visits, starts, completions, and trends by source, device type, and operating system. A visit with multiple saves counts as one completion. |
+| Activity | Visits, starts, completions, and trends by source, device type, and operating system. It also shows how often people used the main controls, except the count buttons. A visit with multiple saves counts as one completion. |
 | Feedback | Filter by category or status. Mark messages read or unread, resolve them, or reopen them. Status is shared across organizers. Resolving also marks a message read. |
 | System health | Check database response time and review issues by category, browser, and operating system. The dot turns amber for server errors recorded in the last hour. |
 
@@ -41,7 +41,9 @@ A random ID in session storage groups activity in one browser tab until 30 minut
 - approximate country, region, and city, which Vercel derives from the connection;
 - language, time zone, screen and window size, pixel ratio, touch points, connection type, color scheme, whether the site was opened from the home screen, and the referring site’s host name.
 
-Details a browser does not share stay empty. iPhones never share their model, and some browsers report an older, fixed system version. The table contains no contact details, IP address, precise location, or report IDs. Admin shows the last 30 days. The table keeps visits for two years, and the next activity event deletes older ones. Counts are approximate because browsers can block tracking or clear storage.
+A second table, `visit_actions`, stores the time of each action from a [fixed list](lib/actions.ts), such as opening Past Days, selecting a chart day, or a failed save. It never stores typed text, counts, visit dates or times, or photos. A visit keeps about 500 actions at most, and they are deleted with it.
+
+Details a browser does not share stay empty. iPhones never share their model, and some browsers report an older, fixed system version. The tables contain no contact details, IP address, precise location, or report IDs. Admin shows the last 30 days. The tables keep visits for two years, and the next activity event deletes older ones. Counts are approximate because browsers can block tracking or clear storage.
 
 To **log a test visit**, enter `##314##` in **Visit notes** and confirm the button reads **Save test visit**. The visit and its photos stay out of public results. Admin labels it **Test data**. Filter the reports CSV to `is_test = false` before analyzing counts. Tests still use storage and count toward submission limits.
 

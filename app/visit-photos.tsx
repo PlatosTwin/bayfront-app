@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { LIMITS } from "@/lib/park";
+import { trackAction } from "@/lib/browser-visit";
 import { reportClientIssue } from "@/lib/client-errors";
 import { Icon } from "./icons";
 
@@ -56,11 +57,13 @@ export function PhotoPicker({ value, testVisit, onChange }: {
   }, [files.length, message]);
 
   async function add(event: React.ChangeEvent<HTMLInputElement>) {
+    const taken = event.currentTarget === camera.current;
     const selection = Array.from(event.currentTarget.files ?? []);
     event.currentTarget.value = ""; // Let the user choose the same photo again.
     if (!selection.length || busy) return;
     const remaining = LIMITS.photos - files.length;
     if (selection.length > remaining) {
+      trackAction("photo_limit");
       setMessage(`Choose up to ${remaining} ${files.length ? "more " : ""}${remaining === 1 ? "photo" : "photos"}.`);
       return;
     }
@@ -72,15 +75,18 @@ export function PhotoPicker({ value, testVisit, onChange }: {
       try {
         added.push(await preparePhoto(file));
       } catch {
+        trackAction("photo_unreadable");
         reportClientIssue("photo_processing");
         setMessage("Some photos couldn’t be added. Try a smaller photo or a JPEG.");
       }
     }
+    if (added.length) trackAction(taken ? "photo_taken" : "photos_chosen");
     // A test marker can switch sharing off while the phone prepares the files.
     onChange(current => ({ ...current, files: [...current.files, ...added], busy: false }));
   }
 
   function remove(index: number) {
+    trackAction("photo_removed");
     setMessage("");
     const next = files.filter((_, i) => i !== index);
     onChange({ ...value, files: next, shared: next.length > 0 && shared });
@@ -91,10 +97,10 @@ export function PhotoPicker({ value, testVisit, onChange }: {
       <fieldset className="photo-actions" aria-label="Optional visit photos" disabled={busy || full}>
         <input ref={camera} type="file" accept="image/*" capture="environment" hidden onChange={add} />
         <input ref={library} type="file" accept="image/*" multiple hidden onChange={add} />
-        <button type="button" className="take-photo" onClick={() => camera.current?.click()}>
+        <button type="button" className="take-photo" onClick={() => { trackAction("camera_open"); camera.current?.click(); }}>
           <Icon name="camera" size={19} /> Take photo
         </button>
-        <button type="button" onClick={() => library.current?.click()}>
+        <button type="button" onClick={() => { trackAction("library_open"); library.current?.click(); }}>
           <Icon name="image" size={19} /> Add photos
         </button>
       </fieldset>
@@ -105,12 +111,15 @@ export function PhotoPicker({ value, testVisit, onChange }: {
         {message && <p role="alert" className="error">{message}</p>}
         {files.length > 0 && (
           <div className="attachments">
-            <PhotoGrid photos={files} onRemove={remove} />
+            <PhotoGrid photos={files} onRemove={remove} onOpen={() => trackAction("draft_photo_open")} />
             <div className="switch-row">
               <span id="share-label">{one ? "Make photo public" : "Make photos public"}</span>
               <button type="button" role="switch" disabled={testVisit} aria-checked={shared && !testVisit}
                 aria-labelledby="share-label" aria-describedby="share-hint"
-                onClick={() => onChange({ ...value, shared: !shared })} />
+                onClick={() => {
+                  trackAction(shared ? "photos_private" : "photos_public");
+                  onChange({ ...value, shared: !shared });
+                }} />
             </div>
             <p className="hint" id="share-hint">
               {testVisit ? "Test photos are always private." : shared
@@ -157,8 +166,9 @@ function PhotoImage({ photo, small = false }: { photo: Photo; small?: boolean })
   );
 }
 
-export function PhotoGrid({ photos, onRemove }: {
-  photos: Photo[]; onRemove?: (i: number) => void;
+// Admin uses this grid too, so only the public page passes onOpen to record a tap.
+export function PhotoGrid({ photos, onRemove, onOpen }: {
+  photos: Photo[]; onRemove?: (i: number) => void; onOpen?: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const swipe = useRef<{ x: number; y: number } | null>(null);
@@ -175,7 +185,7 @@ export function PhotoGrid({ photos, onRemove }: {
         {photos.map((photo, i) => (
           <div className="photo-tile" key={typeof photo === "string" ? photo : i}>
             <button type="button" aria-label={`View photo ${i + 1} of ${count}`}
-              onClick={() => { setIndex(i); dialog.current?.showModal(); }}>
+              onClick={() => { onOpen?.(); setIndex(i); dialog.current?.showModal(); }}>
               <PhotoImage photo={photo} small />
             </button>
             {onRemove && (
