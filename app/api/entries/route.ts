@@ -188,9 +188,9 @@ export async function POST(req: Request) {
   const visit = visitInfo(body.visit);
   const stage = notes?.includes(TEST_VISIT_MARKER) ? "test" : "save";
   if (visit) after(() => recordVisit(q, visit, stage, req));
-  after(() => alertReport({
-    date, start, end, people, withDogs, dogs, photos: photos.length > 0,
-    details: !!(notes || name || email || phone) || lat !== null, test: stage === "test",
+  after(() => alertReport(q, {
+    date, today: date === today, start, end, people, withDogs, dogs, test: stage === "test",
+    has: { photos: photos.length > 0, notes: !!notes, name: !!name, email: !!email, phone: !!phone, location: lat !== null },
   }));
   return Response.json({ ok: true }, { status: 201 });
 }

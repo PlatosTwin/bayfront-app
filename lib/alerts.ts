@@ -1,4 +1,6 @@
 import "server-only";
+import type { Query } from "./db";
+import { dayTotals } from "./insights";
 import { writeDiagnostic } from "./monitor";
 import { reportEmail, type ReportSummary } from "./report-email";
 
@@ -27,8 +29,11 @@ async function sendAlert(subject: string, lines: string[], html?: (admin?: strin
   await writeDiagnostic("alert_failed");
 }
 
-export function alertReport(report: ReportSummary) {
-  const { subject, lines, html } = reportEmail(report);
+export async function alertReport(q: Query, report: ReportSummary) {
+  if (!process.env.RESEND_API_KEY || !process.env.ALERT_EMAIL) return;
+  // The report is already saved, so the day's totals include it. Send without them if this fails.
+  const totals = await dayTotals(q, report.date).catch(() => null);
+  const { subject, lines, html } = reportEmail(report, totals);
   return sendAlert(subject, lines, html);
 }
 
