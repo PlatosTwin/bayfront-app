@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { FEEDBACK_TYPES, LIMITS } from "@/lib/park";
-import { trackAction } from "@/lib/browser-visit";
+import { browserVisit, trackAction } from "@/lib/browser-visit";
 import { reportClientIssue } from "@/lib/client-errors";
 import { Icon } from "./icons";
 
@@ -22,7 +22,9 @@ export default function Feedback() {
       const response = await fetch("/api/feedback", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ category: fields.get("category"), message, email: fields.get("email") }),
+        body: JSON.stringify({
+          category: fields.get("category"), message, email: fields.get("email"), visit: browserVisit("touch"),
+        }),
       });
       if (response.ok) {
         trackAction("feedback_sent");

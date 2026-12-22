@@ -35,8 +35,8 @@ const SCHEMA = [
     flags text[] not null default '{}'
   )`,
   `create index if not exists entries_visit_date on entries (visit_date)`,
-  // The browser session that sent the report. No foreign key: the report is saved
-  // before its session row, and must outlive it.
+  // The browser session that sent the report or feedback. No foreign key: the row
+  // can be saved before its session row, and must outlive it.
   `alter table entries add column if not exists notes text,
       add column if not exists site_visit_id uuid`,
   `create table if not exists feedback (
@@ -49,7 +49,8 @@ const SCHEMA = [
   )`,
   `create index if not exists feedback_ip_created on feedback (ip_hash, created_at)`,
   `alter table feedback add column if not exists is_read boolean not null default false,
-      add column if not exists resolved boolean not null default false`,
+      add column if not exists resolved boolean not null default false,
+      add column if not exists site_visit_id uuid`,
   `create index if not exists entries_ip_created on entries (ip_hash, created_at)`,
   `create table if not exists site_visits (
     id uuid primary key,

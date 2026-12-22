@@ -49,7 +49,7 @@ A second table, `visit_actions`, stores the time of each action from a [fixed li
 
 Details a browser does not share stay empty. iPhones never share their model, and some browsers report an older, fixed system version. The tables contain no contact details, IP address, or precise location. Admin shows the last 30 days. The tables keep visits for two years, and the next activity event deletes older ones. Counts are approximate because browsers can block tracking or clear storage.
 
-Each report stores the ID of the session that sent it in `entries.site_visit_id`. This ties a report, including any name and contact details, to that session’s device, city, and actions. The link is empty for older reports and when the browser sends no ID. It appears only in the database, never in the public pages, Admin, or the CSV. To list the actions behind report 42:
+Each report and feedback message stores the ID of the session that sent it in a `site_visit_id` column. This ties it, including any name and contact details, to that session’s device, city, and actions. The link is empty for older rows and when the browser sends no ID. It appears only in the database, never in the public pages, Admin, or the CSV. To list the actions behind report 42:
 
 ```sql
 select a.happened_at, a.action
@@ -58,6 +58,8 @@ join visit_actions a on a.visit_id = e.site_visit_id
 where e.id = 42
 order by a.happened_at, a.id;
 ```
+
+For a feedback message, use `feedback` in place of `entries`.
 
 **Email alerts** go to one organizer address for each new report and feedback message. Report alerts open with the day so far: the number of reports, peak people, and peak dogs, including the new report but not test reports. A report for an earlier date shows that date’s totals instead. They then show the visit date and time, the counts, and a yes or no for photos, notes, name, email, phone, and location. Feedback alerts include the feedback text. The name and contact fields, visit notes, and location stay in Admin. Feedback text is sent as written. Set the keys for Production only. Resend’s free plan stops at 100 emails a day, and alerts past a limit are not sent later. Test visits also send an alert, labeled **Test report**. A failed alert never blocks a submission and appears in System health.
 

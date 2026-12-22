@@ -178,17 +178,25 @@ test("notes stay private even when photos are public", async () => {
 
 test("feedback is private, validates messages, and never adds a visit", async () => {
   const before = await history();
-  const submit = (category, message, email = "") => fetch(origin + "/api/feedback", {
+  const submit = (category, message, email = "", visit) => fetch(origin + "/api/feedback", {
     method: "POST", headers: { "content-type": "application/json" },
-    body: JSON.stringify({ category, message, email }),
+    body: JSON.stringify({ category, message, email, visit }),
   });
   assert.equal((await submit("Unknown", "Not valid")).status, 400);
   assert.equal((await submit("Issue", "   ")).status, 400);
   assert.equal((await submit("Feedback", "hello", "invalid")).status, 400);
   assert.equal((await submit("Idea", "a".repeat(1501))).status, 400);
   assert.equal((await submit("Idea", "A park idea", "private@example.org")).status, 201);
-  assert.equal((await submit("Issue", "=private")).status, 201);
-  assert.equal((await submit("Feedback", "Thanks!")).status, 201);
+  // Each message keeps its session. A missing or malformed ID never blocks one.
+  const visit = { id: randomUUID(), qr: false };
+  assert.equal((await submit("Issue", "=private", "", visit)).status, 201);
+  assert.equal((await submit("Feedback", "Thanks!", "", { id: "nope", qr: false })).status, 201);
+  const q = await globalThis.__bayfrontDb;
+  assert.deepEqual(await q("select message, site_visit_id from feedback order by id"), [
+    { message: "A park idea", site_visit_id: null },
+    { message: "=private", site_visit_id: visit.id },
+    { message: "Thanks!", site_visit_id: null },
+  ]);
   assert.deepEqual(await history(), before);
   const url = origin + "/api/export?type=feedback";
   assert.equal((await fetch(url)).status, 401);
@@ -196,6 +204,12 @@ test("feedback is private, validates messages, and never adds a visit", async ()
   assert.match(csv, /A park idea/);
   assert.match(csv, /"'=private"/);
   assert.doesNotMatch(csv, /Not valid|ip_hash/);
+  const login = await auth("POST", password);
+  const cookie = login.headers.get("set-cookie").split(";")[0];
+  const inbox = await (await fetch(origin + "/api/admin?view=feedback", { headers: { cookie } })).text();
+  assert.match(inbox, /=private/);
+  assert.ok(!csv.includes(visit.id) && !inbox.includes(visit.id));
+  await auth("DELETE", null, cookie);
 });
 
 function auth(method, pass, cookie = "", site = origin) {
