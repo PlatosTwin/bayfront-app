@@ -759,6 +759,37 @@ test("a location denial stops immediately and a timeout can use approximate loca
   assert.equal(value.reason, "unsupported");
 });
 
+test("contact details and the location choice carry over on the device until forgotten", async t => {
+  const { recall, remember, forget } = await import("../lib/remembered.ts");
+  const previous = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  t.after(() => previous ? Object.defineProperty(globalThis, "localStorage", previous) : delete globalThis.localStorage);
+  const use = value => Object.defineProperty(globalThis, "localStorage", { configurable: true, value });
+  const empty = { name: "", email: "", phone: "", location: false };
+  const store = new Map();
+  use({
+    getItem: key => store.get(key) ?? null, setItem: (key, value) => store.set(key, value),
+    removeItem: key => store.delete(key),
+  });
+  assert.deepEqual(recall(), empty);
+  assert.equal(remember({ name: " Sam ", email: "sam@example.org", phone: "" }), true);
+  assert.equal(remember({ location: true }), true);
+  assert.deepEqual(recall(), { name: "Sam", email: "sam@example.org", phone: "", location: true });
+  assert.equal(remember({ name: "", email: "", phone: "" }), true);
+  assert.deepEqual(recall(), { ...empty, location: true });
+  assert.equal(remember({ location: false }), false);
+  assert.equal(store.size, 0);
+  remember({ name: "Sam" });
+  forget();
+  assert.deepEqual(recall(), empty);
+  for (const bad of ["{", "null", "[]", '{"name":5,"location":"yes"}']) {
+    use({ getItem: () => bad });
+    assert.deepEqual(recall(), empty);
+  }
+  use(undefined);
+  assert.deepEqual(recall(), empty);
+  assert.equal(remember({ name: "Sam" }), false);
+});
+
 test("canceling location sharing ignores late permission and position callbacks", async () => {
   const { locate } = await import("../lib/locate.ts");
   const controller = new AbortController();

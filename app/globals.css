@@ -1068,7 +1068,7 @@ body:has(.feedback[open]) { overflow: hidden; }
 }
 .location-notice .hint { font-size: 14px; color: #594525; }
 .location-notice div { display: flex; align-items: center; gap: 12px; }
-.location-notice button {
+.location-notice button, .remembered button {
   min-height: 44px;
   flex-shrink: 0;
   color: var(--green);
@@ -1079,3 +1079,12 @@ body:has(.feedback[open]) { overflow: hidden; }
   font-weight: 650;
 }
 .location-notice span { font-size: 13px; color: var(--muted); }
+.remembered {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  margin-bottom: -8px;
+  border-top: 1px solid var(--line);
+}
