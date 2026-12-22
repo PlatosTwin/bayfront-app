@@ -177,14 +177,49 @@
 .text-action span { font-size: 18px; }
 .text-action:disabled { opacity: .5; }
 .admin-select {
+  appearance: none;
   min-height: 40px;
+  max-width: 100%;
   border-radius: 10px;
-  border: 1px solid var(--line);
-  padding: 0 12px;
+  border: 1px solid var(--edge);
+  padding: 0 36px 0 14px;
   font-size: 14px;
   font-weight: 550;
-  background: #f6f9f5;
+  text-overflow: ellipsis;
+  background: var(--card) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23185844' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") right 12px center / 16px no-repeat;
   color: var(--green);
+}
+.admin-select:focus-visible { outline-width: 2px; outline-offset: 1px; }
+/* Phones keep their own picker. Desktop browsers that allow it get a matching menu. */
+@supports (appearance: base-select) {
+  @media (hover: hover) and (pointer: fine) {
+    .admin-select, .admin-select::picker(select) { appearance: base-select; }
+    .admin-select { min-width: 152px; align-items: center; }
+    .admin-select::picker-icon { display: none; }
+    .admin-select::picker(select) {
+      position-try-order: normal;
+      margin-block: 6px;
+      padding: 5px;
+      border: 1px solid var(--edge);
+      border-radius: 12px;
+      background: var(--card);
+      box-shadow: 0 2px 5px #183d2812, 0 12px 28px -8px #183d2838;
+    }
+    .admin-select option {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+      min-height: 36px;
+      padding: 0 10px;
+      border-radius: 8px;
+      color: var(--ink);
+      font-weight: 450;
+    }
+    .admin-select option::checkmark { order: 1; content: "✓"; color: var(--green); }
+    .admin-select option:is(:hover, :focus-visible) { background: var(--tint); outline: none; }
+    .admin-select option:checked { color: var(--green); font-weight: 600; }
+  }
 }
 .admin-metrics {
   background: #edf3ed;
@@ -299,6 +334,7 @@
 .event-details b { color: var(--green); }
 @media (hover: hover) {
   .admin-nav button:hover, .text-action:hover { color: var(--deep); }
+  .admin-select:hover { border-color: #7eab92; }
   .text-action:hover { text-decoration: underline; text-underline-offset: 4px; }
   .admin-nav button:not([aria-pressed=true]):hover { border-color: #7eab92; }
   .heat button:hover { outline: 2px solid var(--deep); outline-offset: 1px; }

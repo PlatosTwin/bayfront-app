@@ -16,7 +16,11 @@ Neighbors count people and dogs at Bayfront Park in Mill Valley, California. No 
 
 **Photos start private.** Turning on **Make photos public** shares every photo on that visit. Public links keep working after the visit leaves Past Days. The app strips original filenames and embedded metadata, including GPS tags. People and places in the image remain visible.
 
-**Only organizers can see notes, contact details, location, and feedback.** Sharing location is optional and helps organizers check the distance from the park. Send **Feedback** from either tab without losing your draft.
+**Only organizers can see notes, contact details, location, and feedback.** Sharing location is optional and helps organizers check the distance from the park.
+
+**Your device remembers your contact details.** After you save a visit, the browser keeps your name, email, and phone number for the next one. It also keeps your choice to share location, never the location itself. If you shared last time, the first tap in the form attaches your current location. Tap **Forget** under **Contact & location** to clear all of this.
+
+Send **Feedback** from either tab without losing your draft.
 
 ## For organizers
 
