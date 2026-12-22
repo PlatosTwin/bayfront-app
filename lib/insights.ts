@@ -32,6 +32,14 @@ export async function overview(q: Query, today: string): Promise<Overview> {
   return { days, latest: (latest[0] as Submission | undefined) ?? null };
 }
 
+export type DayTotals = { reports: number; people: number | null; dogs: number | null };
+
+export async function dayTotals(q: Query, day: string) {
+  const [row] = await q(`select count(*)::int as reports, max(people) as people, max(dogs) as dogs
+    from entries where ${inPeriod}`, [TEST_VISIT_MARKER, day, day]);
+  return row as DayTotals;
+}
+
 export type Coverage = {
   weekdays: { weekday: number; days: number; hours: number[] }[];
   daysCovered: number;

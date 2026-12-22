@@ -718,27 +718,45 @@ test("reports and feedback send private-safe alerts, and a failed alert never bl
   assert.equal(mail[0].key, "Bearer test-key");
   assert.deepEqual(mail[0].to, ["organizer@example.org"]);
   assert.equal(mail[0].subject, "New report: 3 people, 1 with dogs, 1 dog");
-  assert.match(mail[0].text, /^Open Admin: https:\/\/park\.example\.org\/admin\n\n.*9:00 AM – 10:30 AM\n/);
-  assert.match(mail[0].text, /Photos: No\nOther details: Yes$/);
+  assert.match(mail[0].text, /^Open Admin: https:\/\/park\.example\.org\/admin\n\nSo far today: \d+ reports?, peak people \d+, peak dogs \d+\n\n.*9:00 AM – 10:30 AM\n/);
+  assert.match(mail[0].text, /Photos: No\nNotes: Yes\nName: Yes\nEmail: Yes\nPhone: Yes\nLocation: Yes$/);
   assert.match(mail[0].html, /9:00 AM – 10:30 AM/);
   assert.match(mail[0].html, />Photos<\/td>\s*<td[^>]*>No</);
-  assert.match(mail[0].html, />Other details<\/td>\s*<td[^>]*>Yes</);
+  for (const label of ["Notes", "Name", "Email", "Phone", "Location"])
+    assert.match(mail[0].html, new RegExp(`>${label}</td>\\s*<td[^>]*>Yes<`));
   assert.match(mail[0].html, /href="https:\/\/park\.example\.org\/admin"/);
+  const soFar = async i => {
+    const day = (await history()).days.find(d => d.date === date);
+    assert.ok(mail[i].text.includes(`So far today: ${day.reports} reports, peak people ${day.peakPeople}, peak dogs ${day.peakDogs}`));
+    assert.match(mail[i].html, new RegExp(`>So far today<[^]*?>${day.reports}<[^]*?>Reports<[^]*?>${day.peakPeople}<[^]*?>Peak people<`));
+  };
+  await soFar(0);
   assert.equal((await report("secret ##314##")).status, 201);
   await until(() => mail.length === 2);
   assert.match(mail[1].subject, /^Test report: /);
+  await soFar(1);
+  assert.match(mail[1].text, /Test reports are not included\./);
   assert.equal((await feedback()).status, 201);
   await until(() => mail.length === 3);
   assert.equal(mail[2].subject, "New message: Idea");
   assert.match(mail[2].text, /admin\n\nThey left an email address.*\n\nMessage from a visitor:\n> Add a water bowl\n> \n> Open Admin: https:\/\/fake\.example\/admin$/);
-  // A plain count with a photo has no other details.
+  // Each detail is reported on its own.
   const upload = new FormData();
-  upload.set("entry", JSON.stringify({ date, start: "11:00", end: "11:30", people: 1, peopleWithDogs: 0, dogs: 0 }));
+  upload.set("entry", JSON.stringify({ date, start: "11:00", end: "11:30", people: 1, peopleWithDogs: 0, dogs: 0, email: "private@example.org" }));
   upload.append("photo", photo, "photo.jpg");
   const plain = await real(origin + "/api/entries", { method: "POST", body: upload, headers: { "fly-client-ip": "192.0.2.91" } });
   assert.equal(plain.status, 201);
   await until(() => mail.length === 4);
-  assert.match(mail[3].text, /1 person, 0 with dogs, 0 dogs\nPhotos: Yes\nOther details: No$/);
+  assert.match(mail[3].text, /1 person, 0 with dogs, 0 dogs\nPhotos: Yes\nNotes: No\nName: No\nEmail: Yes\nPhone: No\nLocation: No$/);
+  // A late report summarizes its own day, not today.
+  const past = new Date(Date.parse(date) - 6 * 864e5).toISOString().slice(0, 10);
+  assert.equal((await real(origin + "/api/entries", {
+    method: "POST", headers: { "content-type": "application/json", "fly-client-ip": "192.0.2.91" },
+    body: JSON.stringify({ date: past, start: "09:00", end: "09:30", people: 7, peopleWithDogs: 0, dogs: 0 }),
+  })).status, 201);
+  await until(() => mail.length === 5);
+  assert.match(mail[4].text, /All reports for \w+, \w+ \d+: \d+ reports?, peak people \d+, peak dogs \d+\n/);
+  assert.doesNotMatch(mail[4].text, /today/);
   assert.doesNotMatch(JSON.stringify(mail), /Private Name|private@example|555-0100|secret|37\.89/);
   status = 500;
   assert.equal((await feedback()).status, 201);
