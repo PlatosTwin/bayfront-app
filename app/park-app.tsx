@@ -153,6 +153,8 @@ function LogForm({ onNewVisit, draft, setDraft }: {
   const [last] = useState(recall);
   const [contact, setContact] = useState<Contact>({ name: last.name, email: last.email, phone: last.phone });
   const [remembered, setRemembered] = useState(!!(last.name || last.email || last.phone || last.location));
+  const [cleared, setCleared] = useState(false);
+  const contactButton = useRef<HTMLButtonElement>(null);
   const hasContact = !!(contact.name.trim() || contact.email.trim() || contact.phone.trim());
   const [loc, setLoc] = useState<LocState>({ kind: "off" });
   // Share again once per visit if the last visit did, until the person decides otherwise.
@@ -180,6 +182,10 @@ function LogForm({ onNewVisit, draft, setDraft }: {
         setDate(current.date);
         setStart(current.start);
         setEnd(current.end);
+        // A tap can attach a location before any edit. Don't carry it into a new day.
+        locationRequest.current?.abort();
+        setLoc({ kind: "off" });
+        shareAgain.current = recall().location;
       }
     }
     if (status === "done" && currentView() === "past") {
@@ -245,9 +251,11 @@ function LogForm({ onNewVisit, draft, setDraft }: {
   // Wait for the first tap or typed change, so opening the page never asks for access.
   // Clicks end a press, so the browser's prompt can't interrupt a held count button.
   const resumeLocation = (e: React.SyntheticEvent) => {
-    if (!shareAgain.current || (e.target as HTMLElement).closest(".photo-actions, [type=submit]")) return;
+    // Don't cover the camera or a phone's date picker with the browser's prompt.
+    const skip = e.type === "click" ? ".photo-actions, [type=submit], select" : ".photo-actions";
+    if (!shareAgain.current || (e.target as HTMLElement).closest(skip)) return;
     shareAgain.current = false;
-    setDraft(true);
+    if (!recall().location) return; // Another tab may have turned it off.
     trackAction("location_remembered");
     requestLocation();
   };
@@ -258,6 +266,8 @@ function LogForm({ onNewVisit, draft, setDraft }: {
     locationRequest.current?.abort();
     forget();
     setRemembered(false);
+    setCleared(true);
+    contactButton.current?.focus({ preventScroll: true });
     setContact({ name: "", email: "", phone: "" });
     setLoc({ kind: "off" });
     setError(null);
@@ -415,7 +425,7 @@ function LogForm({ onNewVisit, draft, setDraft }: {
             <Icon name="note" size={19} /> {testVisit ? "Test visit" : "Visit notes"}
             <Icon name={notes.trim() && panel !== "notes" ? "check" : "down"} size={15} />
           </button>
-          <button type="button" className="extra-button" aria-controls="contact-info" aria-expanded={panel === "contact"}
+          <button type="button" ref={contactButton} className="extra-button" aria-controls="contact-info" aria-expanded={panel === "contact"}
             onClick={() => togglePanel("contact")}>
             <Icon name={loc.kind === "on" ? "pin" : "user"} size={19} />
             {panel === "contact" ? "Contact & location" : loc.kind === "on" ? "Location attached"
@@ -477,7 +487,8 @@ function LogForm({ onNewVisit, draft, setDraft }: {
               </>}
             </div>
             <div className="remembered">
-              <p className="hint">This device keeps these choices for your next visit.</p>
+              <p className="hint" role="status">{cleared && !remembered && !hasContact ? "Saved details cleared."
+                : "This device keeps these choices for your next visit."}</p>
               {remembered && <button type="button" onClick={forgetDetails}>Forget</button>}
             </div>
           </div>

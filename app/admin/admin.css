@@ -217,7 +217,8 @@
       font-weight: 450;
     }
     .admin-select option::checkmark { order: 1; content: "✓"; color: var(--green); }
-    .admin-select option:is(:hover, :focus-visible) { background: var(--tint); outline: none; }
+    .admin-select option:is(:hover, :focus-visible) { background: var(--tint); }
+    .admin-select option:focus-visible { outline: 2px solid var(--green); outline-offset: -2px; }
     .admin-select option:checked { color: var(--green); font-weight: 600; }
   }
 }

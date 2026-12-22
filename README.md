@@ -18,7 +18,7 @@ Neighbors count people and dogs at Bayfront Park in Mill Valley, California. No 
 
 **Only organizers can see notes, contact details, location, and feedback.** Sharing location is optional and helps organizers check the distance from the park.
 
-**Your device remembers your contact details.** After you save a visit, the browser keeps your name, email, and phone number for the next one. It also keeps your choice to share location, never the location itself. If you shared last time, the first tap in the form attaches your current location. Tap **Forget** under **Contact & location** to clear all of this.
+**Your device remembers your contact details.** After you save a visit, the browser keeps your name, email, and phone number for the next one. It keeps your choice to share location as soon as you make it, but never the location itself. If you shared last time, starting the form attaches your current location. Tap **Forget** under **Contact & location** to clear all of this.
 
 Send **Feedback** from either tab without losing your draft.
 

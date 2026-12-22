@@ -19,7 +19,7 @@ Design for one-handed use outdoors. Keep the time, counters, and **Save count** 
 - Type a count and hold **+** or **−**. Releasing or sliding off should stop it. Explain limits beside the counters and preserve the other values.
 - Try the camera and photo library. Make sure a tap to preview cannot remove a photo. Check that sharing starts off and resets after the last photo is removed.
 - Switch tabs, open feedback, and return to an unfinished visit. Keep the draft intact. A new visit should start with empty notes and photos. Name, email, and phone carry over from the last saved visit on that device.
-- Turn on location, save, and start another visit. Opening the page must not ask for access. The first tap in the form should attach a new location. **Forget** should clear the saved details, and turning location off should last into the next visit.
+- Turn on location, save, and start another visit. Opening the page must not ask for access. The first tap on a count should attach a new location. **Forget** should clear the saved details, and turning location off should last into the next visit.
 
 ### Past Days and Admin
 
