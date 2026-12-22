@@ -1,13 +1,14 @@
 import "server-only";
 import { writeDiagnostic } from "./monitor";
-import { fmtTime } from "./visit-time";
+import { reportEmail, type ReportSummary } from "./report-email";
 
 // Email the organizer through Resend. Leave out names, contact details, visit
 // notes, and location. Those stay in Admin.
-async function sendAlert(subject: string, lines: string[]) {
+async function sendAlert(subject: string, lines: string[], html?: (admin?: string) => string) {
   const key = process.env.RESEND_API_KEY, to = process.env.ALERT_EMAIL;
   if (!key || !to) return;
   const host = process.env.VERCEL_PROJECT_PRODUCTION_URL;
+  const admin = host && `https://${host}/admin`;
   try {
     const response = await fetch("https://api.resend.com/emails", {
       method: "POST",
@@ -16,7 +17,8 @@ async function sendAlert(subject: string, lines: string[]) {
         // Resend's own sender can only reach the address on the Resend account.
         from: process.env.ALERT_FROM || "Bayfront Park Count <onboarding@resend.dev>",
         to: [to], subject,
-        text: [...(host ? [`Open Admin: https://${host}/admin`, ""] : []), ...lines].join("\n"),
+        text: [...(admin ? [`Open Admin: ${admin}`, ""] : []), ...lines].join("\n"),
+        ...(html && { html: html(admin) }),
       }),
       signal: AbortSignal.timeout(8000),
     });
@@ -25,20 +27,9 @@ async function sendAlert(subject: string, lines: string[]) {
   await writeDiagnostic("alert_failed");
 }
 
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-
-export function alertReport(report: {
-  date: string; start: string; end: string; people: number; withDogs: number; dogs: number;
-  photos: number; test: boolean;
-}) {
-  const day = new Date(`${report.date}T12:00:00Z`)
-    .toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
-  const counts = `${plural(report.people, "person", "people")}, ${report.withDogs} with dogs, ${plural(report.dogs, "dog")}`;
-  return sendAlert(`${report.test ? "Test report" : "New report"}: ${counts}`, [
-    `${day}, ${fmtTime(report.start)} – ${fmtTime(report.end)}`,
-    counts,
-    ...(report.photos ? [plural(report.photos, "photo")] : []),
-  ]);
+export function alertReport(report: ReportSummary) {
+  const { subject, lines, html } = reportEmail(report);
+  return sendAlert(subject, lines, html);
 }
 
 export function alertFeedback(category: string, message: string, reply: boolean) {

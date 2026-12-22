@@ -719,6 +719,11 @@ test("reports and feedback send private-safe alerts, and a failed alert never bl
   assert.deepEqual(mail[0].to, ["organizer@example.org"]);
   assert.equal(mail[0].subject, "New report: 3 people, 1 with dogs, 1 dog");
   assert.match(mail[0].text, /^Open Admin: https:\/\/park\.example\.org\/admin\n\n.*9:00 AM – 10:30 AM\n/);
+  assert.match(mail[0].text, /Photos: No\nOther details: Yes$/);
+  assert.match(mail[0].html, /9:00 AM – 10:30 AM/);
+  assert.match(mail[0].html, />Photos<\/td>\s*<td[^>]*>No</);
+  assert.match(mail[0].html, />Other details<\/td>\s*<td[^>]*>Yes</);
+  assert.match(mail[0].html, /href="https:\/\/park\.example\.org\/admin"/);
   assert.equal((await report("secret ##314##")).status, 201);
   await until(() => mail.length === 2);
   assert.match(mail[1].subject, /^Test report: /);
@@ -726,6 +731,14 @@ test("reports and feedback send private-safe alerts, and a failed alert never bl
   await until(() => mail.length === 3);
   assert.equal(mail[2].subject, "New message: Idea");
   assert.match(mail[2].text, /admin\n\nThey left an email address.*\n\nMessage from a visitor:\n> Add a water bowl\n> \n> Open Admin: https:\/\/fake\.example\/admin$/);
+  // A plain count with a photo has no other details.
+  const upload = new FormData();
+  upload.set("entry", JSON.stringify({ date, start: "11:00", end: "11:30", people: 1, peopleWithDogs: 0, dogs: 0 }));
+  upload.append("photo", photo, "photo.jpg");
+  const plain = await real(origin + "/api/entries", { method: "POST", body: upload, headers: { "fly-client-ip": "192.0.2.91" } });
+  assert.equal(plain.status, 201);
+  await until(() => mail.length === 4);
+  assert.match(mail[3].text, /1 person, 0 with dogs, 0 dogs\nPhotos: Yes\nOther details: No$/);
   assert.doesNotMatch(JSON.stringify(mail), /Private Name|private@example|555-0100|secret|37\.89/);
   status = 500;
   assert.equal((await feedback()).status, 201);
