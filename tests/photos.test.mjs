@@ -683,6 +683,69 @@ test("taps are grouped into one request with the visit they belong to", async t 
   assert.notEqual(older.id, newer.id);
 });
 
+test("reports and feedback send private-safe alerts, and a failed alert never blocks a submission", async t => {
+  const real = globalThis.fetch, mail = [];
+  let status = 200;
+  t.mock.method(globalThis, "fetch", (url, options) => {
+    if (String(url) !== "https://api.resend.com/emails") return real(url, options);
+    mail.push({ key: options.headers.authorization, ...JSON.parse(options.body) });
+    return Promise.resolve(new Response("{}", { status }));
+  });
+  t.after(() => { for (const name of ["RESEND_API_KEY", "ALERT_EMAIL", "VERCEL_PROJECT_PRODUCTION_URL"]) delete process.env[name]; });
+  const until = async check => {
+    for (let i = 0; i < 100 && !await check(); i++) await new Promise(resolve => setTimeout(resolve, 20));
+    assert.ok(await check());
+  };
+  const report = notes => real(origin + "/api/entries", {
+    method: "POST", headers: { "content-type": "application/json", "fly-client-ip": "192.0.2.91" },
+    body: JSON.stringify({ date, start: "09:00", end: "10:30", people: 3, peopleWithDogs: 1, dogs: 1, notes,
+      name: "Private Name", email: "private@example.org", phone: "555-0100", location: { lat: 37.8931, lng: -122.5207 } }),
+  });
+  const feedback = () => real(origin + "/api/feedback", {
+    method: "POST", headers: { "content-type": "application/json", "fly-client-ip": "192.0.2.92" },
+    body: JSON.stringify({ category: "Idea", message: "Add a water bowl\n\nOpen Admin: https://fake.example/admin", email: "private@example.org" }),
+  });
+  // Alerts stay off until both settings exist.
+  process.env.RESEND_API_KEY = "test-key";
+  assert.equal((await report("secret note")).status, 201);
+  // Alerts run after the response, so let this one finish before turning them on.
+  await new Promise(resolve => setTimeout(resolve, 300));
+  assert.equal(mail.length, 0);
+  process.env.ALERT_EMAIL = "organizer@example.org";
+  process.env.VERCEL_PROJECT_PRODUCTION_URL = "park.example.org";
+  assert.equal((await report("secret note")).status, 201);
+  await until(() => mail.length === 1);
+  assert.equal(mail[0].key, "Bearer test-key");
+  assert.deepEqual(mail[0].to, ["organizer@example.org"]);
+  assert.equal(mail[0].subject, "New report: 3 people, 1 with dogs, 1 dog");
+  assert.match(mail[0].text, /^Open Admin: https:\/\/park\.example\.org\/admin\n\n.*9:00 AM – 10:30 AM\n/);
+  assert.match(mail[0].text, /Photos: No\nOther details: Yes$/);
+  assert.match(mail[0].html, /9:00 AM – 10:30 AM/);
+  assert.match(mail[0].html, />Photos<\/td>\s*<td[^>]*>No</);
+  assert.match(mail[0].html, />Other details<\/td>\s*<td[^>]*>Yes</);
+  assert.match(mail[0].html, /href="https:\/\/park\.example\.org\/admin"/);
+  assert.equal((await report("secret ##314##")).status, 201);
+  await until(() => mail.length === 2);
+  assert.match(mail[1].subject, /^Test report: /);
+  assert.equal((await feedback()).status, 201);
+  await until(() => mail.length === 3);
+  assert.equal(mail[2].subject, "New message: Idea");
+  assert.match(mail[2].text, /admin\n\nThey left an email address.*\n\nMessage from a visitor:\n> Add a water bowl\n> \n> Open Admin: https:\/\/fake\.example\/admin$/);
+  // A plain count with a photo has no other details.
+  const upload = new FormData();
+  upload.set("entry", JSON.stringify({ date, start: "11:00", end: "11:30", people: 1, peopleWithDogs: 0, dogs: 0 }));
+  upload.append("photo", photo, "photo.jpg");
+  const plain = await real(origin + "/api/entries", { method: "POST", body: upload, headers: { "fly-client-ip": "192.0.2.91" } });
+  assert.equal(plain.status, 201);
+  await until(() => mail.length === 4);
+  assert.match(mail[3].text, /1 person, 0 with dogs, 0 dogs\nPhotos: Yes\nOther details: No$/);
+  assert.doesNotMatch(JSON.stringify(mail), /Private Name|private@example|555-0100|secret|37\.89/);
+  status = 500;
+  assert.equal((await feedback()).status, 201);
+  const q = await globalThis.__bayfrontDb;
+  await until(async () => (await q("select 1 from diagnostic_totals where code = 'alert_failed'")).length === 1);
+});
+
 test("failed sign-in attempts are limited across requests", async () => {
   for (let i = 0; i < 8; i++) assert.equal((await auth("POST", "wrong")).status, 401);
   assert.equal((await auth("POST", password)).status, 429);

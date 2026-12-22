@@ -1,3 +1,4 @@
+import { alertReport } from "@/lib/alerts";
 import { boundedPayload, ipHashFor } from "@/lib/submission";
 import { checkBrowser } from "@/lib/bots";
 import { recordAfter } from "@/lib/monitor";
@@ -187,5 +188,9 @@ export async function POST(req: Request) {
   const visit = visitInfo(body.visit);
   const stage = notes?.includes(TEST_VISIT_MARKER) ? "test" : "save";
   if (visit) after(() => recordVisit(q, visit, stage, req));
+  after(() => alertReport({
+    date, start, end, people, withDogs, dogs, photos: photos.length > 0,
+    details: !!(notes || name || email || phone) || lat !== null, test: stage === "test",
+  }));
   return Response.json({ ok: true }, { status: 201 });
 }
