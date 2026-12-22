@@ -10,6 +10,7 @@ import ParkHeader from "./park-header";
 import TimePicker from "./time-picker";
 import { fmtTime } from "@/lib/visit-time";
 import { browserVisit, trackAction } from "@/lib/browser-visit";
+import { forget, recall, remember, type Contact } from "@/lib/remembered";
 import { reportClientIssue } from "@/lib/client-errors";
 import { PhotoGrid, PhotoPicker, type VisitPhotos } from "./visit-photos";
 import Feedback from "./feedback";
@@ -149,7 +150,15 @@ function LogForm({ onNewVisit, draft, setDraft }: {
   const [panel, setPanel] = useState<"notes" | "contact" | null>(null);
   const testVisit = notes.includes(TEST_VISIT_MARKER);
   const [photos, setPhotos] = useState<VisitPhotos>({ files: [], shared: false, busy: false });
+  const [last] = useState(recall);
+  const [contact, setContact] = useState<Contact>({ name: last.name, email: last.email, phone: last.phone });
+  const [remembered, setRemembered] = useState(!!(last.name || last.email || last.phone || last.location));
+  const [cleared, setCleared] = useState(false);
+  const contactButton = useRef<HTMLButtonElement>(null);
+  const hasContact = !!(contact.name.trim() || contact.email.trim() || contact.phone.trim());
   const [loc, setLoc] = useState<LocState>({ kind: "off" });
+  // Share again once per visit if the last visit did, until the person decides otherwise.
+  const shareAgain = useRef(last.location);
   const locationRequest = useRef<AbortController | null>(null);
   const locationNotice = useRef<HTMLDivElement>(null);
   const [status, setStatus] = useState<"idle" | "sending" | "done">("idle");
@@ -173,6 +182,10 @@ function LogForm({ onNewVisit, draft, setDraft }: {
         setDate(current.date);
         setStart(current.start);
         setEnd(current.end);
+        // A tap can attach a location before any edit. Don't carry it into a new day.
+        locationRequest.current?.abort();
+        setLoc({ kind: "off" });
+        shareAgain.current = recall().location;
       }
     }
     if (status === "done" && currentView() === "past") {
@@ -201,37 +214,70 @@ function LogForm({ onNewVisit, draft, setDraft }: {
       locationNotice.current?.scrollIntoView({ block: "nearest" });
   }, [loc]);
 
+  const requestLocation = () => {
+    const request = new AbortController();
+    locationRequest.current = request;
+    setLoc({ kind: "asking" });
+    const finish = (result: LocationResult) => {
+      setLoc(result);
+      trackAction(result.kind === "on" ? "location_shared" : `location_${result.reason}`);
+      if (result.kind === "error") reportClientIssue(`location_${result.reason}`);
+      // Denying access is a choice not to share. A weak signal is not.
+      if (result.kind === "on") setRemembered(remember({ location: true }));
+      else if (result.reason === "blocked") setRemembered(remember({ location: false }));
+    };
+    try {
+      locate(navigator.geolocation, request.signal, finish);
+    } catch {
+      // Some private browsers restrict even reading the geolocation property.
+      finish({ kind: "error", reason: "blocked" });
+    }
+  };
+
   const toggleLocation = () => {
     setDraft(true);
+    shareAgain.current = false;
     locationRequest.current?.abort();
     if (loc.kind === "on" || loc.kind === "asking") {
       trackAction(loc.kind === "on" ? "location_off" : "location_canceled");
       setLoc({ kind: "off" });
+      setRemembered(remember({ location: false }));
     } else {
       trackAction(loc.kind === "error" ? "location_retry" : "location_on");
-      const request = new AbortController();
-      locationRequest.current = request;
-      setLoc({ kind: "asking" });
-      const finish = (result: LocationResult) => {
-        setLoc(result);
-        trackAction(result.kind === "on" ? "location_shared" : `location_${result.reason}`);
-        if (result.kind === "error") reportClientIssue(`location_${result.reason}`);
-      };
-      try {
-        locate(navigator.geolocation, request.signal, finish);
-      } catch {
-        // Some private browsers restrict even reading the geolocation property.
-        finish({ kind: "error", reason: "blocked" });
-      }
+      requestLocation();
     }
+  };
+
+  // Wait for the first tap or typed change, so opening the page never asks for access.
+  // Clicks end a press, so the browser's prompt can't interrupt a held count button.
+  const resumeLocation = (e: React.SyntheticEvent) => {
+    // Don't cover the camera or a phone's date picker with the browser's prompt.
+    const skip = e.type === "click" ? ".photo-actions, [type=submit], select" : ".photo-actions";
+    if (!shareAgain.current || (e.target as HTMLElement).closest(skip)) return;
+    shareAgain.current = false;
+    if (!recall().location) return; // Another tab may have turned it off.
+    trackAction("location_remembered");
+    requestLocation();
+  };
+
+  const forgetDetails = () => {
+    trackAction("details_forgotten");
+    shareAgain.current = false;
+    locationRequest.current?.abort();
+    forget();
+    setRemembered(false);
+    setCleared(true);
+    contactButton.current?.focus({ preventScroll: true });
+    setContact({ name: "", email: "", phone: "" });
+    setLoc({ kind: "off" });
+    setError(null);
   };
 
   const submit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (sending || photos.busy) return;
     const form = e.currentTarget;
-    const details = new FormData(form);
-    const email = String(details.get("email") ?? "").trim();
+    const email = contact.email.trim();
 
     function invalid(field: string, message: string) {
       trackAction("save_invalid");
@@ -262,7 +308,7 @@ function LogForm({ onNewVisit, draft, setDraft }: {
     try {
       const entry = JSON.stringify({
         date, start, end, people, peopleWithDogs: withDogs, dogs,
-        name: details.get("name"), email, phone: details.get("phone"),
+        name: contact.name, email, phone: contact.phone,
         location: loc.kind === "on" ? loc.loc : null,
         sharePhotos: photos.shared && !testVisit, notes, visit: browserVisit("save"),
       });
@@ -282,6 +328,7 @@ function LogForm({ onNewVisit, draft, setDraft }: {
         setStatus("idle");
         return;
       }
+      remember(contact);
       setStatus("done");
       setDraft(false);
       if (currentView() === "log") window.scrollTo(0, 0);
@@ -328,7 +375,7 @@ function LogForm({ onNewVisit, draft, setDraft }: {
   const problem = <p className="error" role="alert" id="error">{error?.message}</p>;
 
   return (
-    <form onSubmit={submit} onChange={edit} noValidate>
+    <form onSubmit={submit} onClick={resumeLocation} onChange={e => { edit(); resumeLocation(e); }} noValidate>
       <fieldset disabled={sending} className="stack">
         <div className="card visit">
           <section className="when" aria-label="Visit date and time">
@@ -378,11 +425,12 @@ function LogForm({ onNewVisit, draft, setDraft }: {
             <Icon name="note" size={19} /> {testVisit ? "Test visit" : "Visit notes"}
             <Icon name={notes.trim() && panel !== "notes" ? "check" : "down"} size={15} />
           </button>
-          <button type="button" className="extra-button" aria-controls="contact-info" aria-expanded={panel === "contact"}
+          <button type="button" ref={contactButton} className="extra-button" aria-controls="contact-info" aria-expanded={panel === "contact"}
             onClick={() => togglePanel("contact")}>
             <Icon name={loc.kind === "on" ? "pin" : "user"} size={19} />
-            {loc.kind === "on" && panel !== "contact" ? "Location attached" : "Contact & location"}
-            <Icon name="down" size={15} />
+            {panel === "contact" ? "Contact & location" : loc.kind === "on" ? "Location attached"
+              : loc.kind === "asking" ? "Finding location…" : loc.kind === "error" ? "Location failed" : "Contact & location"}
+            <Icon name={hasContact && panel !== "contact" && loc.kind !== "asking" && loc.kind !== "error" ? "check" : "down"} size={15} />
           </button>
           <div className="contact" id="visit-notes" hidden={panel !== "notes"}>
             <label className="field">
@@ -406,14 +454,17 @@ function LogForm({ onNewVisit, draft, setDraft }: {
           </div>
           <div className="contact" id="contact-info" hidden={panel !== "contact"}>
             <p className="hint">Only the organizers can see these details. You can skip any of them.</p>
-            <label className="field">Name<input name="name" autoComplete="name" maxLength={120} /></label>
+            <label className="field">Name<input name="name" autoComplete="name" maxLength={120}
+              value={contact.name} onChange={e => setContact({ ...contact, name: e.target.value })} /></label>
             <label className="field">
               Email
               <input name="email" type="email" autoComplete="email" maxLength={200}
+                value={contact.email} onChange={e => setContact({ ...contact, email: e.target.value })}
                 aria-invalid={fieldError("email")} aria-describedby={fieldError("email") ? "error" : undefined} />
             </label>
             {fieldError("email") && problem}
-            <label className="field">Phone<input name="phone" type="tel" autoComplete="tel" maxLength={40} /></label>
+            <label className="field">Phone<input name="phone" type="tel" autoComplete="tel" maxLength={40}
+              value={contact.phone} onChange={e => setContact({ ...contact, phone: e.target.value })} /></label>
             <div className="switch-row">
               <span><Icon name="pin" /> Share current location</span>
               <button type="button" role="switch" aria-checked={loc.kind === "on" || loc.kind === "asking"}
@@ -434,6 +485,11 @@ function LogForm({ onNewVisit, draft, setDraft }: {
                 <div><button type="button" onClick={toggleLocation}>Try again</button>
                   <span>You can save without location.</span></div>
               </>}
+            </div>
+            <div className="remembered">
+              <p className="hint" role="status">{cleared && !remembered && !hasContact ? "Saved details cleared."
+                : "This device keeps these choices for your next visit."}</p>
+              {remembered && <button type="button" onClick={forgetDetails}>Forget</button>}
             </div>
           </div>
         </section>
