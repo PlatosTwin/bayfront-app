@@ -35,7 +35,10 @@ const SCHEMA = [
     flags text[] not null default '{}'
   )`,
   `create index if not exists entries_visit_date on entries (visit_date)`,
-  `alter table entries add column if not exists notes text`,
+  // The browser session that sent the report. No foreign key: the report is saved
+  // before its session row, and must outlive it.
+  `alter table entries add column if not exists notes text,
+      add column if not exists site_visit_id uuid`,
   `create table if not exists feedback (
     id bigserial primary key,
     created_at timestamptz not null default now(),

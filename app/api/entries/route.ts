@@ -161,12 +161,13 @@ export async function POST(req: Request) {
     photos.push(photo);
   }
 
+  const visit = visitInfo(body.visit);
   const insert = `insert into entries
       (visit_date, start_time, end_time, people, people_with_dogs, dogs,
-       name, email, phone, lat, lng, accuracy_m, distance_m, ip_hash, user_agent, flags, notes)
-     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`;
+       name, email, phone, lat, lng, accuracy_m, distance_m, ip_hash, user_agent, flags, notes, site_visit_id)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)`;
   const fields = [date, start, end, people, withDogs, dogs, name, email, phone,
-    lat, lng, accuracy, distance, ipHash, ua, flags, notes];
+    lat, lng, accuracy, distance, ipHash, ua, flags, notes, visit?.id ?? null];
   if (!photos.length) {
     await q(insert, fields);
   } else {
@@ -185,7 +186,6 @@ export async function POST(req: Request) {
     );
   }
 
-  const visit = visitInfo(body.visit);
   const stage = notes?.includes(TEST_VISIT_MARKER) ? "test" : "save";
   if (visit) after(() => recordVisit(q, visit, stage, req));
   after(() => alertReport(q, {
