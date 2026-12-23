@@ -1,5 +1,10 @@
 export type TimePart = "hour" | "minute" | "period";
 
+export function minutes(hhmm: string) {
+  const [h, m] = hhmm.split(":").map(Number);
+  return h * 60 + m;
+}
+
 // The form and API use 24-hour HH:mm. Each wheel changes only its own part.
 export function clockParts(value: string) {
   const [hour, minute] = value.split(":").map(Number);

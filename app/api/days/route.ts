@@ -1,6 +1,7 @@
 import { connection } from "next/server";
 import { db, IS_TEST_VISIT } from "@/lib/db";
 import { addDays, parkToday, TEST_VISIT_MARKER } from "@/lib/park";
+import { minutes } from "@/lib/visit-time";
 
 // Only photos explicitly shared with the public have a public_id.
 
@@ -18,9 +19,10 @@ type Row = {
 export async function GET(req: Request) {
   await connection();
   const url = new URL(req.url);
+  const exportCsv = url.searchParams.get("format") === "csv";
   const days = Math.min(Math.max(Number(url.searchParams.get("days")) || 30, 1), 365);
   const today = parkToday();
-  const from = addDays(today, -(days - 1));
+  const from = exportCsv ? null : addDays(today, -(days - 1));
 
   const q = await db();
   const rows = (await q(
@@ -30,8 +32,8 @@ export async function GET(req: Request) {
                   where entry_id = entries.id and public_id is not null
                   order by position) as photos
      from entries
-     where visit_date between $2 and $3 and not (${IS_TEST_VISIT})
-     order by visit_date desc, start_time asc, end_time asc`,
+     where ($2::date is null or visit_date >= $2) and visit_date <= $3 and not (${IS_TEST_VISIT})
+     order by visit_date desc, start_time, end_time, id`,
     [TEST_VISIT_MARKER, from, today],
   )) as Row[];
 
@@ -61,6 +63,30 @@ export async function GET(req: Request) {
       })),
     };
   });
+
+  if (exportCsv) {
+    // Use only the public entries above. Dates and times are validated on submission.
+    const lines = [
+      "visit_date,start_time,end_time,duration_minutes,people,people_with_dogs,dogs,counts_hidden,has_location,public_photo_count",
+    ];
+    for (const day of result) {
+      for (const entry of day.entries) {
+        lines.push([
+          day.date, entry.start, entry.end, minutes(entry.end) - minutes(entry.start),
+          entry.people, entry.peopleWithDogs, entry.dogs, entry.people === undefined,
+          entry.hasLocation, entry.photos.length,
+        ].join(","));
+      }
+    }
+    const [year, month, day] = today.split("-");
+    return new Response(lines.join("\r\n") + "\r\n", {
+      headers: {
+        "content-type": "text/csv; charset=utf-8",
+        "content-disposition": `attachment; filename="bayfront-count-data-${month}-${day}-${year}.csv"`,
+        "cache-control": "no-store",
+      },
+    });
+  }
 
   return Response.json(
     { today, from, days: result },

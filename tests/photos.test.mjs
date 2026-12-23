@@ -1007,3 +1007,37 @@ test("visit counts become public at Pacific midnight, including a zero peak for 
     entries: [{ ...report, people: 21, peopleWithDogs: 0, dogs: 0 }],
   }]);
 });
+
+test("public CSV exports individual reports across all dates and keeps the Pacific midnight cutoff", async t => {
+  // Use dates before the rest of the fixtures to test the exact file, including an empty history.
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2020-01-03T07:59:59Z") });
+  const download = () => fetch(origin + "/api/days?format=csv&days=1");
+  const columns = "visit_date,start_time,end_time,duration_minutes,people,people_with_dogs,dogs,counts_hidden,has_location,public_photo_count";
+  assert.equal(await (await download()).text(), columns + "\r\n");
+  const q = await globalThis.__bayfrontDb;
+  const [row] = await q(`insert into entries
+      (visit_date, start_time, end_time, people, people_with_dogs, dogs, name, notes, lat, lng)
+      values ('2020-01-02','08:00','08:25',321,123,234,'Private name','secret note',37.89,-122.52),
+             ('2018-09-01','09:00','10:30',4,0,0,null,null,null,null),
+             ('2018-09-01','09:00','10:30',5,1,2,null,null,null,null),
+             ('2018-09-01','15:30','16:00',500,2,2,null,'##314##',null,null)
+      returning id`);
+  await q(`insert into entry_photos (entry_id, position, jpeg, public_id)
+           values ($1, 1, 'test', $2), ($1, 2, 'test', null)`, [row.id, randomUUID()]);
+  const response = await download();
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get("content-type"), /^text\/csv/);
+  assert.match(response.headers.get("cache-control"), /no-store/);
+  assert.equal(response.headers.get("content-disposition"), 'attachment; filename="bayfront-count-data-01-02-2020.csv"');
+  const rows = (await response.text()).trimEnd().split("\r\n");
+  assert.deepEqual(rows, [
+    columns,
+    "2020-01-02,08:00,08:25,25,,,,true,true,1",
+    "2018-09-01,09:00,10:30,90,4,0,0,false,false,0",
+    "2018-09-01,09:00,10:30,90,5,1,2,false,false,0",
+  ]);
+  t.mock.timers.tick(1000);
+  const tomorrow = await download();
+  assert.equal(tomorrow.headers.get("content-disposition"), 'attachment; filename="bayfront-count-data-01-03-2020.csv"');
+  assert.equal((await tomorrow.text()).split("\r\n")[1], "2020-01-02,08:00,08:25,25,321,123,234,false,true,1");
+});

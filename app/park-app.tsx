@@ -8,7 +8,7 @@ import { addDays, LIMITS, parkToday, TEST_VISIT_MARKER, visitTimes } from "@/lib
 import { Icon, type IconName } from "./icons";
 import ParkHeader from "./park-header";
 import TimePicker from "./time-picker";
-import { fmtTime } from "@/lib/visit-time";
+import { fmtTime, minutes } from "@/lib/visit-time";
 import { browserVisit, trackAction } from "@/lib/browser-visit";
 import { forget, recall, remember, type Contact } from "@/lib/remembered";
 import { reportClientIssue } from "@/lib/client-errors";
@@ -33,11 +33,6 @@ function fmtRange(a: string, b: string) {
 
 function fmtDate(iso: string, opts: Intl.DateTimeFormatOptions) {
   return new Date(`${iso}T12:00:00`).toLocaleDateString("en-US", opts);
-}
-
-function minutes(hhmm: string) {
-  const [h, m] = hhmm.split(":").map(Number);
-  return h * 60 + m;
 }
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -666,6 +661,16 @@ function durationLabel(minutes: number) {
   return `${Math.floor(minutes / 60)} hr${rest ? ` ${rest} min` : ""}`;
 }
 
+function ExportCounts() {
+  return (
+    <a className="export-counts" href="/api/days?format=csv" download
+      aria-label="Export all public reports as CSV"
+      title="All dates, one row per report. Today’s counts are blank until midnight Pacific time.">
+      <Icon name="download" size={17} /> Export CSV
+    </a>
+  );
+}
+
 function PastDays() {
   const [data, setData] = useState<DaysResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -728,6 +733,7 @@ function PastDays() {
         <h2>No recent counts</h2>
         <p>No one has logged a visit in the last 30 days.</p>
         <a className="btn primary" href="#log" onClick={() => trackAction("log_open")}>Log a visit</a>
+        <ExportCounts />
       </section>
     );
   }
@@ -776,6 +782,7 @@ function Chart({ data, metric, setMetric, selected, select }: {
           <button aria-pressed={metric === "peakPeople"} onClick={() => changeMetric("peakPeople")}>People</button>
           <button aria-pressed={metric === "peakDogs"} onClick={() => changeMetric("peakDogs")}>Dogs</button>
         </div>
+        <ExportCounts />
       </div>
       {reports ? (
         <ul className="chart" aria-label={metric === "peakPeople" ? "Most people" : "Most dogs"}
