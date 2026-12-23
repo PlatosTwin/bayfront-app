@@ -1,0 +1,10 @@
+# Bayfront Park Count
+
+> Volunteer observations of people and dogs at Bayfront Park in Mill Valley, California. Public data uses Pacific time. Counts appear after the visit day ends.
+
+## Data and documentation
+
+- [API and agent guide](/AGENTS.md): Field definitions, privacy, curl examples and interpretation.
+- [All public reports](/api/days?format=csv): CSV with one row per visit and an optional park boundary check.
+- [Recent reports](/api/days?days=30): JSON grouped by visit date.
+- [Download with README](/api/days?format=zip): ZIP containing the full CSV and notes.

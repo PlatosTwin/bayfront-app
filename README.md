@@ -16,17 +16,33 @@ Neighbors count people and dogs at Bayfront Park in Mill Valley, California. No 
 
 The 14-day **Daily peaks** chart shows each past day’s highest single count of **People** or **Dogs**. A check mark means someone reported a visit today. Select a day to see its reports.
 
-On desktop, **Export CSV (.zip)** downloads `bayfront-count-data-mm-dd-yyyy.csv` and a `README.md` that explains the columns and privacy rules. The CSV includes one row per public report for all dates, even when you select a single day. For scripts, `/api/days?format=csv` returns the same CSV directly.
+On desktop, open **Data export** above **Daily peaks**. Choose **Export CSV (.zip)** to download `bayfront-count-data-mm-dd-yyyy.csv` and a `README.md` that explains the columns and privacy rules. The CSV includes one row per public report for all dates, even when you select a single day.
 
 Filenames use the download date in Pacific time. Visit dates use `YYYY-MM-DD`, and times use the 24-hour Pacific clock. Each row includes the duration in minutes, the three counts, whether a location was attached, and the number of shared photos. Today’s count fields stay blank with `counts_hidden=true` until midnight Pacific time. Download again after midnight to get those counts. A zero means the observer reported zero.
 
 **Photos start private.** Turning on **Make photos public** shares every photo on that visit. Public links keep working after the visit leaves Past Days. The app strips original filenames and embedded metadata, including GPS tags. People and places in the image remain visible.
 
-**Only organizers can see notes, contact details, location, and feedback.** A pin in Past Days shows that a report includes a location. The number beside the pin in the day’s heading tells you how many reports include one. Sharing location is optional and helps organizers check the distance from the park.
+**Only organizers can see notes, contact details, coordinates, and feedback.** A pin in Past Days shows that a report includes a location. The number beside the pin in the day’s heading tells you how many reports include one.
+
+The CSV field `within_park` is `true` for a point inside or on the mapped boundary of Bayfront Park, `false` for a point outside, and blank without a location. The database checks the attached point against a [saved copy](lib/bayfront-park.json) of [Marin County’s park map](https://gis.marinpublic.com/arcgis/rest/services/MarinMap2/Open_Data_Download/MapServer/38). GPS can be imprecise, and volunteers can report a visit after leaving. The organizer review flag uses a separate distance check.
 
 **Your device remembers your contact details.** After you save a visit, the browser keeps your name, email, and phone number for the next one. It keeps your choice to share location as soon as you make it, but never the location itself. If you shared last time, starting the form attaches your current location. Tap **Forget** under **Contact & location** to clear all of this.
 
 Send **Feedback** from either tab without losing your draft.
+
+## Public API
+
+The [agent guide](public/AGENTS.md) lists the public fields and query options. The site serves it at `/AGENTS.md` and links to it from `/llms.txt` and the desktop **Data export** panel.
+
+Use these read-only URLs without an API key. The first returns the full CSV, including `within_park`. The second returns the Past Days JSON grouped by visit date, including whether each report has a location. Set `days` from 1 to 365 for JSON. The default is 30.
+
+```sh
+api='https://bayfront-app.vercel.app/api/days'
+curl -fsS "$api?format=csv" -o bayfront.csv
+curl -fsS "$api?days=30"
+```
+
+Both formats exclude test visits and coordinates. Until midnight Pacific time, today's count fields are blank in CSV and omitted in JSON.
 
 ## For organizers
 

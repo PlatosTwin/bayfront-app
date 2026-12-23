@@ -1009,18 +1009,37 @@ test("visit counts become public at Pacific midnight, including a zero peak for 
   }]);
 });
 
+test("public agent guides are discoverable without JavaScript and cover the live CSV schema", async () => {
+  const html = await (await fetch(origin)).text();
+  assert.match(html, /<link [^>]*href="\/AGENTS\.md"/);
+  const index = await fetch(origin + "/llms.txt");
+  assert.equal(index.status, 200);
+  assert.match(await index.text(), /\/AGENTS\.md/);
+  const guide = await fetch(origin + "/AGENTS.md");
+  assert.equal(guide.status, 200);
+  const text = await guide.text();
+  for (const path of ["/api/days?days=30", "/api/days?format=csv", "/api/days?format=zip"]) {
+    assert.ok(text.includes(path), path);
+  }
+  const csv = await (await fetch(origin + "/api/days?format=csv")).text();
+  for (const column of csv.split("\r\n")[0].split(",")) assert.ok(text.includes(`\`${column}\``), column);
+});
+
 test("public CSV exports individual reports across all dates and keeps the Pacific midnight cutoff", async t => {
   // Use dates before the rest of the fixtures to test the exact file, including an empty history.
   t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2020-01-03T07:59:59Z") });
   const download = () => fetch(origin + "/api/days?format=csv&days=1");
-  const columns = "visit_date,start_time,end_time,duration_minutes,people,people_with_dogs,dogs,counts_hidden,has_location,public_photo_count";
+  const columns = "visit_date,start_time,end_time,duration_minutes,people,people_with_dogs,dogs,counts_hidden,has_location,public_photo_count,within_park";
   assert.equal(await (await download()).text(), columns + "\r\n");
   const q = await globalThis.__bayfrontDb;
+  // An interior point, a nearby point in the map's concave gap, a missing
+  // location and a boundary vertex. None needs a stored review flag or distance.
   const [row] = await q(`insert into entries
       (visit_date, start_time, end_time, people, people_with_dogs, dogs, name, notes, lat, lng)
-      values ('2020-01-02','08:00','08:25',321,123,234,'Private name','secret note',37.89,-122.52),
-             ('2018-09-01','09:00','10:30',4,0,0,null,null,null,null),
+      values ('2020-01-02','08:00','08:25',321,123,234,'Private name','secret note',37.895,-122.5253),
+             ('2018-09-01','09:00','10:30',4,0,0,null,null,37.895,-122.524),
              ('2018-09-01','09:00','10:30',5,1,2,null,null,null,null),
+             ('2018-09-01','11:00','11:30',3,0,0,null,null,37.8970442,-122.5253611),
              ('2018-09-01','15:30','16:00',500,2,2,null,'##314##',null,null)
       returning id`);
   await q(`insert into entry_photos (entry_id, position, jpeg, public_id)
@@ -1034,9 +1053,10 @@ test("public CSV exports individual reports across all dates and keeps the Pacif
   const rows = csv.trimEnd().split("\r\n");
   assert.deepEqual(rows, [
     columns,
-    "2020-01-02,08:00,08:25,25,,,,true,true,1",
-    "2018-09-01,09:00,10:30,90,4,0,0,false,false,0",
-    "2018-09-01,09:00,10:30,90,5,1,2,false,false,0",
+    "2020-01-02,08:00,08:25,25,,,,true,true,1,true",
+    "2018-09-01,09:00,10:30,90,4,0,0,false,true,0,false",
+    "2018-09-01,09:00,10:30,90,5,1,2,false,false,0,",
+    "2018-09-01,11:00,11:30,30,3,0,0,false,true,0,true",
   ]);
 
   async function checkArchive(stamp, expectedCsv) {
@@ -1052,6 +1072,8 @@ test("public CSV exports individual reports across all dates and keeps the Pacif
     const guide = strFromU8(files["README.md"]);
     assert.match(guide, /America\/Los_Angeles/);
     assert.match(guide, /midnight Pacific time/);
+    assert.match(guide, /Marin County/);
+    assert.match(guide, /blank means the report has no location/);
     assert.match(guide, /excludes coordinates/);
     assert.doesNotMatch(guide, /Private name|secret note|37\.89|-122\.52/);
     for (const field of columns.split(",")) assert.ok(guide.includes(field), field);
@@ -1062,6 +1084,6 @@ test("public CSV exports individual reports across all dates and keeps the Pacif
   const tomorrow = await download();
   assert.equal(tomorrow.headers.get("content-disposition"), 'attachment; filename="bayfront-count-data-01-03-2020.csv"');
   const updated = await tomorrow.text();
-  assert.equal(updated.split("\r\n")[1], "2020-01-02,08:00,08:25,25,321,123,234,false,true,1");
+  assert.equal(updated.split("\r\n")[1], "2020-01-02,08:00,08:25,25,321,123,234,false,true,1,true");
   assert.match(await checkArchive("01-03-2020", updated), /Downloaded 2020-01-03/);
 });

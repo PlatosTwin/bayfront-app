@@ -6,6 +6,7 @@ import { locate, type LocationResult } from "@/lib/locate";
 import Link from "next/link";
 import { addDays, LIMITS, parkToday, TEST_VISIT_MARKER, visitTimes } from "@/lib/park";
 import { Icon, type IconName } from "./icons";
+import DataExport from "./data-export";
 import ParkHeader from "./park-header";
 import TimePicker from "./time-picker";
 import { fmtTime, minutes } from "@/lib/visit-time";
@@ -96,12 +97,17 @@ export default function ParkApp() {
                 <LogForm key={visit} onNewVisit={newVisit} draft={draft} setDraft={setDraft} />
               </div>
               {/* Refresh history if a pending save finishes while it is open. */}
-              {view === "past" && <PastDays key={draft ? "draft" : "saved"} />}
+              {view === "past" && (
+                <div className="stack history">
+                  <DataExport />
+                  <PastDays key={draft ? "draft" : "saved"} />
+                </div>
+              )}
             </>
           )}
         </main>
         <footer className="foot">
-          <p><Icon name="lock" size={15} /> Notes, contact details, and location stay private.</p>
+          <p><Icon name="lock" size={15} /> Notes, contact info, and coordinates stay private.</p>
           <div className="foot-links">
             <a href="https://www.savebayfrontdogpark.org/" target="_blank" rel="noopener noreferrer"
               aria-label="Save Bayfront Dog Park (opens in a new tab)" onClick={() => trackAction("park_link")}>
@@ -144,6 +150,7 @@ function LogForm({ onNewVisit, draft, setDraft }: {
   const notesBefore = useRef("");
   const [panel, setPanel] = useState<"notes" | "contact" | null>(null);
   const testVisit = notes.includes(TEST_VISIT_MARKER);
+  const locationDisclosure = "The public CSV shows whether your location falls inside the park. Only organizers see your coordinates.";
   const [photos, setPhotos] = useState<VisitPhotos>({ files: [], shared: false, busy: false });
   const [last] = useState(recall);
   const [contact, setContact] = useState<Contact>({ name: last.name, email: last.email, phone: last.phone });
@@ -448,7 +455,7 @@ function LogForm({ onNewVisit, draft, setDraft }: {
             </p>
           </div>
           <div className="contact" id="contact-info" hidden={panel !== "contact"}>
-            <p className="hint">Only the organizers can see these details. You can skip any of them.</p>
+            <p className="hint">Only organizers see your contact details. All fields are optional.</p>
             <label className="field">Name<input name="name" autoComplete="name" maxLength={120}
               value={contact.name} onChange={e => setContact({ ...contact, name: e.target.value })} /></label>
             <label className="field">
@@ -469,9 +476,9 @@ function LogForm({ onNewVisit, draft, setDraft }: {
               <p role="status" id="location-status" className="hint">
                 {loc.kind === "asking" ? "Finding your location… Allow access if prompted." :
                   loc.kind === "on" ? (testVisit ? "Location attached to this private test visit."
-                    : "Past Days shows a pin. Only organizers can see your location.") :
+                    : "Location attached. " + locationDisclosure) :
                   loc.kind === "error" ? locationHelp[loc.reason] :
-                  "This helps organizers check that counts come from the park."}
+                  testVisit ? "Only organizers can see this test visit." : locationDisclosure}
               </p>
               {loc.kind === "error" && <>
                 {loc.reason === "blocked" && <p className="hint">
@@ -488,6 +495,9 @@ function LogForm({ onNewVisit, draft, setDraft }: {
               {remembered && <button type="button" onClick={forgetDetails}>Forget</button>}
             </div>
           </div>
+          {panel !== "contact" && loc.kind === "on" && !testVisit && (
+            <div className="contact"><p className="hint">{locationDisclosure}</p></div>
+          )}
         </section>
         {error && !error.field && problem}
         <button className="btn primary save" type="submit" disabled={photos.busy} aria-busy={sending || photos.busy}>
@@ -661,16 +671,6 @@ function durationLabel(minutes: number) {
   return `${Math.floor(minutes / 60)} hr${rest ? ` ${rest} min` : ""}`;
 }
 
-function ExportCounts() {
-  return (
-    <a className="export-counts" href="/api/days?format=zip" download
-      aria-label="Export CSV (.zip) with all public reports and a README"
-      title="Includes a CSV for all dates and a README. Today’s counts are blank until midnight Pacific time.">
-      <Icon name="download" size={17} /> Export CSV (.zip)
-    </a>
-  );
-}
-
 function PastDays() {
   const [data, setData] = useState<DaysResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -733,18 +733,17 @@ function PastDays() {
         <h2>No recent counts</h2>
         <p>No one has logged a visit in the last 30 days.</p>
         <a className="btn primary" href="#log" onClick={() => trackAction("log_open")}>Log a visit</a>
-        <ExportCounts />
       </section>
     );
   }
 
   return (
-    <div className="stack history">
+    <>
       <Chart data={data} metric={metric} setMetric={setMetric} selected={selected} select={setSelected} />
       {data.days.filter(day => !selected || day.date === selected).map((d) => (
         <DayCard key={selected ? "selected-" + d.date : d.date} day={d} today={data.today} metric={metric} selected={!!selected} />
       ))}
-    </div>
+    </>
   );
 }
 
@@ -782,7 +781,6 @@ function Chart({ data, metric, setMetric, selected, select }: {
           <button aria-pressed={metric === "peakPeople"} onClick={() => changeMetric("peakPeople")}>People</button>
           <button aria-pressed={metric === "peakDogs"} onClick={() => changeMetric("peakDogs")}>Dogs</button>
         </div>
-        <ExportCounts />
       </div>
       {reports ? (
         <ul className="chart" aria-label={metric === "peakPeople" ? "Most people" : "Most dogs"}

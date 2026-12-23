@@ -31,9 +31,18 @@ A zero means the volunteer reported zero.
 - \`people_with_dogs\` counts people accompanied by dogs.
 - \`dogs\` counts all dogs observed during the visit.
 
-## Privacy
+## Location and privacy
 
 \`has_location\` is true when the volunteer attached a location.
+\`within_park\` compares that point with [Marin County's map of Bayfront Park](https://gis.marinpublic.com/arcgis/rest/services/MarinMap2/Open_Data_Download/MapServer/38).
+
+- \`true\` means the point is inside the park or on its boundary.
+- \`false\` means the point is outside the park.
+- A blank means the report has no location.
+
+The device records its location when the volunteer shares it. GPS can be
+imprecise, and a volunteer can file a report after leaving the park.
+
 \`public_photo_count\` counts only photos the volunteer made public.
 This download excludes coordinates, names, contact details, notes and photos.
 `;

@@ -645,24 +645,59 @@ summary::-webkit-details-marker { display: none; }
 }
 .chart-head { gap: 8px; }
 .chart-card .hint { margin-top: 2px; font-size: 14px; }
-.export-counts { display: none; }
+.data-export { display: none; }
 @media (min-width: 768px) and (pointer: fine) {
-  .chart-head .metrics { margin-left: auto; }
-  .export-counts {
+  .data-export { display: block; padding-block: 0; font-size: 14px; color: var(--muted); }
+  .data-export summary, .export-download, .export-api, .curl-example > div {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .data-export summary {
+    min-height: 58px;
+    color: var(--deep);
+    font: bold 22px/1.2 var(--display);
+    letter-spacing: -.03em;
+    list-style: none;
+  }
+  .data-export summary span {
+    margin-left: auto;
+    font: 500 14px/1.4 system-ui, sans-serif;
+    letter-spacing: normal;
+    color: var(--muted);
+  }
+  .data-export summary svg { color: var(--green); }
+  .data-export[open] summary svg:last-child { transform: rotate(180deg); }
+  .data-export summary:hover { color: var(--green); }
+  .data-export summary:focus-visible { outline-offset: -2px; }
+  .export-download { gap: 20px; padding: 14px 0; border-block: 1px solid var(--line); }
+  .export-download .btn { flex: none; padding-inline: 15px; }
+  .export-download .btn:hover { background: var(--deep); }
+  .export-api { justify-content: space-between; margin: 14px 0 4px; }
+  .export-api h3 { margin: 0; font-size: 17px; color: var(--ink); }
+  .data-export a:not(.btn), .curl-example button {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    min-height: 44px;
-    padding-inline: 12px;
-    border: 1px solid var(--edge);
-    border-radius: 12px;
+    gap: 4px;
+    font-weight: 620;
     color: var(--green);
-    font-size: 14px;
-    font-weight: 600;
-    text-decoration: none;
-    white-space: nowrap;
+    text-underline-offset: 3px;
   }
-  .export-counts:hover { background: var(--tint); }
+  .curl-example > div { gap: 5px; min-height: 44px; }
+  .curl-example span { margin-left: auto; color: var(--green); }
+  .curl-example button { background: transparent; min-height: 44px; padding-left: 9px; }
+  .curl-example button:hover { text-decoration: underline; }
+  .curl-example code {
+    display: block;
+    background: #f1f6f2;
+    color: var(--deep);
+    padding: 12px;
+    border-radius: 9px;
+    font: 13px/1.5 ui-monospace, monospace;
+    overflow-wrap: anywhere;
+    user-select: all;
+  }
+  .export-note { margin: 14px 0 18px; }
 }
 .metrics, .feedback-types {
   border-radius: 12px;
