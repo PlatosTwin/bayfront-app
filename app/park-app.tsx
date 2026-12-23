@@ -842,7 +842,7 @@ function Chart({ data, metric, setMetric, selected, select }: {
       {byDate.has(data.today) && (
         <p className="count-note">
           <Icon name="clock" size={17} />
-          Today’s counts stay hidden until midnight Pacific time to help everyone count independently.
+          Today’s counts appear at midnight PT so everyone can count independently.
         </p>
       )}
     </section>
@@ -853,7 +853,7 @@ function DayCard({ day, today, metric, selected }: {
   day: Day; today: string; metric: Metric; selected: boolean;
 }) {
   const [collapsed, setCollapsed] = useState(false);
-  const [tip, setTip] = useState<number | null>(null);
+  const [tip, setTip] = useState<{ index: number; clicked: boolean } | null>(null);
   useEffect(() => {
     if (tip === null) return;
     // A mouse hover can open the tip while keyboard focus is elsewhere.
@@ -931,14 +931,18 @@ function DayCard({ day, today, metric, selected }: {
                 </div>
                 {entry.people == null ? (
                   <div className="submission-help"
-                    onPointerEnter={e => { if (e.pointerType === "mouse") setTip(i); }}
+                    onPointerEnter={e => { if (e.pointerType === "mouse") setTip({ index: i, clicked: false }); }}
                     onPointerLeave={e => { if (e.pointerType === "mouse") setTip(null); }}>
                     <button type="button" className="submitted" aria-describedby={tipId}
-                      onFocus={() => setTip(i)} onBlur={() => setTip(null)}
-                      onClick={e => { e.currentTarget.focus({ preventScroll: true }); setTip(i); }}>
+                      onFocus={() => setTip({ index: i, clicked: false })} onBlur={() => setTip(null)}
+                      onClick={e => {
+                        e.currentTarget.focus({ preventScroll: true });
+                        // Hover and focus can show the tip before the first click.
+                        setTip(current => current?.index === i && current.clicked ? null : { index: i, clicked: true });
+                      }}>
                       <Icon name="check" size={16} /> Submitted
                     </button>
-                    <span role="tooltip" id={tipId} hidden={tip !== i}>
+                    <span role="tooltip" id={tipId} hidden={tip?.index !== i}>
                       Counts are hidden until midnight Pacific time.
                     </span>
                   </div>

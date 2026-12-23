@@ -764,7 +764,7 @@ summary::-webkit-details-marker { display: none; }
   margin-top: 12px;
   color: var(--muted);
   font-size: 14px;
-  text-wrap: pretty;
+  text-wrap: balance;
 }
 .count-note svg { color: var(--green); margin-top: 1px; }
 .day-card { padding-block: 0; }
