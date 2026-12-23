@@ -853,6 +853,15 @@ function DayCard({ day, today, metric, selected }: {
   day: Day; today: string; metric: Metric; selected: boolean;
 }) {
   const [collapsed, setCollapsed] = useState(false);
+  const [tip, setTip] = useState<number | null>(null);
+  useEffect(() => {
+    if (tip === null) return;
+    // A mouse hover can open the tip while keyboard focus is elsewhere.
+    const dismiss = (e: KeyboardEvent) => { if (e.key === "Escape") setTip(null); };
+    document.addEventListener("keydown", dismiss);
+    return () => document.removeEventListener("keydown", dismiss);
+  }, [tip]);
+
   const photoCount = day.entries.reduce((total, entry) => total + (entry.photos?.length ?? 0), 0);
   const locationCount = day.entries.filter(entry => entry.hasLocation).length;
   const peak = day[metric];
@@ -903,6 +912,7 @@ function DayCard({ day, today, metric, selected }: {
           {day.entries.map((entry, i) => {
             const start = minutes(entry.start);
             const duration = minutes(entry.end) - start;
+            const tipId = `count-tip-${day.date}-${i}`;
             return (
               <li key={i}>
                 <div className="report-time">
@@ -920,7 +930,18 @@ function DayCard({ day, today, metric, selected }: {
                   </div>
                 </div>
                 {entry.people == null ? (
-                  <div className="submitted"><Icon name="check" size={16} /> Submitted</div>
+                  <div className="submission-help"
+                    onPointerEnter={e => { if (e.pointerType === "mouse") setTip(i); }}
+                    onPointerLeave={e => { if (e.pointerType === "mouse") setTip(null); }}>
+                    <button type="button" className="submitted" aria-describedby={tipId}
+                      onFocus={() => setTip(i)} onBlur={() => setTip(null)}
+                      onClick={e => { e.currentTarget.focus({ preventScroll: true }); setTip(i); }}>
+                      <Icon name="check" size={16} /> Submitted
+                    </button>
+                    <span role="tooltip" id={tipId} hidden={tip !== i}>
+                      Counts are hidden until midnight Pacific time.
+                    </span>
+                  </div>
                 ) : (
                   <div className="counts">
                     <span><b>{entry.people}</b> {entry.people === 1 ? "person" : "people"}</span>
