@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useState, type KeyboardEvent, type ReactNode } from "react";
 
 const format = (options: Intl.DateTimeFormatOptions) =>
   new Intl.DateTimeFormat("en-US", { ...options, timeZone: "America/Los_Angeles" });
@@ -33,10 +33,43 @@ export function Metrics({ items }: { items: [string, ReactNode, ReactNode][] }) 
     <div key={label}><dt>{label}</dt><dd>{value}<small>{hint}</small></dd></div>)}</dl>;
 }
 
+// Keep a single Tab stop in each plot, including the 7 × 24 coverage table.
+export function useChartKeys(columns: number) {
+  const [stop, setStop] = useState(0);
+  const [showHelp, setShowHelp] = useState(false);
+  function focusCell(button: HTMLButtonElement, index: number) {
+    setStop(index);
+    // Keep the hint in place on blur so the next click target doesn't move.
+    if (button.matches(":focus-visible")) setShowHelp(true);
+  }
+  function navigate(event: KeyboardEvent<HTMLElement>) {
+    if (event.altKey || event.metaKey || event.ctrlKey) return;
+    const cells = Array.from(event.currentTarget.querySelectorAll("button"));
+    const index = cells.indexOf(event.target as HTMLButtonElement);
+    if (index < 0) return;
+    const column = index % columns;
+    let next = index;
+    switch (event.key) {
+      case "ArrowRight": if (column < columns - 1) next++; break;
+      case "ArrowLeft": if (column > 0) next--; break;
+      case "ArrowDown": if (cells.length === columns) return; next += columns; break;
+      case "ArrowUp": if (cells.length === columns) return; next -= columns; break;
+      case "Home": next -= column; break;
+      case "End": next += columns - 1 - column; break;
+      default: return;
+    }
+    event.preventDefault();
+    cells[next]?.focus();
+  }
+  return { stop, reset: () => setStop(0), focusCell, navigate, showHelp };
+}
+
 // A shared scale keeps every day comparable. The darker segment is a subset of the total.
 type Point = { day: string; value: number | null; subset?: number };
 export function Trend({ points, unit }: { points: Point[]; unit: string }) {
   const [focus, setFocus] = useState<string>();
+  const keys = useChartKeys(points.length);
+  const stop = keys.stop < points.length ? keys.stop : 0;
   const max = Math.max(1, ...points.map(p => p.value ?? 0));
   const current = points.find(p => p.day === focus) || points[points.length - 1];
   const describe = ({ day, value, subset }: Point) => [
@@ -46,24 +79,27 @@ export function Trend({ points, unit }: { points: Point[]; unit: string }) {
   return <div className="trend">
     <p className="trend-key">{describe(current)}</p>
     <div className="plot-scroll">
-      <div className="plot" style={{ minWidth: points.length * 24 }} onMouseLeave={() => setFocus(undefined)}>
+      <div className="plot" role="group" aria-label={`Daily ${unit}. Use Left and Right to move between dates.`}
+        style={{ minWidth: points.length * 24 }} onMouseLeave={() => setFocus(undefined)} onKeyDown={keys.navigate}>
         {points.map((p, index) => {
           const date = new Date(p.day + "T12:00:00Z");
-          return <button type="button" key={p.day} aria-label={describe(p)} data-current={current === p}
-            onFocus={() => setFocus(p.day)} onBlur={() => setFocus(undefined)}
+          return <button type="button" key={p.day} data-current={current === p} tabIndex={index === stop ? 0 : -1}
+            onFocus={e => { keys.focusCell(e.currentTarget, index); setFocus(p.day); }} onBlur={() => setFocus(undefined)}
             onMouseEnter={() => setFocus(p.day)} onClick={() => setFocus(p.day)}>
-            <span className="column">
+            <span className="sr-only">{weekday.format(date)}, {describe(p)}</span>
+            <span className="column" aria-hidden="true">
               <b>{p.value ?? "–"}</b>
               <span className={p.subset === undefined ? "plot-bar" : "plot-bar with-subset"}
                 style={{ height: ((p.value ?? 0) / max * 100) + "%" }}>
                 {p.subset !== undefined && <i style={{ height: (p.subset / (p.value || 1) * 100) + "%" }} />}
               </span>
             </span>
-            <span>{points.length > 14 ? date.getUTCDate() : weekday.format(date)}</span>
-            {points.length <= 14 && <small>{index === 0 || date.getUTCDate() === 1 ? shortDate(p.day) : date.getUTCDate()}</small>}
+            <span aria-hidden="true">{points.length > 14 ? date.getUTCDate() : weekday.format(date)}</span>
+            {points.length <= 14 && <small aria-hidden="true">{index === 0 || date.getUTCDate() === 1 ? shortDate(p.day) : date.getUTCDate()}</small>}
           </button>;
         })}
       </div>
     </div>
+    {keys.showHelp && <p className="fine-print" aria-hidden="true">Use Left and Right to move between dates.</p>}
   </div>;
 }

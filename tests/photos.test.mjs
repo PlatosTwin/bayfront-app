@@ -1024,6 +1024,26 @@ test("visit counts become public at Pacific midnight, including a zero peak for 
   }]);
 });
 
+test("each page identifies itself, has one main landmark and allows zoom", async () => {
+  const titles = new Set();
+  for (const path of ["/", "/admin", "/poster"]) {
+    const response = await fetch(origin + path);
+    assert.equal(response.status, 200);
+    const html = await response.text();
+    const title = html.match(/<title>([^<]+)<\/title>/)?.[1];
+    assert.ok(title?.includes("Bayfront Park Count"), path);
+    titles.add(title);
+    assert.match(html, /<html[^>]*lang="en"/);
+    assert.equal(html.match(/<main\b/g)?.length, 1);
+    assert.doesNotMatch(html, /user-scalable=no|maximum-scale=1\b/);
+    if (path === "/") {
+      assert.match(html, /<a [^>]*href="#main"[^>]*>Skip to main content/);
+      assert.match(html, /<main [^>]*id="main"[^>]*tabindex="-1"/i);
+    }
+  }
+  assert.equal(titles.size, 3);
+});
+
 test("public agent guides are discoverable without JavaScript and cover the live CSV schema", async () => {
   const html = await (await fetch(origin)).text();
   assert.match(html, /<link [^>]*href="\/AGENTS\.md"/);

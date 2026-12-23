@@ -12,6 +12,14 @@ Design for one-handed use outdoors. Keep the time, counters, and **Save count** 
 
 ## Check the interface
 
+### Accessibility
+
+- Use the keyboard alone to skip to the main content, correct a rejected count, save a visit, and start another. Check that focus stays on the count button at a limit. Check the new value and confirmation with a screen reader.
+- In the time picker, Up increases the value and Down decreases it. Enter accepts the time and Escape restores it. Check that closing a dialog returns focus to its trigger and removing the last photo returns focus to Add photos.
+- Check the headings and date labels in Past Days. Today’s numbers must stay private in accessible names, descriptions, and announcements too.
+- Test at a width of 320 CSS pixels and with system high contrast. Use Tab to enter and leave an organizer chart, arrows to move within it, and Home and End to reach the edges of a row.
+- Check Larger Text separately from page zoom. Try a 17, 28, 34, and 53 point system body size at phone widths. Read the full date, change text size with a time picker open, enter three digits, and check the report times and feedback form. The date and selected time should stay intact. Only the chart and wide tables should need horizontal scrolling.
+
 ### Log a visit
 
 - Check desktop and narrow phone layouts. Rotate the phone with a picker open. Keep tap targets at least 44px tall. Leave **Save count** in the page flow so it cannot cover a field.

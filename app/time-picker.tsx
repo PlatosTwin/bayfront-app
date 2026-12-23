@@ -21,7 +21,8 @@ function Wheel({ part, value, change }: {
   const { label, first, step, count, copies } = wheels[part];
   const middle = Math.floor(copies / 2) * count;
   const current = middle + (value - first) / step;
-  const [initial] = useState(current);
+  const selectedRow = useRef(current);
+  const rowHeight = useRef(0);
   const list = useRef<HTMLDivElement>(null);
   const settle = useRef<ReturnType<typeof setTimeout> | null>(null);
   const drag = useRef<{ y: number; top: number } | null>(null);
@@ -31,14 +32,31 @@ function Wheel({ part, value, change }: {
   // Position the initial selection once. Repositioning on every render interrupts iOS momentum.
   useLayoutEffect(() => {
     const el = list.current!;
-    el.scrollTop = initial * el.firstElementChild!.clientHeight;
-    return () => { if (settle.current) clearTimeout(settle.current); };
-  }, [initial]);
+    const row = el.firstElementChild!;
+    // Scroll snap may already have moved scrollTop after a resize. Restore
+    // the selected row by index rather than interpreting it as a new time.
+    function position() {
+      const next = row.getBoundingClientRect().height;
+      if (next && next !== rowHeight.current) {
+        if (settle.current) clearTimeout(settle.current);
+        rowHeight.current = next;
+        el.scrollTop = selectedRow.current * next;
+      }
+    }
+    position();
+    const observer = new ResizeObserver(position);
+    observer.observe(row);
+    return () => {
+      observer.disconnect();
+      if (settle.current) clearTimeout(settle.current);
+    };
+  }, []);
 
   function select(index: number) {
     const el = list.current!;
     const row = clamp(index);
-    el.scrollTop = row * el.firstElementChild!.clientHeight;
+    selectedRow.current = row;
+    el.scrollTop = row * rowHeight.current;
     if (numberAt(row) !== value) change(numberAt(row));
   }
 
@@ -48,8 +66,10 @@ function Wheel({ part, value, change }: {
       aria-valuemin={first} aria-valuemax={numberAt(count - 1)}
       onScroll={e => {
         const el = e.currentTarget;
-        const height = el.firstElementChild!.clientHeight;
+        const height = el.firstElementChild!.getBoundingClientRect().height;
+        if (!height || height !== rowHeight.current) return;
         const index = clamp(Math.round(el.scrollTop / height));
+        selectedRow.current = index;
         if (numberAt(index) !== value) change(numberAt(index));
         // Recenter only after the wheel settles, so 55 → 00 and 12 → 1 keep rolling.
         if (settle.current) clearTimeout(settle.current);
@@ -62,10 +82,10 @@ function Wheel({ part, value, change }: {
       onKeyDown={e => {
         const page = part === "minute" ? 3 : 1;
         switch (e.key) {
-          case "ArrowUp": select(current - 1); break;
-          case "ArrowDown": select(current + 1); break;
-          case "PageUp": select(current - page); break;
-          case "PageDown": select(current + page); break;
+          case "ArrowUp": select(current + 1); break;
+          case "ArrowDown": select(current - 1); break;
+          case "PageUp": select(current + page); break;
+          case "PageDown": select(current - page); break;
           case "Home": select(middle); break;
           case "End": select(middle + count - 1); break;
           default: return;
@@ -90,7 +110,7 @@ function Wheel({ part, value, change }: {
         const el = e.currentTarget;
         drag.current = null;
         if (e.pointerType === "mouse") {
-          select(Math.round(el.scrollTop / el.firstElementChild!.clientHeight));
+          select(Math.round(el.scrollTop / rowHeight.current));
           el.style.scrollSnapType = "";
         }
       }}>
@@ -150,7 +170,7 @@ export default function TimePicker({ name, label, date, value, invalid, onChange
 
   function finish() {
     setClock(null);
-    trigger.current?.focus({ preventScroll: true });
+    trigger.current?.focus();
   }
 
   return (
@@ -177,7 +197,11 @@ export default function TimePicker({ name, label, date, value, invalid, onChange
         {fmtTime(value)}
       </button>
       {clock && (
-        <div className="time-panel" id={`${name}-picker`} ref={panel} role="dialog" aria-label={`${label} time`}>
+        <div className="time-panel" id={`${name}-picker`} ref={panel} role="dialog" aria-label={`${label} time`}
+          aria-describedby={`${name}-instructions`}>
+          <p className="sr-only" id={`${name}-instructions`}>
+            Use Up and Down to change a value. Press Enter to accept or Escape to cancel.
+          </p>
           <div className="wheel-actions">
             {date === clock.date ? (
               <button type="button" className="wheel-now" onClick={() => {

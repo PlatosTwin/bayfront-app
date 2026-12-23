@@ -69,15 +69,16 @@ function SignIn({ onLogin }: { onLogin: () => void }) {
     <section className="card admin-login">
       <div className="admin-landscape" />
       <div className="admin-login-body">
-        <h1>Organizer sign-in</h1>
+        <h1 tabIndex={-1}>Organizer sign-in</h1>
         <p className="hint">Review park counts, visitor feedback, and site activity.</p>
         <form className="stack" onSubmit={submit}>
           <input type="hidden" name="username" autoComplete="username" value="Bayfront organizer" />
           <label className="field">Password
-            <input type="password" name="password" required maxLength={256} autoComplete="current-password" />
+            <input type="password" name="password" required maxLength={256} autoComplete="current-password"
+              aria-describedby={error ? "login-error" : undefined} onChange={() => { if (error) setError(""); }} />
           </label>
-          {error && <p role="alert" className="error">{error}</p>}
-          <button disabled={busy} aria-busy={busy} className="btn primary">
+          {error && <p role="alert" className="error" id="login-error">{error}</p>}
+          <button aria-disabled={busy} aria-busy={busy} className="btn primary">
             {busy ? <span className="spinner" aria-hidden="true" /> : <Icon name="lock" size={17} />}
             {busy ? "Signing in…" : "Sign in"}
           </button>
@@ -112,7 +113,7 @@ function ReportCard({ report: r }: { report: Report }) {
           {r.photos} {r.photos === 1 ? "photo" : "photos"}
           <span className="privacy">{r.shared === r.photos ? "Public" : r.shared ? `${r.shared} public` : "Private"}</span>
         </strong>
-        <PhotoGrid photos={Array.from({ length: r.photos }, (_, i) => ({ entry: r.id, position: i + 1 }))} />
+        <PhotoGrid context={`Report #${r.id}`} photos={Array.from({ length: r.photos }, (_, i) => ({ entry: r.id, position: i + 1 }))} />
       </section>}
       <details>
         <summary>{contact.length ? "Contact & report details" : "Report details"}<Icon name="down" size={17} /></summary>
@@ -129,6 +130,7 @@ function FeedbackCard({ message: m, refresh }: { message: Message; refresh: () =
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
   async function change(action: string) {
+    if (busy) return;
     setBusy(true);
     setProblem("");
     try {
@@ -156,10 +158,10 @@ function FeedbackCard({ message: m, refresh }: { message: Message; refresh: () =
       <p>{m.message}</p>
       {m.email && <p className="record-email">{m.email}</p>}
       <div className="record-actions">
-        <button className="text-action" disabled={busy} onClick={() => change(m.is_read ? "unread" : "read")}>
+        <button className="text-action" aria-disabled={busy} onClick={() => change(m.is_read ? "unread" : "read")}>
           {m.is_read ? "Mark unread" : "Mark read"}
         </button>
-        <button className="text-action" disabled={busy} onClick={() => change(m.resolved ? "reopen" : "resolve")}>
+        <button className="text-action" aria-disabled={busy} onClick={() => change(m.resolved ? "reopen" : "resolve")}>
           {m.resolved ? "Reopen" : "Resolve"}
         </button>
       </div>
@@ -181,19 +183,19 @@ function RecordsList({ data, load, back }: {
         : <span>{totals.reports} reports · {totals.tests} test {totals.tests === 1 ? "report" : "reports"} · Newest visit first</span>
         : <div className="filters">
           <select aria-label="Message status" className="admin-select" value={data.status}
-            onChange={e => load({ ...target, status: e.target.value })}>
+            onChange={e => load({ ...target, status: e.target.value }, true)}>
             <option value="all">All messages</option><option value="unread">Unread</option>
             <option value="open">Unresolved</option><option value="resolved">Resolved</option>
           </select>
           <select aria-label="Message category" className="admin-select" value={data.category}
-            onChange={e => load({ ...target, category: e.target.value })}>
+            onChange={e => load({ ...target, category: e.target.value }, true)}>
             <option value="">All categories</option>
             {FEEDBACK_TYPES.map(type => <option key={type}>{type}</option>)}
           </select>
-          <span>{data.matches} of {totals.feedback}</span>
+          <span role="status">{data.matches} of {totals.feedback}<span className="sr-only"> messages</span></span>
         </div>}
       <a href={reports ? "/api/export" : "/api/export?type=feedback"} download
-        aria-label={reports ? "Export all reports as CSV" : "Export all feedback as CSV"}>
+        aria-label={reports ? "Export all CSV reports" : "Export all CSV feedback"}>
         <Icon name="download" size={17} /> Export all CSV
       </a>
     </div>
@@ -229,14 +231,17 @@ function Dashboard({ data, load, request, loading }: { data: Records; load: Load
       {(Object.keys(views) as View[]).map(tab => (
         <button key={tab} type="button" aria-pressed={tab === request.view} onClick={() => load({ view: tab })}>
           {views[tab]}
-          {tab === "feedback" && totals.unread > 0 && <span className="unread" aria-label={totals.unread + " unread"}>{totals.unread}</span>}
+          {tab === "feedback" && totals.unread > 0 && <span className="unread">{totals.unread}<span className="sr-only"> unread</span></span>}
           {tab === "health" && <span className="status-dot" data-warning={data.recentErrors} role="img"
             aria-label={data.recentErrors ? "Recent server errors" : "No recent server errors"}
             title={data.recentErrors ? "Server errors in the last hour" : "No server errors recorded in the last hour"} />}
         </button>
       ))}
     </nav>
-    {loading ? <p className="card loading-label" role="status"><span className="spinner" aria-hidden="true" />{loading}</p>
+    <div className="sr-only" role="status" aria-atomic="true">
+      {loading || `${views[data.view]}${"page" in data ? `, page ${data.page}` : ""}`}
+    </div>
+    {loading ? <p className="card loading-label"><span className="spinner" aria-hidden="true" />{loading}</p>
       : data.view === "overview" ? <OverviewPanel summary={data.summary} open={open} unread={totals.unread}
         pending={totals.unresolved} inbox={() => load({ view: "feedback" })} />
       : data.view === "coverage" ? <CoveragePanel summary={data.summary} today={today} />
@@ -254,14 +259,25 @@ export default function Organizer() {
   const [request, setRequest] = useState<Target>({ view: "overview" });
   const active = useRef<AbortController | null>(null);
   const failedLogout = useRef(false);
+  const restoreFocus = useRef(false);
 
   const load: Load = (target, preserveScroll = false) => {
     active.current?.abort();
+    restoreFocus.current = true;
     setLoading(preserveScroll ? "" : `Loading ${views[target.view].toLowerCase()}…`);
     setProblem("");
     setRequest({ ...target });
     if (!preserveScroll) window.scrollTo(0, 0);
   };
+
+  useEffect(() => {
+    if (!restoreFocus.current || (!data && !problem) || (loading && data?.access === "granted" && !problem)) return;
+    restoreFocus.current = false;
+    // A page change or a filtered-out record can remove the active control.
+    if (document.activeElement === document.body) {
+      document.querySelector<HTMLElement>('.admin-nav [aria-pressed=true], .admin-login h1, .organizer .btn')?.focus();
+    }
+  }, [data, loading, problem]);
 
   useEffect(() => {
     const next = new AbortController();
@@ -304,6 +320,7 @@ export default function Organizer() {
 
   async function signOut() {
     active.current?.abort();
+    restoreFocus.current = true;
     setLoading("Signing out…");
     failedLogout.current = false;
     setData(null);

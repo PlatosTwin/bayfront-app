@@ -49,13 +49,17 @@ function currentView() {
 
 export default function ParkApp() {
   const view = useSyncExternalStore(subscribeHash, currentView, () => null);
+  const main = useRef<HTMLElement>(null);
   const [visit, setVisit] = useState(0);
   const [draft, updateDraft] = useState(false);
   const setDraft = useCallback((editing: boolean) => {
     if (editing) browserVisit("start");
     updateDraft(editing);
   }, []);
-  const newVisit = useCallback(() => setVisit(key => key + 1), []);
+  const newVisit = useCallback(() => {
+    if (currentView() === "log") main.current?.focus({ preventScroll: true });
+    setVisit(key => key + 1);
+  }, []);
 
   useEffect(() => {
     const opened = () => { if (document.visibilityState === "visible") browserVisit("open"); };
@@ -73,10 +77,16 @@ export default function ParkApp() {
 
   useEffect(() => {
     window.scrollTo(0, 0);
+    if (view) document.title = view === "past" ? "Past Days · Bayfront Park Count" : "Bayfront Park Count";
   }, [view, visit]);
 
   return (
     <>
+      <a className="skip-link" href="#main" onClick={e => {
+        // The hash selects the view. A skip link must not reset Past Days.
+        e.preventDefault();
+        main.current?.focus();
+      }}>Skip to main content</a>
       <ParkHeader />
       <div className="shell">
         <nav className="tabs" aria-label="Park counts">
@@ -89,7 +99,7 @@ export default function ParkApp() {
             <Icon name="chart" /> Past Days
           </a>
         </nav>
-        <main>
+        <main id="main" ref={main} tabIndex={-1} aria-label={view === "past" ? "Past Days" : "Log a visit"}>
           {view === null ? <Loading /> : (
             <>
               {/* Keep the opening time and unfinished report intact across tab changes. */}
@@ -146,6 +156,7 @@ function LogForm({ onNewVisit, draft, setDraft }: {
   const [counts, setCounts] = useState<Counts>({ people: 0, peopleWithDogs: 0, dogs: 0 });
   const { people, peopleWithDogs: withDogs, dogs } = counts;
   const [countHint, setCountHint] = useState("");
+  const [stepped, setStepped] = useState<CountName | null>(null);
   const [notes, setNotes] = useState("");
   const notesBefore = useRef("");
   const [panel, setPanel] = useState<"notes" | "contact" | null>(null);
@@ -165,6 +176,7 @@ function LogForm({ onNewVisit, draft, setDraft }: {
   const locationNotice = useRef<HTMLDivElement>(null);
   const [status, setStatus] = useState<"idle" | "sending" | "done">("idle");
   const [error, setError] = useState<FormError | null>(null);
+  const receipt = useRef<HTMLHeadingElement>(null);
   const sending = status === "sending";
   const expired = date < addDays(today, -LIMITS.daysBack);
 
@@ -203,6 +215,10 @@ function LogForm({ onNewVisit, draft, setDraft }: {
   }, [draft, status, today, onNewVisit]);
 
   useEffect(() => () => locationRequest.current?.abort(), []);
+
+  useEffect(() => {
+    if (status === "done" && currentView() === "log") receipt.current?.focus({ preventScroll: true });
+  }, [status]);
 
   useEffect(() => {
     if (panel) {
@@ -254,7 +270,7 @@ function LogForm({ onNewVisit, draft, setDraft }: {
   // Clicks end a press, so the browser's prompt can't interrupt a held count button.
   const resumeLocation = (e: React.SyntheticEvent) => {
     // Don't cover the camera or a phone's date picker with the browser's prompt.
-    const skip = e.type === "click" ? ".photo-actions, [type=submit], select" : ".photo-actions";
+    const skip = e.type === "click" ? ".photo-actions, [type=submit], [aria-disabled=true], select" : ".photo-actions";
     if (!shareAgain.current || (e.target as HTMLElement).closest(skip)) return;
     shareAgain.current = false;
     if (!recall().location) return; // Another tab may have turned it off.
@@ -344,9 +360,9 @@ function LogForm({ onNewVisit, draft, setDraft }: {
 
   if (status === "done") {
     return (
-      <section className="card message" role="status">
+      <section className="card message">
         <div className="badge"><Icon name="check" size={30} /></div>
-        <h2>{testVisit ? "Test visit saved" : "Count saved"}</h2>
+        <h2 ref={receipt} tabIndex={-1}>{testVisit ? "Test visit saved" : "Count saved"}</h2>
         <p>{fmtDate(date, { month: "long", day: "numeric" })} · {fmtRange(start, end)}</p>
         <p className="receipt">{plural(people, "person", "people")} · {withDogs} with dogs · {plural(dogs, "dog")}</p>
         {testVisit && <p>Only organizers can see this visit. It won’t appear in Past Days.</p>}
@@ -371,6 +387,8 @@ function LogForm({ onNewVisit, draft, setDraft }: {
   };
   const updateCount = (name: CountName, value: React.SetStateAction<number>, hint = "") => {
     edit();
+    // Typed digits already have native feedback. Announce changes made from a button.
+    setStepped(typeof value === "function" ? name : null);
     setCountHint(hint);
     setCounts(current => changeCount(current, name, value, LIMITS.maxCount));
   };
@@ -378,6 +396,7 @@ function LogForm({ onNewVisit, draft, setDraft }: {
 
   return (
     <form onSubmit={submit} onClick={resumeLocation} onChange={e => { edit(); resumeLocation(e); }} noValidate>
+      <span className="sr-only" role="status">{sending ? "Saving count…" : ""}</span>
       <fieldset disabled={sending} className="stack">
         <div className="card visit">
           <section className="when" aria-label="Visit date and time">
@@ -406,7 +425,7 @@ function LogForm({ onNewVisit, draft, setDraft }: {
           <section className="tally">
             <header>
               <h2>Who did you see?</h2>
-              <p className="hint">Include yourself. Estimates are fine.</p>
+              <p className="hint" id="tally-hint">Include yourself. Estimates are fine.</p>
             </header>
             {counterFields.map(field => (
               <Counter key={field.name} {...field} counts={counts} onChange={updateCount}
@@ -416,6 +435,9 @@ function LogForm({ onNewVisit, draft, setDraft }: {
               <Icon name={countHint ? "message" : "keyboard"} size={17} />
               {countHint || "Tap a number to type, or hold + or −."}
             </p>
+            <span className="sr-only" role="status" aria-atomic="true">
+              {stepped && `${counterFields.find(field => field.name === stepped)?.label} ${counts[stepped]}`}
+            </span>
             {counterFields.some(field => fieldError(field.name)) && problem}
           </section>
         </div>
@@ -425,6 +447,7 @@ function LogForm({ onNewVisit, draft, setDraft }: {
           <button type="button" className="extra-button" aria-controls="visit-notes" aria-expanded={panel === "notes"}
             onClick={() => togglePanel("notes")}>
             <Icon name="note" size={19} /> {testVisit ? "Test visit" : "Visit notes"}
+            {notes.trim() && panel !== "notes" && <span className="sr-only"> added</span>}
             <Icon name={notes.trim() && panel !== "notes" ? "check" : "down"} size={15} />
           </button>
           <button type="button" ref={contactButton} className="extra-button" aria-controls="contact-info" aria-expanded={panel === "contact"}
@@ -432,6 +455,7 @@ function LogForm({ onNewVisit, draft, setDraft }: {
             <Icon name={loc.kind === "on" ? "pin" : "user"} size={19} />
             {panel === "contact" ? "Contact & location" : loc.kind === "on" ? "Location attached"
               : loc.kind === "asking" ? "Finding location…" : loc.kind === "error" ? "Location failed" : "Contact & location"}
+            {hasContact && panel !== "contact" && <span className="sr-only">, contact details added</span>}
             <Icon name={hasContact && panel !== "contact" && loc.kind !== "asking" && loc.kind !== "error" ? "check" : "down"} size={15} />
           </button>
           <div className="contact" id="visit-notes" hidden={panel !== "notes"}>
@@ -455,8 +479,8 @@ function LogForm({ onNewVisit, draft, setDraft }: {
             </p>
           </div>
           <div className="contact" id="contact-info" hidden={panel !== "contact"}>
-            <p className="hint">Only organizers see your contact details. All fields are optional.</p>
-            <label className="field">Name<input name="name" autoComplete="name" maxLength={120}
+            <p id="contact-hint" className="hint">Only organizers see your contact details. All fields are optional.</p>
+            <label className="field">Name<input name="name" autoComplete="name" maxLength={120} aria-describedby="contact-hint"
               value={contact.name} onChange={e => setContact({ ...contact, name: e.target.value })} /></label>
             <label className="field">
               Email
@@ -492,7 +516,7 @@ function LogForm({ onNewVisit, draft, setDraft }: {
             <div className="remembered">
               <p className="hint" role="status">{cleared && !remembered && !hasContact ? "Saved details cleared."
                 : "This device keeps these choices for your next visit."}</p>
-              {remembered && <button type="button" onClick={forgetDetails}>Forget</button>}
+              {remembered && <button type="button" onClick={forgetDetails}>Forget<span className="sr-only"> saved contact and location preferences</span></button>}
             </div>
           </div>
           {panel !== "contact" && loc.kind === "on" && !testVisit && (
@@ -511,8 +535,8 @@ function LogForm({ onNewVisit, draft, setDraft }: {
   );
 }
 
-function CountButton({ label, direction, disabled, step }: {
-  label: string; direction: 1 | -1; disabled: boolean; step: () => void;
+function CountButton({ label, direction, disabled, step, explain }: {
+  label: string; direction: 1 | -1; disabled: boolean; step: () => void; explain?: () => void;
 }) {
   const press = useRef<{ pointer: number; stop: () => boolean } | null>(null);
   const skipClick = useRef(false);
@@ -543,16 +567,18 @@ function CountButton({ label, direction, disabled, step }: {
   }
 
   return (
-    <button type="button" disabled={disabled}
+    // Native disabled drops focus as soon as the count reaches a limit.
+    <button type="button" aria-disabled={disabled} tabIndex={disabled && !explain ? -1 : undefined}
       aria-label={`${direction === 1 ? "One more" : "One fewer"}: ${label}`}
       onPointerDown={e => {
         if (!e.isPrimary || e.button !== 0) return;
+        if (disabled) return;
         end(true);
         skipClick.current = false;
         const button = e.currentTarget;
         button.setPointerCapture(e.pointerId);
         const stop = startCountHold(() => {
-          if (button.matches(":disabled") || !button.getClientRects().length) end(true);
+          if (button.matches(':disabled, [aria-disabled="true"]') || !button.getClientRects().length) end(true);
           else step();
         });
         press.current = { pointer: e.pointerId, stop };
@@ -563,7 +589,8 @@ function CountButton({ label, direction, disabled, step }: {
       onLostPointerCapture={() => end(true)}
       onContextMenu={e => e.preventDefault()}
       onClick={e => {
-        if (!skipClick.current || e.detail === 0) step();
+        if (disabled) explain?.();
+        else if (!skipClick.current || e.detail === 0) step();
         skipClick.current = false;
       }}>
       <Icon name={direction === 1 ? "plus" : "minus"} size={22} />
@@ -594,14 +621,11 @@ function Counter({ name, icon, label, counts, onChange, invalid, onHint }: {
     onChange(name, current => current + by);
   }
   return (
-    <div className="counter" onPointerDownCapture={e => {
-      const target = e.target as HTMLElement;
-      if (!max || target.matches("button:disabled:last-child")) onHint(upperHint);
-      else if (min && target.matches("button:disabled:first-child")) onHint(lowerHint);
-    }}>
+    <div className="counter" onPointerDownCapture={() => { if (!max) onHint(upperHint); }}>
       <label htmlFor={name}><Icon name={icon} size={26} /> {label}</label>
       <div className="stepper">
-        <CountButton label={label} direction={-1} step={() => step(-1)} disabled={value <= min} />
+        <CountButton label={label} direction={-1} step={() => step(-1)} disabled={value <= min}
+          explain={min > 0 ? () => onHint(lowerHint) : undefined} />
         <input
           name={name} id={name} inputMode="numeric" pattern="[0-9]*" autoComplete="off"
           value={partial ?? value} placeholder={String(min)} disabled={!max} title={!max ? upperHint : undefined}
@@ -623,9 +647,11 @@ function Counter({ name, icon, label, counts, onChange, invalid, onHint }: {
             setPartial(!digits ? "" : next > 0 && next < min ? String(next) : null);
             onChange(name, next, next < min ? lowerHint : next > max ? upperHint : "");
           }}
-          aria-invalid={invalid} aria-describedby={invalid ? "error" : "count-help"}
+          required={name === "people" || (name === "dogs" && counts.peopleWithDogs > 0)}
+          aria-invalid={invalid} aria-describedby={invalid ? "error" : name === "people" ? "tally-hint count-help" : "count-help"}
         />
-        <CountButton label={label} direction={1} step={() => step(1)} disabled={value >= max} />
+        <CountButton label={label} direction={1} step={() => step(1)} disabled={value >= max}
+          explain={() => onHint(upperHint)} />
       </div>
     </div>
   );
@@ -718,7 +744,7 @@ function PastDays() {
   if (error) {
     return (
       <section className="card message">
-        <h2 role="alert">{error}</h2>
+        <h2><span role="alert">{error}</span></h2>
         <button className="btn primary" onClick={retry}>Try again</button>
       </section>
     );
@@ -783,51 +809,57 @@ function Chart({ data, metric, setMetric, selected, select }: {
         </div>
       </div>
       {reports ? (
-        <ul className="chart" aria-label={metric === "peakPeople" ? "Most people" : "Most dogs"}
-          onPointerLeave={() => setPreview(null)}
-          onKeyDown={e => {
-            if (e.key === "Escape") {
-              setPreview(null);
-              select(null);
-            }
-            if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
-            const buttons = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>("button:enabled"));
-            const i = buttons.indexOf(e.target as HTMLButtonElement);
-            buttons[i + (e.key === "ArrowRight" ? 1 : -1)]?.focus();
-          }}>
-          {dates.map(date => {
-            const day = byDate.get(date);
-            const count = day?.[metric];
-            const label = !day ? "No reports" : count == null
-              ? `${plural(day.reports, "report")} submitted, counts after midnight Pacific time`
-              : `${peakLabel(count, metric)}, ${plural(day.reports, "report")}`;
-            return (
-              <li key={date} onPointerEnter={e => {
-                if (e.pointerType === "mouse") setPreview(day ? date : null);
-              }}>
-                <button type="button" disabled={!day} aria-pressed={date === selected}
-                  aria-label={`${shortDate(date)}, ${label}`}
-                  className={active?.date === date ? "highlight" : undefined}
-                  onFocus={e => { if (e.currentTarget.matches(":focus-visible")) setPreview(date); }}
-                  onBlur={() => setPreview(null)}
-                  onClick={() => {
-                    setPreview(null);
-                    trackAction(date === selected ? "chart_clear" : "chart_day");
-                    select(date === selected ? null : date);
-                  }}>
-                  {day && count == null ? (
-                    <span className="chart-submitted"><Icon name="check" size={14} /></span>
-                  ) : (
-                    <span className="bar" style={{ height: `${100 * (count ?? 0) / max}%` }}>
-                      <span>{count}</span>
-                    </span>
-                  )}
-                  <time dateTime={date}>{Number(date.slice(-2))}</time>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
+        <div className="chart-scroll">
+          <ul className="chart" role="list" aria-label={metric === "peakPeople" ? "Most people" : "Most dogs"}
+            onPointerLeave={() => setPreview(null)}
+            onKeyDown={e => {
+              if (e.key === "Escape") {
+                setPreview(null);
+                select(null);
+              }
+              if (!["ArrowRight", "ArrowLeft", "Home", "End"].includes(e.key)) return;
+              e.preventDefault();
+              const buttons = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>("button:enabled"));
+              const i = buttons.indexOf(e.target as HTMLButtonElement);
+              const next = e.key === "Home" ? 0 : e.key === "End" ? buttons.length - 1 : i + (e.key === "ArrowRight" ? 1 : -1);
+              buttons[next]?.focus();
+            }}>
+            {dates.map(date => {
+              const day = byDate.get(date);
+              const count = day?.[metric];
+              const label = !day ? "No reports" : count == null
+                ? `${plural(day.reports, "report")} submitted, counts after midnight Pacific time`
+                : `${peakLabel(count, metric)}, ${plural(day.reports, "report")}`;
+              return (
+                <li key={date} onPointerEnter={e => {
+                  if (e.pointerType === "mouse") setPreview(day ? date : null);
+                }}>
+                  <button type="button" disabled={!day} aria-pressed={date === selected}
+                    id={`peak-${date}`}
+                    className={active?.date === date ? "highlight" : undefined}
+                    onFocus={e => { if (e.currentTarget.matches(":focus-visible")) setPreview(date); }}
+                    onBlur={() => setPreview(null)}
+                    onClick={() => {
+                      setPreview(null);
+                      trackAction(date === selected ? "chart_clear" : "chart_day");
+                      select(date === selected ? null : date);
+                    }}>
+                    <span className="sr-only">{shortDate(date)}, {label}</span>
+                    {day && count == null ? (
+                      <span className="chart-submitted"><Icon name="check" size={14} /></span>
+                    ) : (
+                      <span className="bar" aria-hidden="true" style={{ height: `${100 * (count ?? 0) / max}%` }}>
+                        <span>{count}</span>
+                      </span>
+                    )}
+                    <time aria-hidden="true" dateTime={date}>{Number(date.slice(-2))}</time>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+          <p>Scroll sideways for more days.</p>
+        </div>
       ) : <p className="no-reports">No visits in the past 14 days.</p>}
       <div className="chart-caption">
         <Icon name={!active ? "calendar" : !peak ? "check" : metric === "peakPeople" ? "people" : "paw"} size={23} />
@@ -842,7 +874,12 @@ function Chart({ data, metric, setMetric, selected, select }: {
           ) : active ? <span>Counts appear after midnight.</span>
             : reports ? <span>Select a day to see its reports.</span> : null}
         </div>
-        {selected && <button type="button" onClick={() => { trackAction("chart_clear"); select(null); }}>All days <Icon name="close" size={16} /></button>}
+        {selected && <button type="button" onClick={() => {
+          trackAction("chart_clear");
+          document.getElementById(`peak-${selected}`)?.focus({ preventScroll: true });
+          setPreview(null);
+          select(null);
+        }}>All days <Icon name="close" size={16} /></button>}
       </div>
       {byDate.has(data.today) && (
         <p className="count-note">
@@ -913,7 +950,7 @@ function DayCard({ day, today, metric, selected }: {
           </div>
           <span>Duration</span>
         </div>
-        <ul className="entries">
+        <ul className="entries" role="list" aria-label={`Reports for ${shortDate(day.date)}`}>
           {day.entries.map((entry, i) => {
             const start = minutes(entry.start);
             const duration = minutes(entry.end) - start;
@@ -929,7 +966,7 @@ function DayCard({ day, today, metric, selected }: {
                       </span>
                     )}
                   </span>
-                  <span className="duration">{durationLabel(duration)}</span>
+                  <span className="duration"><span className="sr-only">Duration </span>{durationLabel(duration)}</span>
                   <div className="track" aria-hidden="true">
                     <div style={{ left: `${100 * start / DAY_MINUTES}%`, width: `${100 * duration / DAY_MINUTES}%` }} />
                   </div>
@@ -958,7 +995,9 @@ function DayCard({ day, today, metric, selected }: {
                     <span><b>{entry.dogs}</b> {entry.dogs === 1 ? "dog" : "dogs"}</span>
                   </div>
                 )}
-                {!!entry.photos?.length && <PhotoGrid photos={entry.photos} onOpen={() => trackAction("shared_photo_open")} />}
+                {!!entry.photos?.length && <PhotoGrid photos={entry.photos}
+                  context={`${shortDate(day.date)}, ${fmtRange(entry.start, entry.end)}`}
+                  onOpen={() => trackAction("shared_photo_open")} />}
               </li>
             );
           })}

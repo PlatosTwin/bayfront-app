@@ -28,7 +28,8 @@ function total(rows: Traffic[], field: "visits" | "started" | "completed" | "rep
 function Breakdown({ title, groups }: { title: string; groups: [string, Traffic[]][] }) {
   return <article className="card pane">
     <h2>{title}</h2>
-    <div className="table-scroll"><table className="admin-table breakdown">
+    <div className="table-scroll" role="region" aria-label={title} tabIndex={0}>
+      <table className="admin-table breakdown" aria-label={title}>
       <thead><tr><th>{title === "Devices" ? "Device" : "Source"}</th><th>Visits</th><th>With a save</th><th>Rate</th></tr></thead>
       <tbody>{groups.map(([label, rows]) => {
         const visits = total(rows, "visits"), saves = total(rows, "completed");
@@ -48,7 +49,8 @@ function Actions({ rows, visits }: { rows: ActionRow[]; visits: number }) {
   const sorted = [...totals].sort((a, b) => b[1].visits - a[1].visits || b[1].times - a[1].times);
   return <article className="card pane">
     <h2>What people did</h2>
-    {sorted.length ? <div className="table-scroll"><table className="admin-table breakdown">
+    {sorted.length ? <div className="table-scroll" role="region" aria-label="What people did" tabIndex={0}>
+      <table className="admin-table breakdown" aria-label="Actions by visit">
       <thead><tr><th>Action</th><th>Times</th><th>Visits</th><th>Share of visits</th></tr></thead>
       <tbody>{sorted.map(([action, sum]) => <tr key={action}>
         <th scope="row">{ACTIONS[action]}</th><td>{sum.times}</td><td>{sum.visits}</td><td>{pct(sum.visits, visits)}</td>

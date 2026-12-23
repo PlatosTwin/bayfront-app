@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { FEEDBACK_TYPES, LIMITS } from "@/lib/park";
 import { browserVisit, trackAction } from "@/lib/browser-visit";
 import { reportClientIssue } from "@/lib/client-errors";
@@ -6,16 +6,27 @@ import { Icon } from "./icons";
 
 export default function Feedback() {
   const dialog = useRef<HTMLDialogElement>(null);
+  const confirmation = useRef<HTMLParagraphElement>(null);
+  const messageField = useRef<HTMLTextAreaElement>(null);
   const [status, setStatus] = useState<"idle" | "sending" | "sent">("idle");
   const [error, setError] = useState("");
   const sending = status === "sending";
+  const missingMessage = "Add a message before sending.";
+
+  useEffect(() => {
+    if (status === "sent" && dialog.current?.open) confirmation.current?.focus();
+  }, [status]);
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (sending) return;
     const fields = new FormData(event.currentTarget);
     const message = String(fields.get("message")).trim();
-    if (!message) return setError("Add a message before sending.");
+    if (!message) {
+      setError(missingMessage);
+      messageField.current?.focus();
+      return;
+    }
     setStatus("sending");
     setError("");
     try {
@@ -50,19 +61,20 @@ export default function Feedback() {
       </button>
       <dialog ref={dialog} className="card feedback" aria-labelledby="feedback-title"
         onClose={() => { if (status === "sent") setStatus("idle"); }}>
-        <header>
+        <div className="feedback-heading">
           <h2 id="feedback-title">Share feedback</h2>
           <button type="button" aria-label="Close feedback" onClick={() => dialog.current?.close()}>
             <Icon name="close" size={23} />
           </button>
-        </header>
+        </div>
         {status === "sent" ? (
           <div className="stack">
-            <p role="status">Thanks! Your message went to the organizers.</p>
+            <p tabIndex={-1} ref={confirmation}>Thanks! Your message went to the organizers.</p>
             <button type="button" className="btn primary" onClick={() => dialog.current?.close()}>Done</button>
           </div>
         ) : (
           <form onSubmit={submit}>
+            <span className="sr-only" role="status">{sending ? "Sending feedback…" : ""}</span>
             <fieldset className="stack" disabled={sending}>
               <p className="hint">Only the organizers can read your message.</p>
               <fieldset className="feedback-types" aria-label="Message type">
@@ -75,14 +87,16 @@ export default function Feedback() {
               </fieldset>
               <label className="field">
                 Message
-                <textarea name="message" rows={4} placeholder="What would you like us to know?"
+                <textarea name="message" rows={4} ref={messageField} placeholder="What would you like us to know?"
+                  aria-invalid={error === missingMessage} aria-describedby={error === missingMessage ? "feedback-error" : undefined}
+                  onChange={() => { if (error === missingMessage) setError(""); }}
                   required maxLength={LIMITS.feedback} />
               </label>
               <label className="field">
                 Email for a reply (optional)
                 <input type="email" name="email" autoComplete="email" maxLength={200} />
               </label>
-              {error && <p className="error" role="alert">{error}</p>}
+              {error && <p className="error" role="alert" id="feedback-error">{error}</p>}
               <button className="btn primary" type="submit" aria-busy={sending}>
                 {sending && <span className="spinner" aria-hidden="true" />}
                 {sending ? "Sending…" : "Send feedback"}

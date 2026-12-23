@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { Overview, Coverage, Quality } from "@/lib/insights";
 import { addDays } from "@/lib/park";
 import { Icon } from "../icons";
-import { Metrics, Pages, Trend, parkTimestamp, shortDate, time } from "./charts";
+import { Metrics, Pages, Trend, parkTimestamp, shortDate, time, useChartKeys } from "./charts";
 
 type OpenReport = { open: (id: string) => void };
 
@@ -65,6 +65,7 @@ export function CoveragePanel({ summary, today }: { summary: Coverage; today: st
   const [all, setAll] = useState(false);
   const [detail, setDetail] = useState("");
   const hours = Array.from({ length: all ? 24 : 16 }, (_, i) => i + (all ? 0 : 6));
+  const keys = useChartKeys(hours.length);
   const rows = [...summary.weekdays.slice(1), summary.weekdays[0]];
   const missing = rows.reduce((n, row) => n + hours.filter(h => !row.hours[h]).length, 0);
   return <section className="card pane" aria-label="Coverage">
@@ -74,26 +75,29 @@ export function CoveragePanel({ summary, today }: { summary: Coverage; today: st
         <p>{shortDate(addDays(today, -29))} – {shortDate(today)} · {summary.reports} {summary.reports === 1 ? "report" : "reports"} across {summary.daysCovered} of 30 days</p>
       </div>
       <select className="admin-select" aria-label="Hours shown" value={all ? "all" : "day"}
-        onChange={e => { setAll(e.target.value === "all"); setDetail(""); }}>
+        onChange={e => { setAll(e.target.value === "all"); setDetail(""); keys.reset(); }}>
         <option value="day">6 AM – 10 PM</option><option value="all">All 24 hours</option>
       </select>
     </header>
     <div className="table-scroll">
-      <table className="heat"><caption className="sr-only">Number of separate dates with an observation in each hour</caption>
+      <table className="heat" onKeyDown={keys.navigate}>
+        <caption className="sr-only">Dates with observations by hour. Use arrow keys to move between days and hours.</caption>
         <thead><tr><th scope="col">Day</th>{hours.map(h =>
           <th key={h} scope="col">{h % 12 || 12}<small>{h < 12 ? "AM" : "PM"}</small></th>)}</tr></thead>
-        <tbody>{rows.map(row => <tr key={row.weekday}>
+        <tbody>{rows.map((row, i) => <tr key={row.weekday}>
           <th scope="row">{weekdays[row.weekday].slice(0, 3)}</th>
-          {hours.map(h => {
+          {hours.map((h, j) => {
+            const index = i * hours.length + j;
             const n = row.hours[h];
             const label = `${weekdays[row.weekday]}s, ${hourLabel(h)} – ${hourLabel(h + 1)} · ${n} of ${row.days} dates covered`;
-            return <td key={h}><button aria-label={label} data-depth={Math.ceil(4 * n / row.days)}
-              onFocus={() => setDetail(label)} onMouseEnter={() => setDetail(label)} onClick={() => setDetail(label)}>
+            return <td key={h}><button aria-label={label} data-depth={Math.ceil(4 * n / row.days)} tabIndex={index === keys.stop ? 0 : -1}
+              onFocus={e => { keys.focusCell(e.currentTarget, index); setDetail(label); }} onMouseEnter={() => setDetail(label)} onClick={() => setDetail(label)}>
               {n || "–"}</button></td>;
           })}
         </tr>)}</tbody>
       </table>
     </div>
+    {keys.showHelp && <p className="fine-print" aria-hidden="true">Use arrow keys to move between days and hours.</p>}
     <div className="heat-caption">
       <b>{detail || "Select an hour to see how often it was covered."}</b>
       <span>Fewer {[0, 1, 2, 3, 4].map(d => <i key={d} data-depth={d} />)} More</span>
@@ -116,11 +120,11 @@ export function QualityPanel({ summary: q, open, page }: OpenReport & { summary:
       <header className="pane-head">
         <div><h2>Review queue</h2><p>{q.review} {q.review === 1 ? "report" : "reports"} to check · Last 30 days</p></div>
       </header>
-      {!!q.review && <div className="table-scroll">
-        <table className="admin-table">
+      {!!q.review && <div className="table-scroll" role="region" aria-label="Review queue" tabIndex={0}>
+        <table className="admin-table" aria-label="Reports to review">
           <thead><tr><th>Report</th><th>Visit</th><th>People</th><th>Dogs</th><th>Distance</th><th>Reason to check</th></tr></thead>
           <tbody>{q.rows.map(r => <tr key={r.id}>
-            <td><button className="text-action" aria-label={"View report " + r.id} onClick={() => open(r.id)}>#{r.id} →</button></td>
+            <th scope="row"><button className="text-action" onClick={() => open(r.id)}><span className="sr-only">View report </span>#{r.id} <span aria-hidden="true">→</span></button></th>
             <td>{shortDate(r.visit_date)} · {time(r.start_time)} – {time(r.end_time)}</td>
             <td>{r.people}</td><td>{r.dogs}</td><td>{r.distance_m === null ? "Not shared" : r.distance_m.toLocaleString() + " m"}</td>
             <td>{[...r.flags.map(f => flags[f] ?? "Flagged"), ...(r.matches > 1 ? [r.matches + " matching reports"] : [])].join(" · ")}</td>

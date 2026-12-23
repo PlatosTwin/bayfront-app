@@ -35,7 +35,7 @@ export function HealthPanel({ data, refresh }: { data: Health & { today: string 
 
   return <section className="admin-stack" aria-label="System health">
     <header className="pane-head">
-      <div><h2>System health</h2><p>Database checked {parkTimestamp.format(new Date(data.checkedAt))}</p></div>
+      <div><h2>System health</h2><p role="status">Database checked {parkTimestamp.format(new Date(data.checkedAt))}</p></div>
       <div className="filters">
         <button className="text-action" onClick={refresh}>Refresh</button>
         <Period days={days} name="Health" change={setDays} />
@@ -55,7 +55,7 @@ export function HealthPanel({ data, refresh }: { data: Health & { today: string 
           {groups.map(name => <option key={name}>{name}</option>)}
         </select>
       </header>
-      {rows.length ? <div className="table-scroll">
+      {rows.length ? <div className="table-scroll" role="region" aria-label="Event history" tabIndex={0}>
         <div className="events">
           <div aria-hidden="true" className="event-line event-heading">
             <span>Event</span><span>Group</span><span>Count</span><span>First seen</span><span>Last seen</span>
@@ -64,7 +64,7 @@ export function HealthPanel({ data, refresh }: { data: Health & { today: string 
             const event = DIAGNOSTICS[g.items[0].code];
             return <details key={key}>
               <summary className="event-line">
-                <b>{event.label}</b><span>{event.group}</span><b>{g.count}</b>
+                <b>{event.label}</b><span>{event.group}</span><b><span className="sr-only">Count </span>{g.count}</b>
                 <span> <span className="sr-only">First seen </span>{dateTime.format(new Date(g.first))}</span>
                 <span> <span className="sr-only">Last seen </span>{dateTime.format(new Date(g.last))}</span>
               </summary>

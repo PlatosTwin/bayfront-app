@@ -47,9 +47,9 @@ export default function DataExport() {
         </a>
       </div>
       <div className="export-api">
-        <h3>Public API</h3>
+        <h2>Public API</h2>
         <a href="/AGENTS.md" target="_blank" rel="noopener noreferrer">
-          API &amp; agent guide <Icon name="external" size={15} />
+          API &amp; agent guide <span className="sr-only">(opens in a new tab)</span><Icon name="external" size={15} />
         </a>
       </div>
       <p>Run either curl command in a terminal. No API key required.</p>

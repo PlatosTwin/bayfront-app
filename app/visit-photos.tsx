@@ -45,6 +45,7 @@ export function PhotoPicker({ value, testVisit, onChange }: {
 }) {
   const camera = useRef<HTMLInputElement>(null);
   const library = useRef<HTMLInputElement>(null);
+  const addButton = useRef<HTMLButtonElement>(null);
   const previews = useRef<HTMLFieldSetElement>(null);
   const [message, setMessage] = useState("");
   const { files, busy, shared } = value;
@@ -90,6 +91,10 @@ export function PhotoPicker({ value, testVisit, onChange }: {
     setMessage("");
     const next = files.filter((_, i) => i !== index);
     onChange({ ...value, files: next, shared: next.length > 0 && shared });
+    requestAnimationFrame(() => {
+      const remaining = previews.current?.querySelectorAll<HTMLButtonElement>(".photo-tile > button:first-child");
+      (remaining?.[Math.min(index, next.length - 1)] ?? addButton.current)?.focus();
+    });
   }
 
   return (
@@ -100,7 +105,7 @@ export function PhotoPicker({ value, testVisit, onChange }: {
         <button type="button" className="take-photo" onClick={() => { trackAction("camera_open"); camera.current?.click(); }}>
           <Icon name="camera" size={19} /> Take photo
         </button>
-        <button type="button" onClick={() => { trackAction("library_open"); library.current?.click(); }}>
+        <button ref={addButton} type="button" onClick={() => { trackAction("library_open"); library.current?.click(); }}>
           <Icon name="image" size={19} /> Add photos
         </button>
       </fieldset>
@@ -121,7 +126,7 @@ export function PhotoPicker({ value, testVisit, onChange }: {
                   onChange({ ...value, shared: !shared });
                 }} />
             </div>
-            <p className="hint" id="share-hint">
+            <p className="hint" id="share-hint" role="status">
               {testVisit ? "Test photos are always private." : shared
                 ? `The ${one ? "photo" : "photos"} will be visible publicly under the Past Days tab.`
                 : `Only organizers can see ${one ? "this photo" : "these photos"}.`}
@@ -136,7 +141,7 @@ export function PhotoPicker({ value, testVisit, onChange }: {
 // Drafts use local blobs. Past days receives only public IDs.
 type Photo = string | Blob | { entry: string; position: number };
 
-function PhotoImage({ photo, small = false }: { photo: Photo; small?: boolean }) {
+function PhotoImage({ photo, small = false, alt }: { photo: Photo; small?: boolean; alt: string }) {
   const ref = useRef<HTMLImageElement>(null);
   const [state, setState] = useState<"loading" | "ready" | "error">("loading");
   useEffect(() => {
@@ -151,7 +156,7 @@ function PhotoImage({ photo, small = false }: { photo: Photo; small?: boolean })
   return (
     <>
       {/* eslint-disable-next-line @next/next/no-img-element -- local object URLs or already sized JPEGs */}
-      <img ref={ref} src={src} alt="" loading={small ? "lazy" : "eager"}
+      <img ref={ref} src={src} alt={alt} loading={small ? "lazy" : "eager"}
         onLoad={() => setState("ready")} onError={() => {
           setState("error");
           reportClientIssue("photo_load");
@@ -167,8 +172,8 @@ function PhotoImage({ photo, small = false }: { photo: Photo; small?: boolean })
 }
 
 // Admin uses this grid too, so only the public page passes onOpen to record a tap.
-export function PhotoGrid({ photos, onRemove, onOpen }: {
-  photos: Photo[]; onRemove?: (i: number) => void; onOpen?: () => void;
+export function PhotoGrid({ photos, context = "Current visit", onRemove, onOpen }: {
+  photos: Photo[]; context?: string; onRemove?: (i: number) => void; onOpen?: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const swipe = useRef<{ x: number; y: number } | null>(null);
@@ -184,9 +189,9 @@ export function PhotoGrid({ photos, onRemove, onOpen }: {
       <div className="photo-grid">
         {photos.map((photo, i) => (
           <div className="photo-tile" key={typeof photo === "string" ? photo : i}>
-            <button type="button" aria-label={`View photo ${i + 1} of ${count}`}
+            <button type="button" aria-haspopup="dialog" aria-label={`View photo ${i + 1} of ${count}, ${context}`}
               onClick={() => { onOpen?.(); setIndex(i); dialog.current?.showModal(); }}>
-              <PhotoImage photo={photo} small />
+              <PhotoImage photo={photo} alt="" small />
             </button>
             {onRemove && (
               <button type="button" className="remove-photo" aria-label={`Remove photo ${i + 1}`}
@@ -197,7 +202,7 @@ export function PhotoGrid({ photos, onRemove, onOpen }: {
           </div>
         ))}
       </div>
-      <dialog className="photo-viewer" ref={dialog} aria-label="Visit photos" onClose={() => setIndex(null)}
+      <dialog className="photo-viewer" ref={dialog} aria-label={`Visit photos, ${context}`} onClose={() => setIndex(null)}
         onClick={e => { if (e.target === e.currentTarget) dialog.current?.close(); }}
         onTouchStart={e => {
           const finger = e.touches[0];
@@ -221,7 +226,7 @@ export function PhotoGrid({ photos, onRemove, onOpen }: {
         </button>
         {index !== null && (
           <>
-            <PhotoImage key={index} photo={photos[index]} />
+            <PhotoImage key={index} photo={photos[index]} alt={`Photo ${index + 1} of ${count}, ${context}`} />
             {count > 1 && (
               <div className="photo-controls">
                 <button type="button" aria-label="Previous photo" onClick={() => step(-1)}><Icon name="down" /></button>

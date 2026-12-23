@@ -18,22 +18,28 @@
   container-type: inline-size;
 }
 .poster .park-header {
+  --scene-height: calc(20cqw + 90px);
   height: calc(20cqw + 90px);
   padding-top: 14px;
   background-position: 85% bottom;
 }
-.poster h1 { font-size: min(8cqw, 36px); }
-.poster .park-header p { margin-top: 6px; font-size: clamp(10px, 3cqw, 12px); }
-.poster-content { padding: 24px 6% 32px; font-size: clamp(16px, 4cqw, 20px); text-wrap: balance; }
-.poster h2 { font-size: clamp(24px, 6cqw, 32px); margin-bottom: 8px; }
+.poster h1 { font-size: clamp(var(--text-23), 8cqw, var(--text-36)); }
+.poster .park-header p { margin-top: 6px; font-size: clamp(var(--text-10), 3cqw, var(--text-12)); }
+.poster-content { padding: 24px 6% 32px; font-size: clamp(var(--text-16), 4cqw, var(--text-20)); text-wrap: balance; }
+.poster h2 { font-size: clamp(var(--text-24), 6cqw, var(--text-32)); margin-bottom: 8px; }
 .poster .qr { width: min(100%, 316px); aspect-ratio: 1; margin: 8px auto 0; }
 .poster .qr > svg { width: 100%; height: 100%; display: block; }
 .qr-paw { color: var(--green); --tint: currentColor; }
 .qr-paw svg { stroke-width: .6; }
 .poster .url { color: var(--green); font-weight: 670; overflow-wrap: anywhere; letter-spacing: -.015em; }
-.poster .fine { margin-top: 16px; color: var(--muted); font-size: 15px; }
+.poster .url a { color: inherit; text-decoration: none; }
+.poster .url a:hover { text-decoration: underline; }
+.poster .fine { margin-top: 16px; color: var(--muted); font-size: var(--text-15); }
+@media screen {
+  .poster .park-header { height: auto; min-height: calc(20cqw + 90px); }
+}
 @container (max-width: 320px) {
-  .poster .url { font-size: 14px; }
+  .poster .url { font-size: var(--text-14); }
 }
 @media print {
   @page { margin: .5in; }
@@ -45,7 +51,10 @@
     print-color-adjust: exact;
     -webkit-print-color-adjust: exact;
     height: 2.2in;
+    min-height: 0;
+    background-size: cover;
   }
+  .poster .park-header p { margin-bottom: 0; font-size: 12px; }
   .poster h1 { font-size: 42px; }
   .poster .qr { width: 4.25in; }
   .poster-content { padding: 24px 4%; font-size: 24px; }

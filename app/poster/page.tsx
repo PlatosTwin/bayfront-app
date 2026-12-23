@@ -70,7 +70,11 @@ export default function Poster() {
           ) : (
             <>
               <div className="qr">{grid && <VisitCode grid={grid} url={url} />}</div>
-              <p className="url">{shown}</p>
+              <p className="url">
+                {/^https?:\/\//i.test(url)
+                  ? <a href={url}>{shown}<span className="sr-only"> (open visit form)</span></a>
+                  : shown}
+              </p>
               <p className="fine">No account needed. Your contact information and location are optional and stay private.</p>
             </>
           )}
