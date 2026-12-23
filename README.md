@@ -16,7 +16,9 @@ Neighbors count people and dogs at Bayfront Park in Mill Valley, California. No 
 
 The 14-day **Daily peaks** chart shows each past day’s highest single count of **People** or **Dogs**. A check mark means someone reported a visit today. Select a day to see its reports.
 
-On desktop, **Export CSV** downloads one row per public report for all dates, even when you select a single day. The file uses the download date in Pacific time (`bayfront-count-data-mm-dd-yyyy.csv`). Visit dates use `YYYY-MM-DD`, and times use the 24-hour Pacific clock. Each row includes the duration in minutes, the three counts, whether a location was attached, and the number of shared photos. Today’s count fields stay blank with `counts_hidden=true` until midnight. A zero means the observer reported zero.
+On desktop, **Export CSV (.zip)** downloads `bayfront-count-data-mm-dd-yyyy.csv` and a `README.md` that explains the columns and privacy rules. The CSV includes one row per public report for all dates, even when you select a single day. For scripts, `/api/days?format=csv` returns the same CSV directly.
+
+Filenames use the download date in Pacific time. Visit dates use `YYYY-MM-DD`, and times use the 24-hour Pacific clock. Each row includes the duration in minutes, the three counts, whether a location was attached, and the number of shared photos. Today’s count fields stay blank with `counts_hidden=true` until midnight Pacific time. Download again after midnight to get those counts. A zero means the observer reported zero.
 
 **Photos start private.** Turning on **Make photos public** shares every photo on that visit. Public links keep working after the visit leaves Past Days. The app strips original filenames and embedded metadata, including GPS tags. People and places in the image remain visible.
 

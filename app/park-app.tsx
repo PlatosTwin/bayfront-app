@@ -663,10 +663,10 @@ function durationLabel(minutes: number) {
 
 function ExportCounts() {
   return (
-    <a className="export-counts" href="/api/days?format=csv" download
-      aria-label="Export all public reports as CSV"
-      title="All dates, one row per report. Today’s counts are blank until midnight Pacific time.">
-      <Icon name="download" size={17} /> Export CSV
+    <a className="export-counts" href="/api/days?format=zip" download
+      aria-label="Export CSV (.zip) with all public reports and a README"
+      title="Includes a CSV for all dates and a README. Today’s counts are blank until midnight Pacific time.">
+      <Icon name="download" size={17} /> Export CSV (.zip)
     </a>
   );
 }

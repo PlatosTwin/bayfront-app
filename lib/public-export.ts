@@ -1,0 +1,56 @@
+import { strToU8, zipSync } from "fflate";
+import { PARK } from "./park";
+
+function readme(today: string) {
+  return `# Bayfront Park Count
+
+Mill Valley, California · Downloaded ${today} (Pacific time)
+
+Each row represents one public visit report. The CSV covers all dates and
+excludes test reports. Visits can overlap, so adding the counts can count
+the same person or dog more than once.
+
+## Dates and times
+
+All dates and times use Pacific time (PT, \`${PARK.timeZone}\`), including
+daylight saving time. The filename uses the download date (MM-DD-YYYY).
+
+- \`visit_date\` is the day of the visit (YYYY-MM-DD).
+- \`start_time\` and \`end_time\` use a 24-hour clock (HH:MM).
+- \`duration_minutes\` is the difference between those times in minutes.
+
+## Counts
+
+To help volunteers count independently, the three count fields stay blank
+until midnight Pacific time at the end of the visit day. These rows have
+\`counts_hidden=true\`. Download the data again after midnight to see the counts.
+Reports for earlier visits show counts immediately, even if submitted today.
+A zero means the volunteer reported zero.
+
+- \`people\` includes the volunteer and everyone counted in \`people_with_dogs\`.
+- \`people_with_dogs\` counts people accompanied by dogs.
+- \`dogs\` counts all dogs observed during the visit.
+
+## Privacy
+
+\`has_location\` is true when the volunteer attached a location.
+\`public_photo_count\` counts only photos the volunteer made public.
+This download excludes coordinates, names, contact details, notes and photos.
+`;
+}
+
+export function publicExport(csv: string, today: string, format: "csv" | "zip") {
+  const [year, month, day] = today.split("-");
+  const name = `bayfront-count-data-${month}-${day}-${year}`;
+  const body = format === "zip"
+    ? zipSync({ [`${name}.csv`]: strToU8(csv), "README.md": strToU8(readme(today)) })
+    : csv;
+
+  return new Response(body, {
+    headers: {
+      "content-type": format === "zip" ? "application/zip" : "text/csv; charset=utf-8",
+      "content-disposition": `attachment; filename="${name}.${format}"`,
+      "cache-control": "no-store",
+    },
+  });
+}

@@ -1,6 +1,7 @@
 import { connection } from "next/server";
 import { db, IS_TEST_VISIT } from "@/lib/db";
 import { addDays, parkToday, TEST_VISIT_MARKER } from "@/lib/park";
+import { publicExport } from "@/lib/public-export";
 import { minutes } from "@/lib/visit-time";
 
 // Only photos explicitly shared with the public have a public_id.
@@ -19,10 +20,11 @@ type Row = {
 export async function GET(req: Request) {
   await connection();
   const url = new URL(req.url);
-  const exportCsv = url.searchParams.get("format") === "csv";
+  const format = url.searchParams.get("format");
+  const exporting = format === "csv" || format === "zip";
   const days = Math.min(Math.max(Number(url.searchParams.get("days")) || 30, 1), 365);
   const today = parkToday();
-  const from = exportCsv ? null : addDays(today, -(days - 1));
+  const from = exporting ? null : addDays(today, -(days - 1));
 
   const q = await db();
   const rows = (await q(
@@ -64,7 +66,7 @@ export async function GET(req: Request) {
     };
   });
 
-  if (exportCsv) {
+  if (exporting) {
     // Use only the public entries above. Dates and times are validated on submission.
     const lines = [
       "visit_date,start_time,end_time,duration_minutes,people,people_with_dogs,dogs,counts_hidden,has_location,public_photo_count",
@@ -78,14 +80,7 @@ export async function GET(req: Request) {
         ].join(","));
       }
     }
-    const [year, month, day] = today.split("-");
-    return new Response(lines.join("\r\n") + "\r\n", {
-      headers: {
-        "content-type": "text/csv; charset=utf-8",
-        "content-disposition": `attachment; filename="bayfront-count-data-${month}-${day}-${year}.csv"`,
-        "cache-control": "no-store",
-      },
-    });
+    return publicExport(lines.join("\r\n") + "\r\n", today, format);
   }
 
   return Response.json(

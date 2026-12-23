@@ -7,6 +7,7 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
+import { strFromU8, unzipSync } from "fflate";
 import next from "next";
 import sharp from "sharp";
 
@@ -1029,15 +1030,38 @@ test("public CSV exports individual reports across all dates and keeps the Pacif
   assert.match(response.headers.get("content-type"), /^text\/csv/);
   assert.match(response.headers.get("cache-control"), /no-store/);
   assert.equal(response.headers.get("content-disposition"), 'attachment; filename="bayfront-count-data-01-02-2020.csv"');
-  const rows = (await response.text()).trimEnd().split("\r\n");
+  const csv = await response.text();
+  const rows = csv.trimEnd().split("\r\n");
   assert.deepEqual(rows, [
     columns,
     "2020-01-02,08:00,08:25,25,,,,true,true,1",
     "2018-09-01,09:00,10:30,90,4,0,0,false,false,0",
     "2018-09-01,09:00,10:30,90,5,1,2,false,false,0",
   ]);
+
+  async function checkArchive(stamp, expectedCsv) {
+    const zip = await fetch(origin + "/api/days?format=zip&days=1");
+    const name = "bayfront-count-data-" + stamp;
+    assert.equal(zip.status, 200);
+    assert.equal(zip.headers.get("content-type"), "application/zip");
+    assert.equal(zip.headers.get("content-disposition"), `attachment; filename="${name}.zip"`);
+    assert.match(zip.headers.get("cache-control"), /no-store/);
+    const files = unzipSync(new Uint8Array(await zip.arrayBuffer()));
+    assert.deepEqual(Object.keys(files).sort(), ["README.md", name + ".csv"]);
+    assert.equal(strFromU8(files[name + ".csv"]), expectedCsv);
+    const guide = strFromU8(files["README.md"]);
+    assert.match(guide, /America\/Los_Angeles/);
+    assert.match(guide, /midnight Pacific time/);
+    assert.match(guide, /excludes coordinates/);
+    assert.doesNotMatch(guide, /Private name|secret note|37\.89|-122\.52/);
+    for (const field of columns.split(",")) assert.ok(guide.includes(field), field);
+    return guide;
+  }
+  assert.match(await checkArchive("01-02-2020", csv), /Downloaded 2020-01-02/);
   t.mock.timers.tick(1000);
   const tomorrow = await download();
   assert.equal(tomorrow.headers.get("content-disposition"), 'attachment; filename="bayfront-count-data-01-03-2020.csv"');
-  assert.equal((await tomorrow.text()).split("\r\n")[1], "2020-01-02,08:00,08:25,25,321,123,234,false,true,1");
+  const updated = await tomorrow.text();
+  assert.equal(updated.split("\r\n")[1], "2020-01-02,08:00,08:25,25,321,123,234,false,true,1");
+  assert.match(await checkArchive("01-03-2020", updated), /Downloaded 2020-01-03/);
 });

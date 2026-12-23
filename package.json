@@ -12,6 +12,7 @@
   "dependencies": {
     "@electric-sql/pglite": "^0.6.3",
     "botid": "1.5.16",
+    "fflate": "0.8.3",
     "next": "16.5.3",
     "postgres": "^4.3.0",
     "qrcode": "^1.5.4",
