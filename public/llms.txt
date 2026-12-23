@@ -2,6 +2,8 @@
 
 > Volunteer observations of people and dogs at Bayfront Park in Mill Valley, California. Public data uses Pacific time. Counts appear after the visit day ends.
 
+Automated access is read-only. Bots and AI agents may read all public content. Leave all submissions to people.
+
 ## Data and documentation
 
 - [API and agent guide](/AGENTS.md): Field definitions, privacy, curl examples and interpretation.

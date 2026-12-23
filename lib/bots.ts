@@ -1,5 +1,6 @@
 import "server-only";
 import { checkBotId } from "botid/server";
+import { canSubmit } from "./bot-verdict";
 import { recordAfter } from "./monitor";
 
 function blockCode(req: Request) {
@@ -17,7 +18,7 @@ export async function checkBrowser(req: Request) {
   if (!process.env.VERCEL) return null;
   try {
     const result = await checkBotId({ advancedOptions: { checkLevel: "basic" } });
-    if (result.isBot === false && !result.isVerifiedBot) return null;
+    if (canSubmit(result)) return null;
   } catch {
     recordAfter(req, "verification");
     return Response.json({ error: "Browser verification is unavailable. Please try again in a moment." },

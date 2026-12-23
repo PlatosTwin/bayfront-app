@@ -114,7 +114,7 @@ See the [design guide](DESIGN.md) for layout and interaction checks.
 
 Vercel deploys `main` from GitHub. The app creates its tables on first use. Keep production secrets separate from local and preview settings.
 
-On Vercel, [BotID Basic](https://vercel.com/docs/botid) checks report, feedback, activity, diagnostic, and sign-in requests. Leave system environment variables and OIDC enabled. Public pages remain discoverable. Local builds skip BotID.
+On Vercel, [BotID Basic](https://vercel.com/docs/botid) checks report, feedback, activity, diagnostic, and sign-in requests. These POST routes require a completed human check. They reject verified bots, other detected bots, skipped checks, and incomplete results. If verification fails, the server declines the request. Bots and agents can still read public pages, photos, and data through GET requests. Leave system environment variables and OIDC enabled. Local builds skip BotID.
 
 | Server variable | Purpose |
 | --- | --- |

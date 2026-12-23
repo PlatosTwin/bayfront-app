@@ -87,6 +87,21 @@ function save(people, files, sharePhotos, visitor = "192.0.2.1", start = "08:00"
   });
 }
 
+test("only a complete human BotID result allows a submission", async () => {
+  const { canSubmit } = await import("../lib/bot-verdict.ts");
+  const human = { isHuman: true, isBot: false, isVerifiedBot: false, bypassed: false };
+  assert.equal(canSubmit(human), true);
+  assert.equal(canSubmit({ ...human, bypassed: true }), false);
+  assert.equal(canSubmit({ ...human, isVerifiedBot: true }), false);
+  assert.equal(canSubmit({ ...human, isHuman: false, isBot: true }), false);
+  for (const key of Object.keys(human)) {
+    const incomplete = { ...human };
+    delete incomplete[key];
+    assert.equal(canSubmit(incomplete), false, `missing ${key}`);
+    assert.equal(canSubmit({ ...human, [key]: !human[key] }), false, `unexpected ${key}`);
+  }
+});
+
 test("today’s public reports show times and location presence without counts, peaks, or private photos", async () => {
   assert.equal((await save(1, [])).status, 201);
   assert.equal((await save(2, [photo])).status, 201);
