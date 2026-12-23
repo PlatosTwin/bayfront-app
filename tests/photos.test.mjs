@@ -1044,6 +1044,23 @@ test("each page identifies itself, has one main landmark and allows zoom", async
   assert.equal(titles.size, 3);
 });
 
+test("the desktop sky covers the whole header while only the park artwork shifts down", async () => {
+  const html = await (await fetch(origin + "/")).text();
+  assert.match(html, /<header class="park-header"/);
+  const sheets = [...html.matchAll(/<link\b(?=[^>]*rel="stylesheet")[^>]*href="([^"]+)"/g)];
+  const css = await Promise.all(sheets.map(async ([, path]) => (await fetch(new URL(path, origin))).text()));
+  const header = css.join("\n").match(/\.park-header\s*\{([^}]+)\}/)?.[1];
+  assert.ok(header, "Missing desktop header styles in the production build");
+
+  // A single position repeats on both layers, leaving a 15px strip at 1512px.
+  // Accept the equivalent positions emitted by the CSS minifier.
+  assert.match(header, /background-image:\s*linear-gradient\(/);
+  assert.match(header, /background-position:\s*(?:bottom|(?:center|50%) (?:bottom|100%))\s*,/,
+    "The sky needs its own position without the artwork's vertical offset");
+  assert.match(header, /background-size:\s*100% 100%\s*,/,
+    "The sky must reach the top even when larger text makes the header taller");
+});
+
 test("public agent guides are discoverable without JavaScript and cover the live CSV schema", async () => {
   const html = await (await fetch(origin)).text();
   assert.match(html, /<link [^>]*href="\/AGENTS\.md"/);

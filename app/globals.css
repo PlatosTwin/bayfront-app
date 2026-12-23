@@ -106,14 +106,16 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
   --scene-height: calc(16.5vw + 86px);
   text-align: center;
   color: var(--deep);
-  /* The artwork is 3:1. Keep the scene at the bottom and extend the sky
-     above it when the title needs extra lines. */
+  /* Offset only the artwork. The gradient covers the full header and
+     extends the sky above the scene when the title needs extra lines. */
   --park-image: url("/bayfront-park.webp");
   background-color: #d9e8ed;
   background-repeat: no-repeat;
-  background-position: center calc(100% + 1vw);
-  background-image: linear-gradient(#d9e8ed, transparent 18%), var(--park-image);
-  background-size: 100% var(--scene-height), max(100%, 3 * var(--scene-height)) auto;
+  background-position: center bottom, center calc(100% + 1vw);
+  background-image:
+    linear-gradient(to top, transparent calc(.82 * var(--scene-height)), #d9e8ed var(--scene-height)),
+    var(--park-image);
+  background-size: 100% 100%, max(100%, 3 * var(--scene-height)) auto;
   min-height: var(--scene-height);
   padding: clamp(14px, 1.2vw, 28px) 10px 0;
   overflow-wrap: anywhere;
@@ -143,6 +145,10 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
   text-shadow: 0 1px 4px #fff9e996;
 }
 .park-header p svg { width: 14px; height: 14px; stroke-width: 2; }
+@media (min-width: 1024px) {
+  /* As text grows, reserve space below the location up to the height of the ridge. */
+  body > .park-header p { margin-bottom: min(18vw, 14em); }
+}
 .shell {
   container: visit / inline-size;
   position: relative;
