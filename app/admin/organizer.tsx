@@ -101,6 +101,7 @@ function ReportCard({ report: r }: { report: Report }) {
         <span><Icon name="people" size={18}/>{r.people} {r.people === 1 ? "person" : "people"}</span>
         <span><Icon name="walker" size={19}/>{r.people_with_dogs} with dogs</span>
         <span><Icon name="paw" size={17}/>{r.dogs} {r.dogs === 1 ? "dog" : "dogs"}</span>
+        {r.distance_m !== null && <span><Icon name="pin" size={17}/>Location attached</span>}
       </div>
       {r.notes && <div className="record-note">
         <strong><Icon name="note" size={16} /> Visit notes</strong>

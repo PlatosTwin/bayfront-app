@@ -70,9 +70,9 @@ async function checkCleanPhoto(response) {
   return meta;
 }
 
-function save(people, files, sharePhotos, visitor = "192.0.2.1") {
+function save(people, files, sharePhotos, visitor = "192.0.2.1", start = "08:00") {
   const entry = JSON.stringify({
-    date, start: "08:00", end: "08:30", people, peopleWithDogs: 1, dogs: 1,
+    date, start, end: "08:30", people, peopleWithDogs: 1, dogs: 1,
     name: "Private name", email: "private@example.org", sharePhotos,
     location: { lat: 37.89123, lng: -122.59 },
   });
@@ -86,13 +86,15 @@ function save(people, files, sharePhotos, visitor = "192.0.2.1") {
   });
 }
 
-test("regular visits and private photos have the same public fields", async () => {
+test("today’s public reports show times and location presence without counts, peaks, or private photos", async () => {
   assert.equal((await save(1, [])).status, 201);
   assert.equal((await save(2, [photo])).status, 201);
   assert.equal((await save(3, [photo], "true")).status, 201);
   const result = await history();
-  assert.equal(result.days[0].reports, 3);
-  for (const row of result.days[0].entries) assert.deepEqual(row.photos, []);
+  assert.deepEqual(result.days[0], {
+    date, reports: 3,
+    entries: Array(3).fill({ start: "08:00", end: "08:30", hasLocation: true, photos: [] }),
+  });
   assert.doesNotMatch(JSON.stringify(result), /Private name|private@|37\.89123|original-name/);
 
   const url = origin + "/api/export?entry=2&photo=1";
@@ -112,8 +114,8 @@ test("an explicit opt-in publishes thumbnails and photos in selection order", as
   const second = new Blob([await sharp({ create: {
     width: 500, height: 300, channels: 3, background: "blue",
   } }).jpeg().toBuffer()], { type: "image/jpeg" });
-  assert.equal((await save(4, [photo, second], true)).status, 201);
-  const row = (await history()).days[0].entries.find(entry => entry.people === 4);
+  assert.equal((await save(4, [photo, second], true, undefined, "08:05")).status, 201);
+  const row = (await history()).days[0].entries.find(entry => entry.start === "08:05");
   assert.equal(new Set(row.photos).size, 2);
   for (const [i, id] of row.photos.entries()) {
     const url = origin + "/api/photos/" + id;
@@ -139,8 +141,8 @@ test("failed batches save nothing and a full batch is accepted", async () => {
     assert.equal((await save(5, files, true)).status, 400);
   }
   assert.equal((await history()).days[0].reports, before);
-  assert.equal((await save(6, Array(10).fill(photo), true)).status, 201);
-  const row = (await history()).days[0].entries.find(entry => entry.people === 6);
+  assert.equal((await save(6, Array(10).fill(photo), true, undefined, "08:10")).status, 201);
+  const row = (await history()).days[0].entries.find(entry => entry.start === "08:10");
   assert.equal(row.photos.length, 10);
 });
 
@@ -171,7 +173,10 @@ test("notes stay private even when photos are public", async () => {
   assert.equal(response.status, 201);
   const publicData = await history();
   assert.doesNotMatch(JSON.stringify(publicData), /notes|Private park observations/);
-  assert.equal(publicData.days[0].entries.find(e => e.start === "09:00").photos.length, 1);
+  const row = publicData.days[0].entries.find(e => e.start === "09:00");
+  assert.equal(row.photos.length, 1);
+  assert.equal(row.hasLocation, false);
+  assert.equal("people" in row, false);
   const csv = await (await fetch(origin + "/api/export", { headers })).text();
   assert.match(csv, /Private park observations/);
 });
@@ -759,8 +764,11 @@ test("reports and feedback send private-safe alerts, and a failed alert never bl
   for (const label of ["Notes", "Name", "Email", "Phone", "Location"])
     assert.match(mail[0].html, new RegExp(`>${label}</td>\\s*<td[^>]*>Yes<`));
   assert.match(mail[0].html, /href="https:\/\/park\.example\.org\/admin"/);
+  const q = await globalThis.__bayfrontDb;
   const soFar = async i => {
-    const day = (await history()).days.find(d => d.date === date);
+    // Only organizers can see today's peaks.
+    const [day] = await q(`select count(*)::int as reports, max(people) as "peakPeople", max(dogs) as "peakDogs"
+      from entries where visit_date = $1 and coalesce(notes, '') not like '%##314##%'`, [date]);
     assert.ok(mail[i].text.includes(`So far today: ${day.reports} reports, peak people ${day.peakPeople}, peak dogs ${day.peakDogs}`));
     assert.match(mail[i].html, new RegExp(`>So far today<[^]*?>${day.reports}<[^]*?>Reports<[^]*?>${day.peakPeople}<[^]*?>Peak people<`));
   };
@@ -794,7 +802,6 @@ test("reports and feedback send private-safe alerts, and a failed alert never bl
   assert.doesNotMatch(JSON.stringify(mail), /Private Name|private@example|555-0100|secret|37\.89/);
   status = 500;
   assert.equal((await feedback()).status, 201);
-  const q = await globalThis.__bayfrontDb;
   await until(async () => (await q("select 1 from diagnostic_totals where code = 'alert_failed'")).length === 1);
 });
 
@@ -958,8 +965,9 @@ test("quick taps leave the click intact and holds repeat only until released", a
 });
 
 test("invalid counts never reach Past Days, but one person can have several dogs", async () => {
+  const yesterday = new Date(Date.parse(date) - 864e5).toISOString().slice(0, 10);
   const submit = (people, peopleWithDogs, dogs, withPhoto = false) => {
-    const entry = JSON.stringify({ date, start: "10:00", end: "10:30", people, peopleWithDogs, dogs });
+    const entry = JSON.stringify({ date: yesterday, start: "10:00", end: "10:30", people, peopleWithDogs, dogs });
     const data = new FormData();
     data.set("entry", entry);
     data.append("photo", photo, "visit.jpg");
@@ -977,6 +985,25 @@ test("invalid counts never reach Past Days, but one person can have several dogs
   assert.deepEqual(await history(), before);
   assert.equal((await submit(1, 1, 3)).status, 201);
   assert.equal((await submit(4, 0, 0)).status, 201);
-  const visits = (await history()).days[0].entries;
-  assert.ok(visits.some(v => v.people === 1 && v.peopleWithDogs === 1 && v.dogs === 3));
+  const day = (await history()).days.find(d => d.date === yesterday);
+  assert.equal(day.peakPeople, 4);
+  assert.equal(day.peakDogs, 3);
+  assert.ok(day.entries.some(v => v.people === 1 && v.peopleWithDogs === 1 && v.dogs === 3));
+  assert.ok(day.entries.some(v => v.people === 4 && v.peopleWithDogs === 0 && v.dogs === 0));
+});
+
+test("visit counts become public at Pacific midnight, including a zero peak for dogs", async t => {
+  // Use a fixed winter date so the boundary is 08:00 UTC regardless of the test machine's zone.
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2040-01-02T07:59:59Z") });
+  const entry = { date: "2040-01-01", start: "12:00", end: "12:15", people: 21, peopleWithDogs: 0, dogs: 0 };
+  assert.equal((await fetch(origin + "/api/entries", {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(entry),
+  })).status, 201);
+  const report = { start: entry.start, end: entry.end, hasLocation: false, photos: [] };
+  assert.deepEqual((await history()).days, [{ date: entry.date, reports: 1, entries: [report] }]);
+  t.mock.timers.tick(1000);
+  assert.deepEqual((await history()).days, [{
+    date: entry.date, reports: 1, peakPeople: 21, peakDogs: 0,
+    entries: [{ ...report, people: 21, peopleWithDogs: 0, dogs: 0 }],
+  }]);
 });

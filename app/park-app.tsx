@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
 import { changeCount, countRange, startCountHold, type CountName, type Counts } from "@/lib/counter";
 import { locate, type LocationResult } from "@/lib/locate";
 import Link from "next/link";
-import { addDays, LIMITS, TEST_VISIT_MARKER, visitTimes } from "@/lib/park";
+import { addDays, LIMITS, parkToday, TEST_VISIT_MARKER, visitTimes } from "@/lib/park";
 import { Icon, type IconName } from "./icons";
 import ParkHeader from "./park-header";
 import TimePicker from "./time-picker";
@@ -15,8 +15,8 @@ import { reportClientIssue } from "@/lib/client-errors";
 import { PhotoGrid, PhotoPicker, type VisitPhotos } from "./visit-photos";
 import Feedback from "./feedback";
 
-type Entry = { start: string; end: string; people: number; peopleWithDogs: number; dogs: number; photos: string[] };
-type Day = { date: string; reports: number; peakPeople: number; peakDogs: number; entries: Entry[] };
+type Entry = { start: string; end: string; hasLocation: boolean; photos: string[] } & Partial<Counts>;
+type Day = { date: string; reports: number; peakPeople?: number; peakDogs?: number; entries: Entry[] };
 type DaysResponse = { today: string; from: string; days: Day[] };
 
 type LocState = { kind: "off" | "asking" } | LocationResult;
@@ -473,7 +473,8 @@ function LogForm({ onNewVisit, draft, setDraft }: {
             <div ref={locationNotice} className={loc.kind === "error" ? "location-notice" : "location-status"}>
               <p role="status" id="location-status" className="hint">
                 {loc.kind === "asking" ? "Finding your location… Allow access if prompted." :
-                  loc.kind === "on" ? "Location attached. Only organizers can see it." :
+                  loc.kind === "on" ? (testVisit ? "Location attached to this private test visit."
+                    : "Past Days shows a pin. Only organizers can see your location.") :
                   loc.kind === "error" ? locationHelp[loc.reason] :
                   "This helps organizers check that counts come from the park."}
               </p>
@@ -655,8 +656,8 @@ function Loading({ history = false }: { history?: boolean }) {
 const DAY_MINUTES = 24 * 60;
 type Metric = "peakPeople" | "peakDogs";
 
-function peakLabel(day: Day, metric: Metric) {
-  return metric === "peakPeople" ? plural(day.peakPeople, "person", "people") : plural(day.peakDogs, "dog");
+function peakLabel(count: number, metric: Metric) {
+  return metric === "peakPeople" ? plural(count, "person", "people") : plural(count, "dog");
 }
 
 function durationLabel(minutes: number) {
@@ -675,15 +676,31 @@ function PastDays() {
 
   useEffect(() => {
     const request = new AbortController();
+    const opened = parkToday();
     fetch("/api/days?days=30", { cache: "no-store", signal: request.signal })
       .then((res) => (res.ok ? res.json() : Promise.reject()))
-      .then((j: DaysResponse) => !request.signal.aborted && setData(j))
+      .then((j: DaysResponse) => {
+        if (request.signal.aborted) return;
+        setError(null);
+        setData(j);
+        setSelected(date => date && date >= addDays(j.today, -13) ? date : null);
+      })
       .catch(() => {
         if (request.signal.aborted) return;
         reportClientIssue("past_days_load");
         setError("Couldn’t load past days.");
       });
-    return () => request.abort();
+    // A tab left open overnight needs a fresh response with yesterday’s counts.
+    const refresh = () => {
+      if (!document.hidden && parkToday() !== opened) setAttempt(n => n + 1);
+    };
+    const timer = window.setInterval(refresh, 60_000);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      request.abort();
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
+    };
   }, [attempt]);
 
   const retry = () => {
@@ -743,8 +760,9 @@ function Chart({ data, metric, setMetric, selected, select }: {
   const max = Math.max(1, ...dates.map(d => byDate.get(d)?.[metric] ?? 0));
   const reports = dates.reduce((sum, d) => sum + (byDate.get(d)?.reports ?? 0), 0);
   const active = byDate.get(preview ?? selected ?? "");
-  const peak = active?.entries.find(entry =>
-    (metric === "peakPeople" ? entry.people : entry.dogs) === active[metric]
+  const activeCount = active?.[metric];
+  const peak = activeCount == null ? undefined : active?.entries.find(entry =>
+    (metric === "peakPeople" ? entry.people : entry.dogs) === activeCount
   );
 
   return (
@@ -775,7 +793,9 @@ function Chart({ data, metric, setMetric, selected, select }: {
           {dates.map(date => {
             const day = byDate.get(date);
             const count = day?.[metric];
-            const label = day ? `${peakLabel(day, metric)}, ${plural(day.reports, "report")}` : "No reports";
+            const label = !day ? "No reports" : count == null
+              ? `${plural(day.reports, "report")} submitted, counts after midnight Pacific time`
+              : `${peakLabel(count, metric)}, ${plural(day.reports, "report")}`;
             return (
               <li key={date} onPointerEnter={e => {
                 if (e.pointerType === "mouse") setPreview(day ? date : null);
@@ -790,9 +810,13 @@ function Chart({ data, metric, setMetric, selected, select }: {
                     trackAction(date === selected ? "chart_clear" : "chart_day");
                     select(date === selected ? null : date);
                   }}>
-                  <span className="bar" style={{ height: `${100 * (count ?? 0) / max}%` }}>
-                    <span>{count}</span>
-                  </span>
+                  {day && count == null ? (
+                    <span className="chart-submitted"><Icon name="check" size={14} /></span>
+                  ) : (
+                    <span className="bar" style={{ height: `${100 * (count ?? 0) / max}%` }}>
+                      <span>{count}</span>
+                    </span>
+                  )}
                   <time dateTime={date}>{Number(date.slice(-2))}</time>
                 </button>
               </li>
@@ -801,19 +825,26 @@ function Chart({ data, metric, setMetric, selected, select }: {
         </ul>
       ) : <p className="no-reports">No visits in the past 14 days.</p>}
       <div className="chart-caption">
-        <Icon name={active ? (metric === "peakPeople" ? "people" : "paw") : "calendar"} size={23} />
+        <Icon name={!active ? "calendar" : !peak ? "check" : metric === "peakPeople" ? "people" : "paw"} size={23} />
         <div role="status" aria-atomic="true">
           <strong>
             {active ? fmtDate(active.date, { weekday: "short", month: "short", day: "numeric" })
               : `${shortDate(dates[0])} – ${shortDate(data.today)}`}
             {" · "}{plural(active?.reports ?? reports, "report")}
           </strong>
-          {active && peak ? (
-            <span>{peakLabel(active, metric)} · {fmtRange(peak.start, peak.end)}</span>
-          ) : reports ? <span>Select a day to see its reports.</span> : null}
+          {peak && activeCount != null ? (
+            <span>{peakLabel(activeCount, metric)} · {fmtRange(peak.start, peak.end)}</span>
+          ) : active ? <span>Counts appear after midnight.</span>
+            : reports ? <span>Select a day to see its reports.</span> : null}
         </div>
         {selected && <button type="button" onClick={() => { trackAction("chart_clear"); select(null); }}>All days <Icon name="close" size={16} /></button>}
       </div>
+      {byDate.has(data.today) && (
+        <p className="count-note">
+          <Icon name="clock" size={17} />
+          Today’s counts stay hidden until midnight Pacific time to help everyone count independently.
+        </p>
+      )}
     </section>
   );
 }
@@ -823,6 +854,8 @@ function DayCard({ day, today, metric, selected }: {
 }) {
   const [collapsed, setCollapsed] = useState(false);
   const photoCount = day.entries.reduce((total, entry) => total + (entry.photos?.length ?? 0), 0);
+  const locationCount = day.entries.filter(entry => entry.hasLocation).length;
+  const peak = day[metric];
   const title = day.date === today ? "Today" : day.date === addDays(today, -1) ? "Yesterday"
     : fmtDate(day.date, { weekday: "long" });
 
@@ -833,15 +866,21 @@ function DayCard({ day, today, metric, selected }: {
           aria-controls={`reports-${day.date}`} onClick={() => { trackAction("day_toggle"); setCollapsed(!collapsed); }}>
           <span>
             <span className="day-long">{title}</span>
-            <span className="day-short">{fmtDate(day.date, { weekday: "short" })}</span>,{" "}
+            <span className="day-short">{day.date === today ? "Today" : fmtDate(day.date, { weekday: "short" })}</span>,{" "}
             <time dateTime={day.date}>{shortDate(day.date)}</time>
-            {(day.reports > 1 || collapsed) && <small>Peak of {peakLabel(day, metric)}</small>}
+            {peak != null && (day.reports > 1 || collapsed) && <small>Peak of {peakLabel(peak, metric)}</small>}
           </span>
           <span className="report-badge">
             {plural(day.reports, "report")}
             {photoCount > 0 && (
-              <span className="photo-count" role="img" aria-label={plural(photoCount, "shared photo")}>
+              <span className="attachment-count" role="img" aria-label={plural(photoCount, "shared photo")}>
                 <Icon name="camera" size={15} /> {photoCount}
+              </span>
+            )}
+            {locationCount > 0 && (
+              <span className="attachment-count" role="img" aria-label={`${plural(locationCount, "report")} with location`}
+                title="Reports with location">
+                <Icon name="pin" size={15} /> {locationCount}
               </span>
             )}
           </span>
@@ -867,17 +906,28 @@ function DayCard({ day, today, metric, selected }: {
             return (
               <li key={i}>
                 <div className="report-time">
-                  <span>{fmtRange(entry.start, entry.end)}</span>
+                  <span className="time-range">
+                    {fmtRange(entry.start, entry.end)}
+                    {entry.hasLocation && (
+                      <span role="img" aria-label="Location attached" title="Location shared with organizers">
+                        <Icon name="pin" size={16} />
+                      </span>
+                    )}
+                  </span>
                   <span className="duration">{durationLabel(duration)}</span>
                   <div className="track" aria-hidden="true">
                     <div style={{ left: `${100 * start / DAY_MINUTES}%`, width: `${100 * duration / DAY_MINUTES}%` }} />
                   </div>
                 </div>
-                <div className="counts">
-                  <span><b>{entry.people}</b> {entry.people === 1 ? "person" : "people"}</span>
-                  <span><b>{entry.peopleWithDogs}</b> with dogs</span>
-                  <span><b>{entry.dogs}</b> {entry.dogs === 1 ? "dog" : "dogs"}</span>
-                </div>
+                {entry.people == null ? (
+                  <div className="submitted"><Icon name="check" size={16} /> Submitted</div>
+                ) : (
+                  <div className="counts">
+                    <span><b>{entry.people}</b> {entry.people === 1 ? "person" : "people"}</span>
+                    <span><b>{entry.peopleWithDogs}</b> with dogs</span>
+                    <span><b>{entry.dogs}</b> {entry.dogs === 1 ? "dog" : "dogs"}</span>
+                  </div>
+                )}
                 {!!entry.photos?.length && <PhotoGrid photos={entry.photos} onOpen={() => trackAction("shared_photo_open")} />}
               </li>
             );

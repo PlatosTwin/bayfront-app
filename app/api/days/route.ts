@@ -11,6 +11,7 @@ type Row = {
   people: number;
   people_with_dogs: number;
   dogs: number;
+  has_location: boolean;
   photos: string[];
 };
 
@@ -24,14 +25,14 @@ export async function GET(req: Request) {
   const q = await db();
   const rows = (await q(
     `select visit_date::text as date, start_time, end_time,
-            people, people_with_dogs, dogs,
+            people, people_with_dogs, dogs, (lat is not null and lng is not null) as has_location,
             array(select public_id::text from entry_photos
                   where entry_id = entries.id and public_id is not null
                   order by position) as photos
      from entries
-     where visit_date >= $2 and not (${IS_TEST_VISIT})
+     where visit_date between $2 and $3 and not (${IS_TEST_VISIT})
      order by visit_date desc, start_time asc, end_time asc`,
-    [TEST_VISIT_MARKER, from],
+    [TEST_VISIT_MARKER, from, today],
   )) as Row[];
 
   const byDate = new Map<string, Row[]>();
@@ -41,20 +42,25 @@ export async function GET(req: Request) {
     byDate.set(r.date, list);
   }
 
-  const result = [...byDate.entries()].map(([date, list]) => ({
-    date,
-    reports: list.length,
-    peakPeople: Math.max(...list.map((r) => r.people)),
-    peakDogs: Math.max(...list.map((r) => r.dogs)),
-    entries: list.map((r) => ({
-      start: r.start_time,
-      end: r.end_time,
-      people: r.people,
-      peopleWithDogs: r.people_with_dogs,
-      dogs: r.dogs,
-      photos: r.photos,
-    })),
-  }));
+  const result = [...byDate.entries()].map(([date, list]) => {
+    // Only publish counts once the visit day has ended in Mill Valley.
+    const showCounts = date < today;
+    return {
+      date,
+      reports: list.length,
+      ...(showCounts && {
+        peakPeople: Math.max(...list.map((r) => r.people)),
+        peakDogs: Math.max(...list.map((r) => r.dogs)),
+      }),
+      entries: list.map((r) => ({
+        start: r.start_time,
+        end: r.end_time,
+        hasLocation: r.has_location,
+        photos: r.photos,
+        ...(showCounts && { people: r.people, peopleWithDogs: r.people_with_dogs, dogs: r.dogs }),
+      })),
+    };
+  });
 
   return Response.json(
     { today, from, days: result },

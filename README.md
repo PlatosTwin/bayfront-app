@@ -12,11 +12,13 @@ Neighbors count people and dogs at Bayfront Park in Mill Valley, California. No 
 
 ## What people can see
 
-**Past Days** shows 30 days of visit times, counts, and shared photos. The 14-day **Daily peaks** chart shows each day’s highest single count of **People** or **Dogs**. Select a day to see its reports.
+**Past Days** shows 30 days of visit times and shared photos. Today’s visits show **Submitted**. We hide their counts until midnight Pacific time to help everyone count independently. Counts for earlier visits appear immediately, even if someone logs them today.
+
+The 14-day **Daily peaks** chart shows each past day’s highest single count of **People** or **Dogs**. A check mark means someone reported a visit today. Select a day to see its reports.
 
 **Photos start private.** Turning on **Make photos public** shares every photo on that visit. Public links keep working after the visit leaves Past Days. The app strips original filenames and embedded metadata, including GPS tags. People and places in the image remain visible.
 
-**Only organizers can see notes, contact details, location, and feedback.** Sharing location is optional and helps organizers check the distance from the park.
+**Only organizers can see notes, contact details, location, and feedback.** A pin in Past Days shows that a report includes a location. The number beside the pin in the day’s heading tells you how many reports include one. Sharing location is optional and helps organizers check the distance from the park.
 
 **Your device remembers your contact details.** After you save a visit, the browser keeps your name, email, and phone number for the next one. It keeps your choice to share location as soon as you make it, but never the location itself. If you shared last time, starting the form attaches your current location. Tap **Forget** under **Contact & location** to clear all of this.
 
