@@ -102,3 +102,8 @@ export function addDays(date: string, n: number) {
   d.setUTCDate(d.getUTCDate() + n);
   return d.toISOString().slice(0, 10);
 }
+
+export function trimLeadingEmptyDays<T>(days: T[], hasData: (day: T) => boolean): T[] {
+  const first = days.findIndex(hasData);
+  return first < 0 ? [] : days.slice(first);
+}

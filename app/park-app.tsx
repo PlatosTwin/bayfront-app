@@ -4,7 +4,10 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
 import { changeCount, countRange, startCountHold, type CountName, type Counts } from "@/lib/counter";
 import { locate, type LocationResult } from "@/lib/locate";
 import Link from "next/link";
-import { addDays, LIMITS, oldestVisitDate, parkToday, TEST_VISIT_MARKER, VISIT_AGE_MESSAGE, visitStartError, visitTimes } from "@/lib/park";
+import {
+  addDays, LIMITS, oldestVisitDate, parkToday, TEST_VISIT_MARKER, trimLeadingEmptyDays,
+  VISIT_AGE_MESSAGE, visitStartError, visitTimes,
+} from "@/lib/park";
 import { Icon, type IconName } from "./icons";
 import DataExport from "./data-export";
 import ParkHeader from "./park-header";
@@ -960,8 +963,7 @@ function Chart({ data, metric, setMetric, selected, select }: {
   };
   const byDate = new Map(data.days.map(d => [d.date, d]));
   const windowDates = Array.from({ length: 14 }, (_, i) => addDays(data.today, i - 13));
-  const firstReport = windowDates.findIndex(date => byDate.has(date));
-  const dates = windowDates.slice(Math.max(firstReport, 0));
+  const dates = trimLeadingEmptyDays(windowDates, date => byDate.has(date));
   const max = Math.max(1, ...dates.map(d => byDate.get(d)?.[metric] ?? 0));
   const reports = dates.reduce((sum, d) => sum + (byDate.get(d)?.reports ?? 0), 0);
   const active = byDate.get(preview ?? selected ?? "");
@@ -1040,7 +1042,7 @@ function Chart({ data, metric, setMetric, selected, select }: {
         <div role="status" aria-atomic="true">
           <strong>
             {active ? fmtDate(active.date, { weekday: "short", month: "short", day: "numeric" })
-              : `${shortDate(dates[0])} – ${shortDate(data.today)}`}
+              : `${shortDate(dates[0] ?? windowDates[0])} – ${shortDate(data.today)}`}
             {" · "}{plural(active?.reports ?? reports, "report")}
           </strong>
           {peak && activeCount != null ? (

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { Overview, Coverage, Quality } from "@/lib/insights";
-import { addDays } from "@/lib/park";
+import { addDays, trimLeadingEmptyDays } from "@/lib/park";
 import { Icon } from "../icons";
 import { Metrics, Pages, Trend, parkTimestamp, shortDate, time, useChartKeys } from "./charts";
 
@@ -11,6 +11,7 @@ export function OverviewPanel({ summary, open, inbox, unread, pending }: OpenRep
 }) {
   const { days, latest } = summary;
   const [metric, setMetric] = useState<"reports" | "people" | "dogs">("reports");
+  const observed = trimLeadingEmptyDays(days, day => day.reports > 0);
   const week = days.slice(7);
   const sum = (a: typeof days) => a.reduce((n, d) => n + d.reports, 0);
   const total = sum(week);
@@ -34,7 +35,9 @@ export function OverviewPanel({ summary, open, inbox, unread, pending }: OpenRep
             <option value="reports">Reports</option><option value="people">Peak people</option><option value="dogs">Peak dogs</option>
           </select>
         </header>
-        <Trend points={days.map(d => ({ day: d.day, value: d[metric] }))} unit={metric} />
+        {observed.length
+          ? <Trend points={observed.map(d => ({ day: d.day, value: d[metric] }))} unit={metric} />
+          : <p className="fine-print">No reports in the past 14 days.</p>}
         <p className="fine-print">Peaks use the highest count in a single report. Test reports are excluded.</p>
       </article>
       <div className="admin-stack">

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ACTIONS, type Action, type ActionRow } from "@/lib/actions";
-import { addDays } from "@/lib/park";
+import { addDays, trimLeadingEmptyDays } from "@/lib/park";
 import { Metrics, Period, Trend, pct, shortDate } from "./charts";
 
 export type Traffic = {
@@ -65,11 +65,12 @@ export function Activity({ rows, actions, today }: { rows: Traffic[]; actions: A
   const range = rows.filter(row => row.day >= from);
   const visits = total(range, "visits"), started = total(range, "started");
   const completed = total(range, "completed"), reports = total(range, "reports");
-  const trend = Array.from({ length: days }, (_, i) => {
+  const dailyVisits = Array.from({ length: days }, (_, i) => {
     const day = addDays(from, i);
     const daily = range.filter(r => r.day === day);
     return { day, value: total(daily, "visits"), subset: total(daily, "completed") };
   });
+  const trend = trimLeadingEmptyDays(dailyVisits, day => day.value > 0);
   return <section className="admin-stack" aria-label="Site activity">
     <header className="pane-head">
       <h2>Site activity</h2>
@@ -83,7 +84,7 @@ export function Activity({ rows, actions, today }: { rows: Traffic[]; actions: A
     ]} />
     {days > 1 && <article className="card pane">
       <header className="pane-head">
-        <div><h2>Daily visits</h2><p>{shortDate(from)} – {shortDate(today)}</p></div>
+        <div><h2>Daily visits</h2><p>{shortDate(trend[0]?.day ?? from)} – {shortDate(today)}</p></div>
         <div className="trend-legend"><i /> All visits <i /> With a save</div>
       </header>
       {visits ? <Trend points={trend} unit="visits" /> : <p className="fine-print">No visits recorded in this period.</p>}
