@@ -717,23 +717,11 @@ summary::-webkit-details-marker { display: none; }
 .primary:active { background: var(--deep); }
 .primary:disabled, .primary[aria-disabled=true] { opacity: .7; }
 .save { font-size: var(--text-18); min-height: 54px; margin-top: 4px; border-radius: 14px; letter-spacing: -.015em; }
-/* On short screens and with large text, leave both receipt actions exposed. */
-@media (min-height: 710px) {
-  @container visit (width >= 21em) {
-    .save-toast {
-      position: fixed;
-      inset-inline: max(12px, env(safe-area-inset-left)) max(12px, env(safe-area-inset-right));
-      bottom: calc(16px + env(safe-area-inset-bottom));
-    }
-  }
-}
+/* Keep Undo in the receipt so it can't cover actions or footer links. */
 .save-toast {
   justify-self: stretch;
   text-align: left;
-  z-index: 6;
-  max-width: 460px;
-  max-height: calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
-  overflow: auto;
+  width: min(100%, 460px);
   margin-inline: auto;
   padding: 12px;
   border: 1px solid var(--deep);
@@ -1470,10 +1458,16 @@ summary::-webkit-details-marker { display: none; }
   color: white;
   width: min(100%, 1100px);
   max-width: 100%;
+  height: min(100%, 100dvh);
   max-height: 100%;
   padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
            max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
   border: 0;
+}
+.photo-viewer[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
 }
 .photo-wait {
   position: absolute;
@@ -1504,10 +1498,19 @@ body:has(.photo-viewer[open]) { overflow: hidden; }
 .photo-viewer img {
   display: block;
   width: 100%;
-  height: calc(100dvh - 152px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  height: 100%;
+  min-height: 0;
   object-fit: contain;
 }
-.photo-controls { display: flex; justify-content: center; gap: 24px; align-items: center; margin-top: 12px; }
+.photo-controls {
+  display: flex;
+  justify-content: center;
+  gap: min(5%, 24px);
+  align-items: center;
+  margin-top: 12px;
+  text-align: center;
+}
+.photo-controls button { flex: none; }
 .photo-controls button:first-child svg { transform: rotate(90deg); }
 .photo-controls button:last-child svg { transform: rotate(-90deg); }
 @media (any-pointer: coarse), (max-width: 599px) {
@@ -1561,7 +1564,7 @@ body:has(.photo-viewer[open]) { overflow: hidden; }
   padding: clamp(16px, 4.5vw, 22px);
   border: 0;
   box-shadow: 0 12px 50px #091e1833;
-  max-height: calc(100dvh - 36px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  max-height: calc(min(100%, 100dvh) - 36px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
   color: var(--ink);
   font-size: var(--text-16);
 }
@@ -1661,6 +1664,10 @@ body:has(.feedback[open]) { overflow: hidden; }
   .feedback-heading h2 { font-size: min(var(--text-23), 16cqw); }
   .feedback-types { grid-template-columns: 1fr; }
   .feedback-types label { padding: 5px; }
+}
+@container feedback (width < 10em) {
+  .feedback-heading { flex-direction: column-reverse; align-items: stretch; }
+  .feedback-heading button { align-self: end; }
 }
 @container visit (width < 30em) {
   .timeline-head, .report-time { grid-template-columns: minmax(0, 1fr) auto; row-gap: 8px; }

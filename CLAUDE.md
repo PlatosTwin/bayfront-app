@@ -4,4 +4,5 @@ For every UI change, run the relevant checks in [DESIGN.md](DESIGN.md#check-the-
 
 - Use the keyboard through the changed flow. Check visible focus, accessible names, selected states, announcements and focus after dismissing or saving. Check contrast and reduced motion.
 - Try phone widths down to 320 CSS pixels. Test system text sizes of 17, 28, 34 and 53 points separately from 200% page zoom. Check wrapping, 44px touch targets, open controls and saved drafts. Keep focused content visible and allow horizontal scrolling only in charts and wide tables.
+- Check overlays while open. In Past Days, try a two-line flag tooltip over the timeline and navigate a multi-photo visit. Check that zoomed dialogs keep their controls reachable and that Undo leaves receipt actions and footer links usable.
 - Use local test data for submissions. Report which checks ran, what was simulated and any gaps in device or assistive technology testing.

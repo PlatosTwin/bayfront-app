@@ -176,6 +176,7 @@ export function PhotoGrid({ photos, context = "Current visit", onRemove, onOpen 
   photos: Photo[]; context?: string; onRemove?: (i: number) => void; onOpen?: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const opener = useRef<HTMLButtonElement>(null);
   const swipe = useRef<{ x: number; y: number } | null>(null);
   const [index, setIndex] = useState<number | null>(null);
   const count = photos.length;
@@ -190,7 +191,12 @@ export function PhotoGrid({ photos, context = "Current visit", onRemove, onOpen 
         {photos.map((photo, i) => (
           <div className="photo-tile" key={typeof photo === "string" ? photo : i}>
             <button type="button" aria-haspopup="dialog" aria-label={`View photo ${i + 1} of ${count}, ${context}`}
-              onClick={() => { onOpen?.(); setIndex(i); dialog.current?.showModal(); }}>
+              onClick={event => {
+                opener.current = event.currentTarget;
+                onOpen?.();
+                setIndex(i);
+                dialog.current?.showModal();
+              }}>
               <PhotoImage photo={photo} alt="" small />
             </button>
             {onRemove && (
@@ -202,7 +208,14 @@ export function PhotoGrid({ photos, context = "Current visit", onRemove, onOpen 
           </div>
         ))}
       </div>
-      <dialog className="photo-viewer" ref={dialog} aria-label={`Visit photos, ${context}`} onClose={() => setIndex(null)}
+      <dialog className="photo-viewer" ref={dialog} aria-label={`Visit photos, ${context}`}
+        onClose={() => {
+          setIndex(null);
+          // Rotation can move the original thumbnail outside the viewport.
+          opener.current?.focus({ preventScroll: true });
+          opener.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
+          opener.current = null;
+        }}
         onClick={e => { if (e.target === e.currentTarget) dialog.current?.close(); }}
         onTouchStart={e => {
           const finger = e.touches[0];
