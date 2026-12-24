@@ -959,7 +959,9 @@ function Chart({ data, metric, setMetric, selected, select }: {
     setMetric(next);
   };
   const byDate = new Map(data.days.map(d => [d.date, d]));
-  const dates = Array.from({ length: 14 }, (_, i) => addDays(data.today, i - 13));
+  const windowDates = Array.from({ length: 14 }, (_, i) => addDays(data.today, i - 13));
+  const firstReport = windowDates.findIndex(date => byDate.has(date));
+  const dates = windowDates.slice(Math.max(firstReport, 0));
   const max = Math.max(1, ...dates.map(d => byDate.get(d)?.[metric] ?? 0));
   const reports = dates.reduce((sum, d) => sum + (byDate.get(d)?.reports ?? 0), 0);
   const active = byDate.get(preview ?? selected ?? "");
@@ -983,6 +985,7 @@ function Chart({ data, metric, setMetric, selected, select }: {
       {reports ? (
         <div className="chart-scroll">
           <ul className="chart" role="list" aria-label={metric === "peakPeople" ? "Most people" : "Most dogs"}
+            style={{ minWidth: `calc(${dates.length} * max(24px, 1.95em))` }}
             onPointerLeave={() => setPreview(null)}
             onKeyDown={e => {
               if (e.key === "Escape") {
@@ -1030,7 +1033,6 @@ function Chart({ data, metric, setMetric, selected, select }: {
               );
             })}
           </ul>
-          <p>Scroll sideways for more days.</p>
         </div>
       ) : <p className="no-reports">No visits in the past 14 days.</p>}
       <div className="chart-caption">
