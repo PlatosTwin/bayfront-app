@@ -6,9 +6,16 @@ function readme(today: string) {
 
 Mill Valley, California · Downloaded ${today} (Pacific time)
 
-Each row represents one public visit report. The CSV covers all dates and
-excludes test reports. Visits can overlap, so adding the counts can count
-the same person or dog more than once.
+Each row represents one public visit report. Volunteers count each person
+and dog once across the whole visit, including anyone who passes through.
+The CSV covers all dates and excludes test reports.
+
+## How to interpret these counts
+
+The chart shows the highest single report each day for the selected group.
+People may have arrived at different times. Longer visits can capture more
+people, and overlapping reports can include the same people and dogs.
+Adding reports can overstate daily use. A missing date means no reports.
 
 ## Dates and times
 
@@ -17,7 +24,8 @@ daylight saving time. The filename uses the download date (MM-DD-YYYY).
 
 - \`visit_date\` is the day of the visit (YYYY-MM-DD).
 - \`start_time\` and \`end_time\` use a 24-hour clock (HH:MM).
-- \`duration_minutes\` is the difference between those times in minutes.
+- \`duration_minutes\` is elapsed time in minutes. For a repeated hour in
+  fall, the app uses the first occurrence.
 
 ## Counts
 
@@ -35,7 +43,7 @@ A zero means the volunteer reported zero.
 
 \`quality_flagged\` is true when an organizer marks a report for
 questionable data quality. Flagged reports remain in the data and contribute
-to daily peaks.
+to the highest counts shown on the chart.
 
 ## Location and privacy
 

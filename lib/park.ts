@@ -13,6 +13,9 @@ export const PARK = {
 
 export const LIMITS = {
   maxCount: 500, // hard limit per field
+  warnCount: 50,
+  confirmMinutes: 60,
+  maxMinutes: 120,
   largeCount: 150, // above this, flag "large_count"
   perIpPerHour: 20, // simple spam limit
   notes: 1000,
@@ -67,17 +70,54 @@ function parkWallTime(timestamp: number) {
   return Date.parse(`${parkToday(time)}T${parkClock.format(time)}:00Z`);
 }
 
-export function visitStartError(date: string, start: string, now: Date) {
-  if (date < oldestVisitDate(now)) return VISIT_AGE_MESSAGE;
-  const wallTime = Date.parse(`${date}T${start}:00Z`);
+function parkTimestamp(date: string, time: string) {
+  const wallTime = Date.parse(`${date}T${time}:00Z`);
+  if (!Number.isFinite(wallTime)) return NaN;
   // Sample both sides of a possible daylight-saving change. Round-trip each
   // candidate to reject skipped times, and use the earlier repeated time.
   const times = [wallTime - DAY_MS, wallTime + DAY_MS]
     .map(sample => wallTime + sample - parkWallTime(sample))
     .filter(candidate => parkWallTime(candidate) === wallTime);
-  if (!times.length) return INVALID_START_MESSAGE;
-  if (Math.min(...times) < now.getTime() - VISIT_AGE_MS) return VISIT_AGE_MESSAGE;
-  return null;
+  return times.length ? Math.min(...times) : NaN;
+}
+
+// Pacific clock changes happen before 3 AM. Keep the wall-clock span
+// for older reports whose end time falls in a skipped hour.
+export function visitDuration(date: string, start: string, end: string) {
+  if (start < "03:00") {
+    const elapsed = (parkTimestamp(date, end) - parkTimestamp(date, start)) / 60_000;
+    if (Number.isFinite(elapsed)) return elapsed;
+  }
+  return (Date.parse(`${date}T${end}:00Z`) - Date.parse(`${date}T${start}:00Z`)) / 60_000;
+}
+
+type VisitCheck =
+  | { duration: number; error?: undefined; field?: undefined }
+  | { duration: number; error: string; field: "date" | "start" | "end" };
+
+export function visitCheck(date: string, start: string, end: string, now: Date): VisitCheck {
+  if (date > parkToday(now)) return { duration: 0, field: "date", error: "The date can’t be in the future." };
+  if (date < oldestVisitDate(now)) return { duration: 0, field: "date", error: VISIT_AGE_MESSAGE };
+  const from = parkTimestamp(date, start);
+  if (!Number.isFinite(from)) return { duration: 0, field: "start", error: INVALID_START_MESSAGE };
+  if (from < now.getTime() - VISIT_AGE_MS) return { duration: 0, field: "start", error: VISIT_AGE_MESSAGE };
+  if (from > now.getTime()) return { duration: 0, field: "start", error: "The start time can’t be in the future." };
+  const to = parkTimestamp(date, end);
+  if (!Number.isFinite(to))
+    return { duration: 0, field: "end", error: "That end time doesn’t exist on this date in Pacific time." };
+  if (to > now.getTime()) return { duration: 0, field: "end", error: "The end time can’t be in the future." };
+  if (to <= from) return { duration: 0, field: "end", error: "Choose an end time after the start time." };
+  const duration = (to - from) / 60_000;
+  if (duration > LIMITS.maxMinutes) return { duration, field: "end", error: "A visit can last at most 2 hours." };
+  return { duration };
+}
+
+export function visitWarnings(duration: number, people: number, dogs: number) {
+  const warnings: string[] = [];
+  if (duration > LIMITS.confirmMinutes) warnings.push(`This visit lasted ${duration} minutes.`);
+  if (people > LIMITS.warnCount) warnings.push(`You counted ${people} people.`);
+  if (dogs > LIMITS.warnCount) warnings.push(`You counted ${dogs} dogs.`);
+  return warnings;
 }
 
 export const VISIT_STEP_MINUTES = 5;
@@ -86,15 +126,14 @@ function timeOfDay(minutes: number) {
   return [Math.floor(minutes / 60), minutes % 60].map(n => String(n).padStart(2, "0")).join(":");
 }
 
-/** Round to the nearest step in park time: 2:07 becomes 2:05, and 2:08 becomes 2:10. */
+/** Use the most recent five-minute mark so Now never suggests a future visit. */
 export function visitTimes(now = new Date()) {
-  const local = parkClock.format(now);
-  const [hour, minute] = local.split(":").map(Number);
-  const nearest = Math.round((hour * 60 + minute) / VISIT_STEP_MINUTES) * VISIT_STEP_MINUTES;
-  // A report covers one calendar day. The last minutes of the day round down,
-  // and the suggested start stays on that day.
-  const to = Math.min(nearest, 24 * 60 - VISIT_STEP_MINUTES);
-  return { date: parkToday(now), start: timeOfDay(Math.max(0, to - 30)), end: timeOfDay(to) };
+  const date = parkToday(now);
+  const [hour, minute] = parkClock.format(now).split(":").map(Number);
+  const end = timeOfDay(hour * 60 + minute - minute % VISIT_STEP_MINUTES);
+  const from = new Date(parkTimestamp(date, end) - 30 * 60_000);
+  const start = parkToday(from) === date ? parkClock.format(from) : "00:00";
+  return { date, start, end };
 }
 
 export function addDays(date: string, n: number) {

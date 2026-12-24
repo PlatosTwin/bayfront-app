@@ -40,7 +40,7 @@ The CSV uses UTF-8, a header row and commas between fields.
 | --- | --- |
 | `visit_date` | Visit date in YYYY-MM-DD format |
 | `start_time`, `end_time` | Local times in HH:MM format |
-| `duration_minutes` | Difference between the two times |
+| `duration_minutes` | Elapsed minutes in Pacific time, using the first occurrence of a repeated hour |
 | `people` | People observed, including the volunteer |
 | `people_with_dogs` | Subset of people accompanied by dogs |
 | `dogs` | Dogs observed |
@@ -51,7 +51,7 @@ The CSV uses UTF-8, a header row and commas between fields.
 | `quality_flagged` | True when an organizer flags a report for questionable data quality |
 
 JSON includes `today`, `from` and a `days` array. Each day has `date`,
-`reports`, `entries` and, for earlier dates, `peakPeople` and `peakDogs`.
+`reports`, `entries` and, for earlier dates, `peakPeople`, `peakPeopleWithDogs` and `peakDogs`.
 Each entry includes `reportId` (a public report identifier), `start`, `end`, `hasLocation`, `qualityFlagged` and
 `photos` (public photo IDs). Earlier visits also include `people`,
 `peopleWithDogs` and `dogs`. Flagged reports remain in the data and
@@ -59,8 +59,11 @@ contribute to daily peaks.
 
 ## Interpret results
 
-- A peak is the highest count in one report. Visits can overlap, so adding
-  reports can count the same people and dogs more than once.
+- Volunteers count each person and dog once over the entire visit,
+  including everyone already there and everyone who passes through.
+- Each peak field is the highest count for that group in one report.
+  People may have arrived at different times. Visits can overlap, so
+  adding reports can count the same people and dogs more than once.
 - The boundary check uses the device location at the time of sharing and
   [Marin County’s park map](https://gis.marinpublic.com/arcgis/rest/services/MarinMap2/Open_Data_Download/MapServer/38).
   GPS can be imprecise and volunteers can report after leaving the park.

@@ -6,17 +6,26 @@ Neighbors count people and dogs at Bayfront Park in Mill Valley, California. No 
 
 ## Log a visit
 
-1. Choose today or any of the previous seven days. Set **From** and **To** in five-minute steps using Pacific time. The form suggests a 30-minute visit ending at the nearest five-minute mark. For today’s visits, **Now** rounds the same way, so 2:09 becomes 2:10.
-2. Count yourself in **Total people**. Enter **People with dogs** before adding dogs. A visit with people with dogs needs at least one dog. Tap a number to type, or hold **+** or **−** to count faster.
+1. Log a visit that started within the past 48 hours. Set **From** and **To** on the same date in Pacific time. Both times must be at or before now. The form suggests a 30-minute visit ending at the last five-minute mark. **Now** also rounds down, so 2:09 becomes 2:05.
+2. Count everyone already there and everyone who passes through during your visit. Include yourself in **Total people**. Count each person and dog once. Enter **People with dogs** before adding dogs. Tap a number to type, or hold **+** or **−** to count faster.
 3. On a phone, you can attach up to 10 images with **Take photo** or **Add photos**. Review the sharing setting and tap **Save count**.
+4. Check the details if prompted. Confirm visits longer than one hour. The app rejects visits longer than two hours and warns when you enter more than 50 people or more than 50 dogs. Choose **Keep editing** to correct a mistake. After saving, you have ten seconds to undo.
 
 ## What people can see
 
 **Past Days** shows 30 days of visit times and shared photos. Today’s visits show **Submitted**. We hide their counts until midnight Pacific time to help everyone count independently. Counts for earlier visits appear immediately, even if someone logs them today.
 
-The 14-day **Daily peaks** chart shows each past day’s highest single count of **People** or **Dogs**. A check mark means someone reported a visit today. Select a day to see its reports.
+The 14-day **Highest counts** chart shows each past day’s highest single report for **People**, **People with dogs**, or **Dogs**. A check mark means someone reported a visit today. Select a day to see its reports.
 
-On desktop, open **Data export** above **Daily peaks**. Choose **Export CSV (.zip)** to download `bayfront-count-data-mm-dd-yyyy.csv` and a `README.md` that explains the columns and privacy rules. The CSV includes one row per public report for all dates, even when you select a single day.
+### How to interpret these counts
+
+Each report covers a whole visit. For example, ten people might leave before another ten arrive, giving a count of 20. Longer visits can capture more people. Different reports can supply the highest count for each group. People with dogs are part of the total people count.
+
+Visits can overlap. Adding reports can count the same people and dogs twice. A missing day means nobody reported. Flagged reports still contribute to the chart. You can request a review of a report from Past Days.
+
+### Download the data
+
+On desktop, open **Data export** above **Highest counts**. Choose **Export CSV (.zip)** to download `bayfront-count-data-mm-dd-yyyy.csv` and a `README.md` that explains the columns and privacy rules. The CSV includes one row per public report for all dates, even when you select a single day.
 
 Filenames use the download date in Pacific time. Visit dates use `YYYY-MM-DD`, and times use the 24-hour Pacific clock. Each row includes the duration in minutes, the three counts, whether a location was attached, and the number of shared photos. Today’s count fields stay blank with `counts_hidden=true` until midnight Pacific time. Download again after midnight to get those counts. A zero means the observer reported zero.
 
@@ -50,7 +59,7 @@ Sign in to [Admin](https://bayfront-app.vercel.app/admin) to review counts and s
 
 | Section | What to look for |
 | --- | --- |
-| Overview | Today’s reports, weekly comparisons, peak counts, and the latest submission. Switch the 14-day chart between reports, people, and dogs. |
+| Overview | Today’s reports, weekly comparisons, highest counts, and the latest submission. Switch the 14-day chart between reports, people, people with dogs, and dogs. |
 | Reports | All reports, including labeled tests and private photos. Expand a report to see contact details and flags. |
 | Coverage | Days and hours with few observations in the last 30 days. A cell counts distinct dates with any overlap in that hour. A dash means no observation. |
 | Data quality | Location and count flags, plus possible duplicates with the same visit date, times, and counts. Open a report to check it. Flags leave reports intact. |

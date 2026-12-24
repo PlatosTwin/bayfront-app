@@ -72,8 +72,9 @@ export function Trend({ points, unit }: { points: Point[]; unit: string }) {
   const stop = keys.stop < points.length ? keys.stop : 0;
   const max = Math.max(1, ...points.map(p => p.value ?? 0));
   const current = points.find(p => p.day === focus) || points[points.length - 1];
+  const singular = unit === "people" ? "person" : unit === "people with dogs" ? "person with dogs" : unit.slice(0, -1);
   const describe = ({ day, value, subset }: Point) => [
-    shortDate(day), value === null ? "No reports" : value.toLocaleString() + " " + (value === 1 ? (unit === "people" ? "person" : unit.slice(0, -1)) : unit),
+    shortDate(day), value === null ? "No reports" : value.toLocaleString() + " " + (value === 1 ? singular : unit),
     subset === undefined ? null : subset + " with a save",
   ].filter(Boolean).join(" · ");
   return <div className="trend">

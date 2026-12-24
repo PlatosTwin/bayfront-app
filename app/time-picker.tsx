@@ -163,7 +163,7 @@ export default function TimePicker({ name, label, date, value, invalid, onChange
 
   useEffect(() => {
     if (!clock) return;
-    // The nearest mark changes mid-step, and the date changes at midnight. Check every minute.
+    // Keep the last completed five-minute mark and the date current across midnight.
     const timer = window.setTimeout(() => setClock(visitTimes()), 60_000 - Date.now() % 60_000);
     return () => window.clearTimeout(timer);
   }, [clock]);

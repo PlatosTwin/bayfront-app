@@ -1,9 +1,8 @@
 import { connection } from "next/server";
 import bayfront from "@/lib/bayfront-park.json";
 import { db, FINAL_ENTRIES, IS_TEST_VISIT } from "@/lib/db";
-import { addDays, parkToday, TEST_VISIT_MARKER } from "@/lib/park";
+import { addDays, parkToday, TEST_VISIT_MARKER, visitDuration } from "@/lib/park";
 import { publicExport } from "@/lib/public-export";
-import { minutes } from "@/lib/visit-time";
 
 // MarinMap's Bayfront Park polygon has one exterior ring and no holes.
 // Both GeoJSON and PostgreSQL use (longitude, latitude) here.
@@ -63,6 +62,7 @@ export async function GET(req: Request) {
       reports: list.length,
       ...(showCounts && {
         peakPeople: Math.max(...list.map((r) => r.people)),
+        peakPeopleWithDogs: Math.max(...list.map((r) => r.people_with_dogs)),
         peakDogs: Math.max(...list.map((r) => r.dogs)),
       }),
       entries: list.map((r) => ({
@@ -86,7 +86,7 @@ export async function GET(req: Request) {
     for (const day of result) {
       for (const entry of day.entries) {
         lines.push([
-          day.date, entry.start, entry.end, minutes(entry.end) - minutes(entry.start),
+          day.date, entry.start, entry.end, visitDuration(day.date, entry.start, entry.end),
           entry.people, entry.peopleWithDogs, entry.dogs, entry.people === undefined,
           entry.hasLocation, entry.photos.length, entry.withinPark, entry.qualityFlagged,
         ].join(","));

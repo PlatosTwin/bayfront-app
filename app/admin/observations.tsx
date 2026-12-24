@@ -10,7 +10,7 @@ export function OverviewPanel({ summary, open, inbox, unread, pending }: OpenRep
   summary: Overview; inbox: () => void; unread: number; pending: number;
 }) {
   const { days, latest } = summary;
-  const [metric, setMetric] = useState<"reports" | "people" | "dogs">("reports");
+  const [metric, setMetric] = useState<"reports" | "people" | "withDogs" | "dogs">("reports");
   const observed = trimLeadingEmptyDays(days, day => day.reports > 0);
   const week = days.slice(7);
   const sum = (a: typeof days) => a.reduce((n, d) => n + d.reports, 0);
@@ -23,30 +23,40 @@ export function OverviewPanel({ summary, open, inbox, unread, pending }: OpenRep
     <Metrics items={[
       ["Reports today", day.reports, shortDate(day.day)],
       ["Last 7 days", total, previous + " in the previous 7 days"],
-      ["Peak people", people.people ?? "—", total ? shortDate(people.day) + " · Last 7 days" : "No reports in 7 days"],
-      ["Peak dogs", dogs.dogs ?? "—", total ? shortDate(dogs.day) + " · Last 7 days" : "No reports in 7 days"],
+      ["Most people in one report", people.people ?? "—", total ? shortDate(people.day) + " · Last 7 days" : "No reports in 7 days"],
+      ["Most dogs in one report", dogs.dogs ?? "—", total ? shortDate(dogs.day) + " · Last 7 days" : "No reports in 7 days"],
     ]} />
     <div className="split">
       <article className="card pane">
         <header className="pane-head">
-          <div><h2>Daily observations</h2><p>Last 14 days by visit date</p></div>
+          <div><h2>{metric === "reports" ? "Daily reports" : "Highest counts"}</h2><p>Last 14 days by visit date</p></div>
           <select className="admin-select" aria-label="Daily measure" value={metric}
             onChange={e => setMetric(e.target.value as typeof metric)}>
-            <option value="reports">Reports</option><option value="people">Peak people</option><option value="dogs">Peak dogs</option>
+            <option value="reports">Reports</option>
+            <option value="people">People</option>
+            <option value="withDogs">People with dogs</option>
+            <option value="dogs">Dogs</option>
           </select>
         </header>
         {observed.length
-          ? <Trend points={observed.map(d => ({ day: d.day, value: d[metric] }))} unit={metric} />
+          ? <Trend points={observed.map(d => ({ day: d.day, value: d[metric] }))}
+              unit={metric === "withDogs" ? "people with dogs" : metric} />
           : <p className="fine-print">No reports in the past 14 days.</p>}
-        <p className="fine-print">Peaks use the highest count in a single report. Test reports are excluded.</p>
+        <p className="fine-print">
+          {metric !== "reports" && "Each day shows the highest count for this category in a single report. "}
+          Includes flagged reports and excludes tests.
+        </p>
       </article>
       <div className="admin-stack">
         <article className="card pane">
           <h2>Latest submission</h2>
           {latest ? <>
             <p className="fine-print">{parkTimestamp.format(new Date(latest.created_at))}</p>
-            <div className="snapshot"><Icon name="people" /> {latest.people} {latest.people === 1 ? "person" : "people"}
-              <Icon name="paw" /> {latest.dogs} {latest.dogs === 1 ? "dog" : "dogs"}</div>
+            <div className="snapshot">
+              <span><Icon name="people" /> {latest.people} {latest.people === 1 ? "person" : "people"}</span>
+              <span><Icon name="walker" /> {latest.people_with_dogs} with dogs</span>
+              <span><Icon name="paw" /> {latest.dogs} {latest.dogs === 1 ? "dog" : "dogs"}</span>
+            </div>
             <p className="fine-print">Visit on {shortDate(latest.visit_date)} · {time(latest.start_time)} – {time(latest.end_time)}</p>
             <button className="text-action" onClick={() => open(latest.id)}>View report #{latest.id} <span>→</span></button>
           </> : <p className="fine-print">Your first report will appear here.</p>}

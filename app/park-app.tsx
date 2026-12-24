@@ -6,7 +6,7 @@ import { locate, type LocationResult } from "@/lib/locate";
 import Link from "next/link";
 import {
   addDays, LIMITS, oldestVisitDate, parkToday, TEST_VISIT_MARKER, trimLeadingEmptyDays,
-  VISIT_AGE_MESSAGE, visitStartError, visitTimes,
+  VISIT_AGE_MESSAGE, visitCheck, visitDuration, visitTimes, visitWarnings,
 } from "@/lib/park";
 import { Icon, type IconName } from "./icons";
 import DataExport from "./data-export";
@@ -20,7 +20,7 @@ import { PhotoGrid, PhotoPicker, type VisitPhotos } from "./visit-photos";
 import Feedback, { FeedbackDialog, type ReviewTarget } from "./feedback";
 
 type Entry = { reportId: string; start: string; end: string; hasLocation: boolean; photos: string[]; qualityFlagged: boolean } & Partial<Counts>;
-type Day = { date: string; reports: number; peakPeople?: number; peakDogs?: number; entries: Entry[] };
+type Day = { date: string; reports: number; peakPeople?: number; peakPeopleWithDogs?: number; peakDogs?: number; entries: Entry[] };
 type DaysResponse = { today: string; from: string; days: Day[] };
 
 type LocState = { kind: "off" | "asking" } | LocationResult;
@@ -193,6 +193,8 @@ function LogForm({ visible, onNewVisit, draft, setDraft }: {
   const [error, setError] = useState<FormError | null>(null);
   const receipt = useRef<HTMLHeadingElement>(null);
   const saveButton = useRef<HTMLButtonElement>(null);
+  const review = useRef<HTMLDialogElement>(null);
+  const [warnings, setWarnings] = useState<string[]>([]);
   const saveKey = useRef<string | null>(null);
   const [undoWindow, setUndoWindow] = useState<UndoWindow | null>(null);
   const [undoError, setUndoError] = useState("");
@@ -200,6 +202,11 @@ function LogForm({ visible, onNewVisit, draft, setDraft }: {
   const saved = status === "saved" || status === "undoing";
   const sending = status === "sending";
   const expired = date < oldest;
+
+  useEffect(() => {
+    if (!visible) review.current?.close();
+    else if (warnings.length) review.current?.showModal();
+  }, [visible, warnings]);
 
   // A phone may reopen this tab the next day. Keep any edited visit intact.
   useEffect(() => {
@@ -349,6 +356,8 @@ function LogForm({ visible, onNewVisit, draft, setDraft }: {
     e.preventDefault();
     if (status !== "idle" || photos.busy) return;
     const form = e.currentTarget;
+    const confirmed = review.current?.open === true;
+    if (confirmed) review.current?.close();
     const email = contact.email.trim();
 
     function invalid(field: string, message: string) {
@@ -363,9 +372,9 @@ function LogForm({ visible, onNewVisit, draft, setDraft }: {
     }
 
     if (!start || !end) return invalid(!start ? "start" : "end", "Enter both visit times.");
-    if (end <= start) return invalid("end", "Choose an end time after the start time.");
-    const timeError = visitStartError(date, start, new Date());
-    if (timeError && !saveKey.current) return invalid(expired ? "date" : "start", timeError);
+    const check = visitCheck(date, start, end, new Date());
+    if (check.error && !(saveKey.current && check.error === VISIT_AGE_MESSAGE))
+      return invalid(expired ? "date" : check.field, check.error);
     if (!people) return invalid("people", "Include at least one person in the total. Count yourself, too.");
     if (withDogs > people) return invalid("peopleWithDogs", "People with dogs can’t exceed the total number of people.");
     if (dogs && !withDogs) return invalid("dogs", "Count at least one person with a dog first.");
@@ -374,6 +383,11 @@ function LogForm({ visible, onNewVisit, draft, setDraft }: {
       return invalid("email", "Check your email address or leave it blank.");
     }
 
+    const prompts = visitWarnings(check.duration, people, dogs);
+    if (prompts.length && !confirmed) {
+      setWarnings(prompts);
+      return;
+    }
     setStatus("sending");
     setError(null);
     setUndoError("");
@@ -383,7 +397,7 @@ function LogForm({ visible, onNewVisit, draft, setDraft }: {
       saveKey.current ??= crypto.randomUUID();
       const entry = JSON.stringify({
         saveKey: saveKey.current,
-        date, start, end, people, peopleWithDogs: withDogs, dogs,
+        date, start, end, people, peopleWithDogs: withDogs, dogs, confirmed,
         name: contact.name, email, phone: contact.phone,
         location: loc.kind === "on" ? loc.loc : null,
         sharePhotos: photos.shared && !testVisit, notes, visit: browserVisit("save"),
@@ -493,7 +507,7 @@ function LogForm({ visible, onNewVisit, draft, setDraft }: {
     : saved ? `${plural(people, "person", "people")} · ${plural(dogs, "dog")}`
     : loc.kind === "asking" ? "Save without location" : testVisit ? "Save test visit" : "Save count";
   const form = (
-    <form hidden={!visible} onSubmit={submit} onClick={resumeLocation} onChange={e => { edit(); resumeLocation(e); }} noValidate>
+    <form id="log-form" hidden={!visible} onSubmit={submit} onClick={resumeLocation} onChange={e => { edit(); resumeLocation(e); }} noValidate>
       <span className="sr-only" role="status">{sending ? "Saving count…" : ""}</span>
       <fieldset disabled={saved || sending} className="stack">
         <div className="card visit">
@@ -524,7 +538,7 @@ function LogForm({ visible, onNewVisit, draft, setDraft }: {
           <section className="tally">
             <header>
               <h2>Who did you see?</h2>
-              <p className="hint" id="tally-hint">Include yourself. Estimates are fine.</p>
+              <p className="hint" id="tally-hint">Count everyone already here and everyone who passes through. Include yourself. Count each person and dog once.</p>
             </header>
             {counterFields.map(field => (
               <Counter key={field.name} {...field} counts={counts} onChange={updateCount}
@@ -635,6 +649,20 @@ function LogForm({ visible, onNewVisit, draft, setDraft }: {
   return (
     <>
       {form}
+      <dialog className="card feedback" ref={review} onClose={() => setWarnings([])}
+        aria-labelledby="review-title" aria-describedby="review-reasons">
+        <div className="stack">
+          <h2 id="review-title">Check your visit</h2>
+          <div id="review-reasons">
+            <p>{shortDate(date)} · {fmtRange(start, end)}</p>
+            {warnings.map(message => <p key={message}>{message}</p>)}
+          </div>
+          <button type="button" className="btn" onClick={() => review.current?.close()}>Keep editing</button>
+          <button type="submit" form="log-form" className="btn primary">
+            {testVisit ? "Confirm and save test visit" : loc.kind === "asking" ? "Confirm and save without location" : "Confirm and save"}
+          </button>
+        </div>
+      </dialog>
       {saved && undoWindow && (
         <SaveToast windowInfo={undoWindow} testVisit={testVisit} onUndo={undoSave} busy={status === "undoing"} error={undoError} />
       )}
@@ -831,10 +859,17 @@ function Loading({ history = false }: { history?: boolean }) {
 // ---------- past days ----------
 
 const DAY_MINUTES = 24 * 60;
-type Metric = "peakPeople" | "peakDogs";
+const metrics = {
+  peakPeople: { label: "People", field: "people", icon: "people", action: "chart_people" },
+  peakPeopleWithDogs: { label: "People with dogs", field: "peopleWithDogs", icon: "walker", action: "chart_people_with_dogs" },
+  peakDogs: { label: "Dogs", field: "dogs", icon: "paw", action: "chart_dogs" },
+} as const;
+type Metric = keyof typeof metrics;
 
 function peakLabel(count: number, metric: Metric) {
-  return metric === "peakPeople" ? plural(count, "person", "people") : plural(count, "dog");
+  if (metric === "peakDogs") return plural(count, "dog");
+  const people = plural(count, "person", "people");
+  return metric === "peakPeopleWithDogs" ? people + " with dogs" : people;
 }
 
 function durationLabel(minutes: number) {
@@ -958,7 +993,7 @@ function Chart({ data, metric, setMetric, selected, select }: {
 }) {
   const [preview, setPreview] = useState<string | null>(null);
   const changeMetric = (next: Metric) => {
-    if (next !== metric) trackAction(next === "peakPeople" ? "chart_people" : "chart_dogs");
+    if (next !== metric) trackAction(metrics[next].action);
     setMetric(next);
   };
   const byDate = new Map(data.days.map(d => [d.date, d]));
@@ -968,25 +1003,24 @@ function Chart({ data, metric, setMetric, selected, select }: {
   const reports = dates.reduce((sum, d) => sum + (byDate.get(d)?.reports ?? 0), 0);
   const active = byDate.get(preview ?? selected ?? "");
   const activeCount = active?.[metric];
-  const peak = activeCount == null ? undefined : active?.entries.find(entry =>
-    (metric === "peakPeople" ? entry.people : entry.dogs) === activeCount
-  );
+  const peak = activeCount == null ? undefined : active?.entries.find(entry => entry[metrics[metric].field] === activeCount);
 
   return (
     <section className="card chart-card">
       <div className="chart-head">
         <div>
-          <h2>Daily peaks</h2>
-          <p className="hint">Highest count in one visit</p>
+          <h2>Highest counts</h2>
+          <p className="hint">Largest single report each day</p>
         </div>
-        <div className="metrics" role="group" aria-label="Show daily peaks for">
-          <button aria-pressed={metric === "peakPeople"} onClick={() => changeMetric("peakPeople")}>People</button>
-          <button aria-pressed={metric === "peakDogs"} onClick={() => changeMetric("peakDogs")}>Dogs</button>
+        <div className="metrics" role="group" aria-label="Show highest counts for">
+          {(Object.keys(metrics) as Metric[]).map(key => (
+            <button key={key} aria-pressed={metric === key} onClick={() => changeMetric(key)}>{metrics[key].label}</button>
+          ))}
         </div>
       </div>
       {reports ? (
         <div className="chart-scroll">
-          <ul className="chart" role="list" aria-label={metric === "peakPeople" ? "Most people" : "Most dogs"}
+          <ul className="chart" role="list" aria-label={`Most ${metrics[metric].label.toLowerCase()}`}
             style={{ minWidth: `calc(${dates.length} * max(24px, 1.95em))` }}
             onPointerLeave={() => setPreview(null)}
             onKeyDown={e => {
@@ -1036,9 +1070,9 @@ function Chart({ data, metric, setMetric, selected, select }: {
             })}
           </ul>
         </div>
-      ) : <p className="no-reports">No visits in the past 14 days.</p>}
+      ) : <p className="no-reports">No reports in the past 14 days.</p>}
       <div className="chart-caption">
-        <Icon name={!active ? "calendar" : !peak ? "check" : metric === "peakPeople" ? "people" : "paw"} size={23} />
+        <Icon name={!active ? "calendar" : !peak ? "check" : metrics[metric].icon} size={23} />
         <div role="status" aria-atomic="true">
           <strong>
             {active ? fmtDate(active.date, { weekday: "short", month: "short", day: "numeric" })
@@ -1063,6 +1097,15 @@ function Chart({ data, metric, setMetric, selected, select }: {
           Today’s counts appear at midnight PT so everyone can count independently.
         </p>
       )}
+      <details className="chart-guide">
+        <summary>How to interpret these counts <Icon name="down" size={16} /></summary>
+        <p>Volunteers count each person and dog they see over their whole visit, including anyone who passes through.
+          A report of 20 people could mean ten left before the next ten arrived.</p>
+        <p>Each bar shows the highest count in one report for the group you chose. Longer visits can capture more people.
+          People with dogs are included in the people count.</p>
+        <p>Visits can overlap, so adding reports can count someone twice. A blank day means no reports.
+          A zero means someone counted none. Flagged reports still count.</p>
+      </details>
     </section>
   );
 }
@@ -1126,7 +1169,7 @@ function DayCard({ day, today, metric, selected, openReview }: {
             <span className="day-long">{title}</span>
             <span className="day-short">{day.date === today ? "Today" : fmtDate(day.date, { weekday: "short" })}</span>,{" "}
             <time dateTime={day.date}>{shortDate(day.date)}</time>
-            {peak != null && (day.reports > 1 || collapsed) && <small>Peak of {peakLabel(peak, metric)}</small>}
+            {peak != null && (day.reports > 1 || collapsed) && <small>Highest report · {peakLabel(peak, metric)}</small>}
           </span>
           <span className="report-badge">
             {plural(day.reports, "report")}
@@ -1160,7 +1203,7 @@ function DayCard({ day, today, metric, selected, openReview }: {
         <ul className="entries" role="list" aria-label={`Reports for ${shortDate(day.date)}`}>
           {day.entries.map((entry, i) => {
             const start = minutes(entry.start);
-            const duration = minutes(entry.end) - start;
+            const span = minutes(entry.end) - start;
             const tipId = `count-tip-${day.date}-${i}`;
             const timeRange = fmtRange(entry.start, entry.end);
             return (
@@ -1175,9 +1218,9 @@ function DayCard({ day, today, metric, selected, openReview }: {
                       </span>
                     )}
                   </span>
-                  <span className="duration"><span className="sr-only">Duration </span>{durationLabel(duration)}</span>
+                  <span className="duration"><span className="sr-only">Duration </span>{durationLabel(visitDuration(day.date, entry.start, entry.end))}</span>
                   <div className="track" aria-hidden="true">
-                    <div style={{ left: `${100 * start / DAY_MINUTES}%`, width: `${100 * duration / DAY_MINUTES}%` }} />
+                    <div style={{ left: `${100 * start / DAY_MINUTES}%`, width: `${100 * span / DAY_MINUTES}%` }} />
                   </div>
                 </div>
                 <div className="row-summary">

@@ -7,7 +7,7 @@ import { recordVisit, visitInfo } from "@/lib/traffic";
 import { createHash, randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import { db, type Query } from "@/lib/db";
-import { LIMITS, PARK, TEST_VISIT_MARKER, VISIT_AGE_MESSAGE, distanceM, parkToday, visitStartError } from "@/lib/park";
+import { LIMITS, PARK, TEST_VISIT_MARKER, VISIT_AGE_MESSAGE, distanceM, parkToday, visitCheck } from "@/lib/park";
 
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -104,26 +104,24 @@ export async function POST(req: Request) {
     return Response.json({ ok: true });
   }
 
-  const now = new Date();
-  const today = parkToday(now);
   const date = typeof body.date === "string" ? body.date : "";
   if (!DATE.test(date) || !Number.isFinite(Date.parse(date)) || new Date(date).toISOString().slice(0, 10) !== date)
     return bad("Pick a date.");
-  if (date > today) return bad("The date can't be in the future.");
 
   const start = typeof body.start === "string" ? body.start : "";
   const end = typeof body.end === "string" ? body.end : "";
   if (!TIME.test(start) || !TIME.test(end)) return bad("Enter a start and end time.");
-  if (end <= start) return bad("The end time must be after the start time.");
-  const timeError = visitStartError(date, start, now);
-  if (timeError) {
-    if (timeError === VISIT_AGE_MESSAGE && undoHash) {
+  const check = visitCheck(date, start, end, new Date());
+  if (check.error) {
+    if (check.error === VISIT_AGE_MESSAGE && undoHash) {
       // A lost response can be retried after the visit crosses the cutoff.
       const existing = await savedUndoWindow(await db(), undoHash);
       if (existing) return existing;
     }
-    return bad(timeError);
+    return bad(check.error);
   }
+  if (check.duration > LIMITS.confirmMinutes && body.confirmed !== true)
+    return bad("Please confirm that your visit lasted more than 1 hour.");
 
   const people = int(body.people);
   const withDogs = int(body.peopleWithDogs);

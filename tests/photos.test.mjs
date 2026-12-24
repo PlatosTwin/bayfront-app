@@ -71,6 +71,18 @@ async function checkCleanPhoto(response) {
   return meta;
 }
 
+// Keep same-day fixtures in the past even when the suite runs early in the morning.
+function eveningTest(name, run) {
+  test(name, async t => {
+    const realNow = Date.now;
+    t.mock.timers.enable({ apis: ["Date"], now: Date.parse(date + "T20:00:00-08:00") });
+    // Only new Date() should report evening. PGlite uses Date.now() for its
+    // database clock, which must keep running for Undo and report ordering.
+    t.mock.method(Date, "now", realNow);
+    await run(t);
+  });
+}
+
 function save(people, files, sharePhotos, visitor = "192.0.2.1", start = "08:00") {
   const entry = JSON.stringify({
     date, start, end: "08:30", people, peopleWithDogs: 1, dogs: 1,
@@ -102,7 +114,7 @@ test("only a complete human BotID result allows a submission", async () => {
   }
 });
 
-test("today’s public reports show times and location presence without counts, peaks, or private photos", async () => {
+eveningTest("today’s public reports show times and location presence without counts, peaks, or private photos", async () => {
   assert.equal((await save(1, [])).status, 201);
   assert.equal((await save(2, [photo])).status, 201);
   assert.equal((await save(3, [photo], "true")).status, 201);
@@ -129,7 +141,7 @@ test("today’s public reports show times and location presence without counts, 
   assert.equal(meta.exif, undefined);
 });
 
-test("an explicit opt-in publishes thumbnails and photos in selection order", async () => {
+eveningTest("an explicit opt-in publishes thumbnails and photos in selection order", async () => {
   const second = new Blob([await sharp({ create: {
     width: 500, height: 300, channels: 3, background: "blue",
   } }).jpeg().toBuffer()], { type: "image/jpeg" });
@@ -152,7 +164,7 @@ test("an explicit opt-in publishes thumbnails and photos in selection order", as
   assert.match(csv, /"1","0","false","false"$/m);
 });
 
-test("failed batches save nothing and a full batch is accepted", async () => {
+eveningTest("failed batches save nothing and a full batch is accepted", async () => {
   const before = (await history()).days[0].reports;
   const corrupt = new Blob([new Uint8Array([255, 216, 255, 0])], { type: "image/jpeg" });
   const large = new Blob([new Uint8Array(380001)], { type: "image/jpeg" });
@@ -181,7 +193,7 @@ test("the server bounds uploads even without a content length", async () => {
   assert.match((await response.json()).error, /too large/);
 });
 
-test("notes stay private even when photos are public", async () => {
+eveningTest("notes stay private even when photos are public", async () => {
   const form = new FormData();
   form.set("entry", JSON.stringify({
     date, start: "09:00", end: "09:30", people: 5, peopleWithDogs: 2, dogs: 2,
@@ -301,7 +313,7 @@ test("password rotation invalidates sessions and missing configuration fails clo
   await auth("DELETE", null, cookie);
 });
 
-test("report pages stay bounded and contain every report", async () => {
+eveningTest("report pages stay bounded and contain every report", async () => {
   // Populate two pages without exceeding the 20 visits per visitor limit.
   for (let i = 0; i < 15; i++) assert.equal((await save(10, [], false, "192.0.2.2")).status, 201);
   const login = await auth("POST", password);
@@ -331,7 +343,7 @@ test("report pages stay bounded and contain every report", async () => {
   await auth("DELETE", null, cookie);
 });
 
-test("test visits stay private and labeled in the dashboard, report CSV, and photo download", async () => {
+eveningTest("test visits stay private and labeled in the dashboard, report CSV, and photo download", async () => {
   const login = await auth("POST", password);
   const cookie = login.headers.get("set-cookie").split(";")[0];
   const get = path => fetch(origin + path, { headers: { cookie } });
@@ -380,7 +392,7 @@ test("test visits stay private and labeled in the dashboard, report CSV, and pho
   await auth("DELETE", null, cookie);
 });
 
-test("activity counts distinct visits and accepted saves, with private, aggregate-only results", async () => {
+eveningTest("activity counts distinct visits and accepted saves, with private, aggregate-only results", async () => {
   const activity = origin + "/api/admin?view=activity";
   assert.deepEqual(await (await fetch(activity)).json(), { access: "login" });
   const login = await auth("POST", password);
@@ -494,7 +506,7 @@ test("a browser visit survives reload, records only the first edit, and expires 
   assert.deepEqual(calls.map(c => c.stage), ["open", "start", "open", "open"]);
 });
 
-test("organizer summaries separate observation dates, overlaps, test data, and matching reports", async () => {
+eveningTest("organizer summaries separate observation dates, overlaps, test data, and matching reports", async () => {
   for (const view of ["overview", "coverage", "quality", "health", "feedback"]) {
     const denied = await fetch(origin + "/api/admin?view=" + view);
     assert.deepEqual(await denied.json(), { access: "login" });
@@ -510,7 +522,7 @@ test("organizer summaries separate observation dates, overlaps, test data, and m
   const day = new Date(date + "T12:00:00Z").getUTCDay();
   const submit = (notes = "") => fetch(origin + "/api/entries", {
     method: "POST", headers: { "content-type": "application/json", "fly-client-ip": "192.0.2.91" },
-    body: JSON.stringify({ date, start: "03:50", end: "05:00", people: notes ? 500 : 175,
+    body: JSON.stringify({ date, start: "03:50", end: "05:00", confirmed: true, people: notes ? 500 : 175,
       peopleWithDogs: 1, dogs: 2, notes, location: { lat: 37.8931, lng: -122.5207 } }),
   });
   for (const notes of ["", "", "##314##"]) assert.equal((await submit(notes)).status, 201);
@@ -519,6 +531,7 @@ test("organizer summaries separate observation dates, overlaps, test data, and m
   assert.equal(overview.summary.days.at(-1).reports, overview.totals.reports);
   assert.equal(overview.summary.latest.people, 175);
   assert.ok(overview.summary.days.at(-1).people < 500);
+  assert.equal(overview.summary.days.at(-1).withDogs, 300);
   const coverage = (await get("coverage")).summary;
   assert.equal(coverage.reports, before.summary.reports + 2);
   assert.equal(coverage.weekdays.reduce((n, row) => n + row.days, 0), 30);
@@ -760,7 +773,7 @@ test("taps are grouped into one request with the visit they belong to", async t 
   assert.notEqual(older.id, newer.id);
 });
 
-test("reports and feedback send private-safe alerts, and a failed alert never blocks a submission", async t => {
+eveningTest("reports and feedback send private-safe alerts, and a failed alert never blocks a submission", async t => {
   const real = globalThis.fetch, mail = [];
   let status = 200;
   t.mock.method(globalThis, "fetch", (url, options) => {
@@ -775,7 +788,7 @@ test("reports and feedback send private-safe alerts, and a failed alert never bl
   };
   const report = notes => real(origin + "/api/entries", {
     method: "POST", headers: { "content-type": "application/json", "fly-client-ip": "192.0.2.91" },
-    body: JSON.stringify({ date, start: "09:00", end: "10:30", people: 3, peopleWithDogs: 1, dogs: 1, notes,
+    body: JSON.stringify({ date, start: "09:00", end: "10:30", confirmed: true, people: 3, peopleWithDogs: 1, dogs: 1, notes,
       name: "Private Name", email: "private@example.org", phone: "555-0100", location: { lat: 37.8931, lng: -122.5207 } }),
   });
   const feedback = () => real(origin + "/api/feedback", {
@@ -913,16 +926,16 @@ test("canceling location sharing ignores late permission and position callbacks"
   assert.equal(calls, 1);
 });
 
-test("new visits and Now use the nearest five-minute mark in park time", async () => {
+test("new visits and Now use the last completed five-minute mark in park time", async () => {
   const { visitTimes } = await import("../lib/park.ts");
   const time = minutes => [Math.floor(minutes / 60), minutes % 60].map(n => String(n).padStart(2, "0")).join(":");
   for (let minute = 0; minute < 60; minute++) {
-    const end = 16 * 60 + minute - minute % 5 + (minute % 5 > 2 ? 5 : 0);
+    const end = 16 * 60 + minute - minute % 5;
     const now = new Date(Date.UTC(2026, 11, 21, 0, minute, 59));
     assert.deepEqual(visitTimes(now), { date: "2026-12-20", start: time(end - 30), end: time(end) });
   }
   assert.equal(visitTimes(new Date("2026-12-21T22:07:00Z")).end, "14:05");
-  assert.equal(visitTimes(new Date("2026-12-21T22:09:00Z")).end, "14:10");
+  assert.equal(visitTimes(new Date("2026-12-21T22:09:00Z")).end, "14:05");
   assert.deepEqual(visitTimes(new Date("2026-06-11T07:12:03Z")), {
     date: "2026-06-11", start: "00:00", end: "00:10",
   });
@@ -1025,6 +1038,7 @@ test("invalid counts never reach Past Days, but one person can have several dogs
   assert.equal((await submit(4, 0, 0)).status, 201);
   const day = (await history()).days.find(d => d.date === yesterday);
   assert.equal(day.peakPeople, 4);
+  assert.equal(day.peakPeopleWithDogs, 1);
   assert.equal(day.peakDogs, 3);
   assert.ok(day.entries.some(v => v.people === 1 && v.peopleWithDogs === 1 && v.dogs === 3));
   assert.ok(day.entries.some(v => v.people === 4 && v.peopleWithDogs === 0 && v.dogs === 0));
@@ -1043,7 +1057,7 @@ test("visit counts become public at Pacific midnight, including a zero peak for 
   assert.deepEqual((await history()).days, [{ date: entry.date, reports: 1, entries: [report] }]);
   t.mock.timers.tick(1000);
   assert.deepEqual((await history()).days, [{
-    date: entry.date, reports: 1, peakPeople: 21, peakDogs: 0,
+    date: entry.date, reports: 1, peakPeople: 21, peakPeopleWithDogs: 0, peakDogs: 0,
     entries: [{ ...report, people: 21, peopleWithDogs: 0, dogs: 0 }],
   }]);
 });
@@ -1205,7 +1219,7 @@ test("public CSV exports individual reports across all dates and keeps the Pacif
   await auth("DELETE", null, cookie);
 });
 
-test("a saved count survives closing the page and Undo withdraws only its own count and photos", async t => {
+eveningTest("a saved count survives closing the page and Undo withdraws only its own count and photos", async t => {
   const q = await globalThis.__bayfrontDb;
   const real = globalThis.fetch;
   const alerts = [];
@@ -1263,7 +1277,7 @@ test("a saved count survives closing the page and Undo withdraws only its own co
 });
 
 test("submissions use an exact 48-hour start time cutoff in Pacific time", async t => {
-  const { oldestVisitDate, visitStartError } = await import("../lib/park.ts");
+  const { oldestVisitDate, visitCheck } = await import("../lib/park.ts");
   const post = start => fetch(origin + "/api/entries", {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -1278,10 +1292,10 @@ test("submissions use an exact 48-hour start time cutoff in Pacific time", async
   assert.equal((await post("12:00")).status, 400);
   assert.equal((await post("12:01")).status, 201);
   assert.equal(oldestVisitDate(new Date("2026-03-10T07:30:00Z")), "2026-03-07");
-  assert.equal(visitStartError("2026-03-07", "12:00", new Date("2026-03-09T20:00:00Z")), null);
-  assert.equal(visitStartError("2026-10-31", "13:00", new Date("2026-11-02T20:00:00Z")), null);
-  assert.match(visitStartError("2026-03-08", "02:30", new Date("2026-03-08T21:00:00Z")), /doesn’t exist/);
-  assert.match(visitStartError("2026-11-01", "01:30", new Date("2026-11-03T08:31:00Z")), /48 hours/);
+  assert.equal(visitCheck("2026-03-07", "12:00", "12:30", new Date("2026-03-09T20:00:00Z")).error, undefined);
+  assert.equal(visitCheck("2026-10-31", "13:00", "13:30", new Date("2026-11-02T20:00:00Z")).error, undefined);
+  assert.match(visitCheck("2026-03-08", "02:30", "03:30", new Date("2026-03-08T21:00:00Z")).error, /doesn’t exist/);
+  assert.match(visitCheck("2026-11-01", "01:30", "02:00", new Date("2026-11-03T08:31:00Z")).error, /48 hours/);
 });
 
 test("public review requests reach the organizer inbox without changing the report", async () => {
@@ -1320,4 +1334,47 @@ test("public review requests reach the organizer inbox without changing the repo
   assert.equal(rows[0].report_entry_id, entry.id);
   assert.equal(rows[0].resolved, false);
   await auth("DELETE", null, cookie);
+});
+
+test("the shared visit rules handle Pacific clock changes and warning thresholds", async () => {
+  const { visitCheck, visitDuration, visitTimes, visitWarnings } = await import("../lib/park.ts");
+  assert.equal(visitDuration("2026-03-08", "01:40", "03:10"), 30);
+  assert.equal(visitDuration("2026-03-08", "01:40", "02:10"), 30);
+  assert.equal(visitDuration("2026-11-01", "01:15", "02:00"), 105);
+  const spring = new Date("2026-03-08T10:14:00Z");
+  assert.deepEqual(visitTimes(spring), { date: "2026-03-08", start: "01:40", end: "03:10" });
+  assert.equal(visitCheck("2026-03-08", "01:40", "03:10", spring).duration, 30);
+  assert.match(visitCheck("2026-03-08", "01:40", "02:10", spring).error, /doesn’t exist/);
+  const fall = new Date("2026-11-01T11:00:00Z");
+  assert.equal(visitCheck("2026-11-01", "01:15", "02:00", fall).duration, 105);
+  assert.match(visitCheck("2026-11-01", "01:15", "02:16", fall).error, /2 hours/);
+  assert.deepEqual(visitWarnings(60, 50, 50), []);
+  assert.match(visitWarnings(61, 50, 50)[0], /61 minutes/);
+  assert.match(visitWarnings(60, 51, 50)[0], /51 people/);
+  assert.match(visitWarnings(60, 50, 51)[0], /51 dogs/);
+  assert.equal(visitWarnings(120, 51, 52).length, 3);
+});
+
+test("the API rejects future visits and requires confirmation only for visits over an hour", async t => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2021-01-10T20:00:00Z") });
+  const submit = (start, end, confirmed, day = "2021-01-10") => fetch(origin + "/api/entries", {
+    method: "POST", headers: { "content-type": "application/json", "fly-client-ip": "192.0.2.97" },
+    body: JSON.stringify({ date: day, start, end, confirmed, people: 51, peopleWithDogs: 1, dogs: 51 }),
+  });
+  for (const [start, end, confirmed, day, reason] of [
+    ["11:00", "12:01", true, undefined, /end time.*future/],
+    ["12:01", "12:02", true, undefined, /start time.*future/],
+    ["08:00", "08:30", true, "2021-01-11", /date.*future/],
+    ["12:00", "12:00", true, undefined, /after/],
+    ["10:59", "12:00", undefined, undefined, /confirm/],
+    ["10:00", "12:00", "true", undefined, /confirm/],
+    ["09:59", "12:00", true, undefined, /2 hours/],
+  ]) {
+    const response = await submit(start, end, confirmed, day);
+    assert.equal(response.status, 400);
+    assert.match((await response.json()).error, reason);
+  }
+  assert.equal((await submit("11:00", "12:00")).status, 201);
+  assert.equal((await submit("10:59", "12:00", true)).status, 201);
+  assert.equal((await submit("10:00", "12:00", true)).status, 201);
 });

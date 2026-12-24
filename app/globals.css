@@ -796,7 +796,31 @@ summary::-webkit-details-marker { display: none; }
   align-items: center;
   justify-content: space-between;
 }
-.chart-head { gap: 8px; }
+.chart-head { display: grid; gap: 12px; }
+.chart-head .metrics { display: grid; grid-template-columns: 1fr 2fr 1fr; }
+.chart-head .metrics button { padding: 5px 3px; overflow-wrap: anywhere; text-wrap: balance; }
+@container visit (width < 17em) {
+  .chart-head .metrics { grid-template-columns: 1fr; }
+}
+.chart-guide {
+  margin-top: 12px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: var(--text-14);
+  overflow-wrap: anywhere;
+}
+.chart-guide summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 44px;
+  color: var(--green);
+  font-weight: 620;
+}
+.chart-guide summary::-webkit-details-marker { display: none; }
+.chart-guide[open] svg { transform: rotate(180deg); }
+.chart-guide p + p { margin-top: 9px; }
 .chart-card .hint { margin-top: 2px; font-size: var(--text-14); }
 .data-export { display: none; }
 @media (min-width: 768px) and (pointer: fine) {
@@ -953,6 +977,7 @@ summary::-webkit-details-marker { display: none; }
 .chart .highlight time { color: var(--deep); font-weight: 700; }
 .chart [aria-pressed="true"] time { color: white; background: var(--green); }
 .chart-caption {
+  flex-wrap: wrap;
   background: #f1f6f1;
   border-radius: 11px;
   gap: 12px;

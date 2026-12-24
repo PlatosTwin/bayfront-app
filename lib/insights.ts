@@ -8,7 +8,7 @@ export type Submission = {
 };
 
 export type Overview = {
-  days: { day: string; reports: number; people: number | null; dogs: number | null }[];
+  days: { day: string; reports: number; people: number | null; withDogs: number | null; dogs: number | null }[];
   latest: Submission | null;
 };
 
@@ -19,7 +19,8 @@ const inPeriod = `visit_date between $2 and $3 and not (${IS_TEST_VISIT})`;
 export async function overview(q: Query, today: string): Promise<Overview> {
   const from = addDays(today, -13);
   const [rows, latest] = await Promise.all([
-    q(`select visit_date::text as day, count(*)::int as reports, max(people) as people, max(dogs) as dogs
+    q(`select visit_date::text as day, count(*)::int as reports,
+              max(people) as people, max(people_with_dogs) as "withDogs", max(dogs) as dogs
        from ${FINAL_ENTRIES} where ${inPeriod} group by visit_date`, [TEST_VISIT_MARKER, from, today]),
     q(`select ${visitFields} from ${FINAL_ENTRIES} where visit_date <= $2 and not (${IS_TEST_VISIT})
        order by entries.created_at desc, entries.id desc limit 1`, [TEST_VISIT_MARKER, today]),
@@ -27,7 +28,7 @@ export async function overview(q: Query, today: string): Promise<Overview> {
   const daily = new Map((rows as Overview["days"]).map(row => [row.day, row]));
   const days = Array.from({ length: 14 }, (_, index) => {
     const day = addDays(from, index);
-    return daily.get(day) ?? { day, reports: 0, people: null, dogs: null };
+    return daily.get(day) ?? { day, reports: 0, people: null, withDogs: null, dogs: null };
   });
   return { days, latest: (latest[0] as Submission | undefined) ?? null };
 }

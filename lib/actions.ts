@@ -4,6 +4,7 @@ export const ACTIONS = {
   past_open: "Opened Past Days",
   log_open: "Returned to Log a visit",
   chart_people: "Showed people in the chart",
+  chart_people_with_dogs: "Showed people with dogs in the chart",
   chart_dogs: "Showed dogs in the chart",
   chart_day: "Selected a day in the chart",
   chart_clear: "Returned to all days",
