@@ -1294,7 +1294,10 @@ summary::-webkit-details-marker { display: none; }
   font-size: var(--text-13);
   font-weight: 500;
 }
-.entries li:has(.report-hint [role="tooltip"]:not([hidden])) { z-index: 1; }
+/* Raise the tip above the timeline within this row, and the whole row
+   above adjacent reports when the tip wraps onto several lines. */
+.entries [role="tooltip"] { z-index: 1; overflow-wrap: anywhere; }
+.entries li:has([role="tooltip"]:not([hidden])) { z-index: 1; }
 .row-summary { display: flex; flex-wrap: wrap; align-items: center; column-gap: 10px; position: relative; }
 .review-hint { margin-left: auto; }
 .review-hint [role="tooltip"] { left: auto; right: 0; max-width: min(16rem, 100%); }
@@ -1332,6 +1335,15 @@ summary::-webkit-details-marker { display: none; }
 }
 @media (pointer: coarse) {
   .submitted::after { content: ""; position: absolute; inset: -10px 0; }
+  .flag-help button, .report-review { position: relative; }
+  .flag-help button::after, .report-review::after {
+    content: "";
+    position: absolute;
+    inset: 50% auto auto 50%;
+    transform: translate(-50%, -50%);
+    width: max(100%, 44px);
+    height: max(100%, 44px);
+  }
 }
 @media (max-width: 500px) {
   .submission-help [role="tooltip"] {
