@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 import { db, ENTRY_IS_FINAL, FINAL_ENTRIES, IS_TEST_VISIT } from "@/lib/db";
-import { FEEDBACK_TYPES, parkToday, TEST_VISIT_MARKER } from "@/lib/park";
+import { INBOX_CATEGORIES, parkToday, TEST_VISIT_MARKER } from "@/lib/park";
 import { actionStats, visitStats } from "@/lib/traffic";
 import {
   allowAttempt, credentials, endSession, passwordHash, privateJson, sameOrigin, sameSecret,
@@ -13,6 +13,14 @@ import { overview, coverage, quality } from "@/lib/insights";
 import { hasRecentErrors, readHealth } from "@/lib/monitor";
 
 const PAGE_SIZE = 20;
+const newestVisit = "visit_date desc, start_time desc, entries.id desc";
+const reportOrder: Record<string, string> = {
+  newest: newestVisit,
+  oldest: "visit_date asc, start_time asc, entries.id asc",
+  submitted: "created_at desc, entries.id desc",
+  people: `people desc, ${newestVisit}`,
+  dogs: `dogs desc, ${newestVisit}`,
+};
 
 export async function GET(req: NextRequest) {
   const seconds = await sessionSeconds(req);
@@ -56,29 +64,42 @@ export async function GET(req: NextRequest) {
     const filters: Record<string, string> = {
       all: "true", unread: "not is_read", open: "not resolved", resolved: "resolved",
     };
-    if (!Object.hasOwn(filters, status) || (category && !FEEDBACK_TYPES.includes(category)))
+    if (!Object.hasOwn(filters, status) || (category && !INBOX_CATEGORIES.includes(category)))
       return privateJson({ error: "Choose a valid filter." }, 400);
     const where = `from feedback where ${filters[status]} and ($1::text = '' or category = $1)`;
     const [{ n }] = await q(`select count(*)::int as n ${where}`, [category]);
     const { page, pages, offset } = paginate(Number(n));
-    const rows = await q(`select id::text, created_at, category, message, email, is_read, resolved
+    const rows = await q(`select id::text, created_at, category, message, email, is_read, resolved, report_entry_id::text
       ${where} order by created_at desc, feedback.id desc limit $2 offset $3`, [category, PAGE_SIZE, offset]);
     return result({ rows, status, category, page, pages, matches: n });
   }
 
   const id = params.get("id");
   if (id !== null && !/^[1-9]\d{0,17}$/.test(id)) return privateJson({ error: "Invalid report." }, 400);
-  const { page, pages, offset } = paginate(id ? 1 : Number(totals.reports) + Number(totals.tests));
+  const reportType = params.get("reportType") ?? "all";
+  const reportFlag = params.get("reportFlag") ?? "all";
+  const sort = params.get("sort") ?? "newest";
+  if (!["all", "public", "test"].includes(reportType) ||
+    !["all", "flagged", "unflagged"].includes(reportFlag) || !Object.hasOwn(reportOrder, sort))
+    return privateJson({ error: "Choose a valid report filter and sort order." }, 400);
+
+  const filters = [TEST_VISIT_MARKER, id, id ? "all" : reportType, id ? "all" : reportFlag];
+  const where = `from ${FINAL_ENTRIES} where ($2::bigint is null or entries.id = $2)
+    and ($3::text = 'all' or (${IS_TEST_VISIT}) = ($3 = 'test'))
+    and ($4::text = 'all' or quality_flagged = ($4 = 'flagged'))`;
+  const allReports = Number(totals.reports) + Number(totals.tests);
+  const matches = id ? 1 : reportType === "all" && reportFlag === "all" ? allReports :
+    Number((await q(`select count(*)::int as n ${where}`, filters))[0].n);
+  const { page, pages, offset } = paginate(matches);
   const rows = await q(`select id::text, created_at, visit_date::text, start_time, end_time, people,
     people_with_dogs, dogs, notes, name, email, phone, flags, quality_flagged, distance_m,
     (select count(*)::int from entry_photos where entry_id = entries.id) as photos,
     case when ${IS_TEST_VISIT} then 0 else
       (select count(public_id)::int from entry_photos where entry_id = entries.id) end as shared,
     ${IS_TEST_VISIT} as is_test
-    from ${FINAL_ENTRIES} where ($4::bigint is null or entries.id = $4)
-    order by visit_date desc, start_time desc, entries.id desc limit $2 offset $3`,
-    [TEST_VISIT_MARKER, PAGE_SIZE, offset, id]);
-  return result({ view: "reports", rows, page, pages, id });
+    ${where} order by ${reportOrder[sort]} limit $5 offset $6`,
+    [...filters, PAGE_SIZE, offset]);
+  return result({ view: "reports", rows, page, pages, id, reportType, reportFlag, sort, matches: id ? rows.length : matches });
 }
 
 // Changes are shared by organizers. Each action specifies the desired

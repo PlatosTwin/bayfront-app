@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
 import { changeCount, countRange, startCountHold, type CountName, type Counts } from "@/lib/counter";
 import { locate, type LocationResult } from "@/lib/locate";
 import Link from "next/link";
-import { addDays, LIMITS, parkToday, TEST_VISIT_MARKER, visitTimes } from "@/lib/park";
+import { addDays, LIMITS, oldestVisitDate, parkToday, TEST_VISIT_MARKER, VISIT_AGE_MESSAGE, visitStartError, visitTimes } from "@/lib/park";
 import { Icon, type IconName } from "./icons";
 import DataExport from "./data-export";
 import ParkHeader from "./park-header";
@@ -14,9 +14,9 @@ import { browserVisit, trackAction } from "@/lib/browser-visit";
 import { forget, recall, remember, type Contact } from "@/lib/remembered";
 import { reportClientIssue } from "@/lib/client-errors";
 import { PhotoGrid, PhotoPicker, type VisitPhotos } from "./visit-photos";
-import Feedback from "./feedback";
+import Feedback, { FeedbackDialog, type ReviewTarget } from "./feedback";
 
-type Entry = { start: string; end: string; hasLocation: boolean; photos: string[]; qualityFlagged: boolean } & Partial<Counts>;
+type Entry = { reportId: string; start: string; end: string; hasLocation: boolean; photos: string[]; qualityFlagged: boolean } & Partial<Counts>;
 type Day = { date: string; reports: number; peakPeople?: number; peakDogs?: number; entries: Entry[] };
 type DaysResponse = { today: string; from: string; days: Day[] };
 
@@ -145,11 +145,21 @@ type FormError = { field?: string; message: string };
 type UndoWindow = { deadline: number; duration: number };
 const historyRefreshKey = "bayfront-history-refresh";
 
+function visitDates(today: string, oldest: string) {
+  const dates: string[] = [];
+  for (let day = today; day >= oldest; day = addDays(day, -1)) dates.push(day);
+  return dates;
+}
+
 function LogForm({ visible, onNewVisit, draft, setDraft }: {
   visible: boolean; onNewVisit: () => void; draft: boolean; setDraft: (draft: boolean) => void;
 }) {
-  const [init] = useState(visitTimes);
+  const [init] = useState(() => {
+    const now = new Date();
+    return { ...visitTimes(now), oldest: oldestVisitDate(now) };
+  });
   const [today, setToday] = useState(init.date);
+  const [oldest, setOldest] = useState(init.oldest);
   const [date, setDate] = useState(init.date);
   const [start, setStart] = useState(init.start);
   const [end, setEnd] = useState(init.end);
@@ -184,7 +194,7 @@ function LogForm({ visible, onNewVisit, draft, setDraft }: {
   const restoreSaveFocus = useRef(false);
   const saved = status === "saved" || status === "undoing";
   const sending = status === "sending";
-  const expired = date < addDays(today, -LIMITS.daysBack);
+  const expired = date < oldest;
 
   // A phone may reopen this tab the next day. Keep any edited visit intact.
   useEffect(() => {
@@ -195,7 +205,9 @@ function LogForm({ visible, onNewVisit, draft, setDraft }: {
         if (currentView() === "past") onNewVisit();
         return;
       }
-      const current = visitTimes();
+      const now = new Date();
+      const current = visitTimes(now);
+      setOldest(oldestVisitDate(now));
       if (current.date === today) return;
       setToday(current.date);
       if (!draft) {
@@ -214,7 +226,9 @@ function LogForm({ visible, onNewVisit, draft, setDraft }: {
     }
     window.addEventListener("hashchange", refresh);
     document.addEventListener("visibilitychange", refresh);
+    const timer = status === "idle" ? window.setInterval(refresh, 60_000) : undefined;
     return () => {
+      window.clearInterval(timer);
       window.removeEventListener("hashchange", refresh);
       document.removeEventListener("visibilitychange", refresh);
     };
@@ -343,9 +357,10 @@ function LogForm({ visible, onNewVisit, draft, setDraft }: {
       });
     }
 
-    if (expired) return invalid("date", "Choose a visit date in the past week.");
     if (!start || !end) return invalid(!start ? "start" : "end", "Enter both visit times.");
     if (end <= start) return invalid("end", "Choose an end time after the start time.");
+    const timeError = visitStartError(date, start, new Date());
+    if (timeError && !saveKey.current) return invalid(expired ? "date" : "start", timeError);
     if (!people) return invalid("people", "Include at least one person in the total. Count yourself, too.");
     if (withDogs > people) return invalid("peopleWithDogs", "People with dogs can’t exceed the total number of people.");
     if (dogs && !withDogs) return invalid("dogs", "Count at least one person with a dog first.");
@@ -380,8 +395,9 @@ function LogForm({ visible, onNewVisit, draft, setDraft }: {
       if (!res.ok) {
         trackAction("save_failed");
         const j = await res.json().catch(() => ({}));
-        setError({ message: j.error ?? "We couldn’t save your count. Please try again." });
         setStatus("idle");
+        if (j.error === VISIT_AGE_MESSAGE) return invalid(expired ? "date" : "start", VISIT_AGE_MESSAGE);
+        setError({ message: j.error ?? "We couldn’t save your count. Please try again." });
         return;
       }
       const { undoMs = 0 } = await res.json();
@@ -483,10 +499,10 @@ function LogForm({ visible, onNewVisit, draft, setDraft }: {
               <select name="date" value={date} onChange={e => { trackAction("date_change"); setDate(e.target.value); }}
                 aria-invalid={fieldError("date")} aria-describedby={fieldError("date") ? "error" : undefined}>
                 {expired && <option value={date} disabled>{shortDate(date)}</option>}
-                {Array.from({ length: LIMITS.daysBack + 1 }, (_, i) => {
-                  const day = addDays(today, -i);
-                  const label = fmtDate(day, { month: "short", day: "numeric", weekday: i ? "short" : undefined });
-                  return <option key={day} value={day}>{i ? label : `Today, ${label}`}</option>;
+                {visitDates(today, oldest).map(day => {
+                  const isToday = day === today;
+                  const label = fmtDate(day, { month: "short", day: "numeric", weekday: isToday ? undefined : "short" });
+                  return <option key={day} value={day}>{isToday ? `Today, ${label}` : label}</option>;
                 })}
               </select>
             </label>
@@ -494,6 +510,7 @@ function LogForm({ visible, onNewVisit, draft, setDraft }: {
               onChange={next => { edit(); setStart(next); }} />
             <TimePicker name="end" label="To" value={end} date={date} invalid={fieldError("end")}
               onChange={next => { edit(); setEnd(next); }} />
+            {date <= oldest && !error && <p className="time-hint">{VISIT_AGE_MESSAGE}</p>}
             {date === today && end <= start && !error && (
               <p className="time-hint" role="status">When you finish counting, open “To” and tap Now.</p>
             )}
@@ -826,6 +843,17 @@ function PastDays() {
   const [error, setError] = useState<string | null>(null);
   const [metric, setMetric] = useState<Metric>("peakPeople");
   const [selected, setSelected] = useState<string | null>(null);
+  const [report, setReport] = useState<ReviewTarget | null>(null);
+  const reviewDialog = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    if (report && !reviewDialog.current?.open) reviewDialog.current?.showModal();
+  }, [report]);
+
+  function openReview(target: ReviewTarget) {
+    trackAction("feedback_open");
+    setReport(target);
+  }
 
   const [attempt, setAttempt] = useState(0);
 
@@ -907,8 +935,10 @@ function PastDays() {
         </p>
       )}
       {data.days.filter(day => !selected || day.date === selected).map((d) => (
-        <DayCard key={selected ? "selected-" + d.date : d.date} day={d} today={data.today} metric={metric} selected={!!selected} />
+        <DayCard key={selected ? "selected-" + d.date : d.date} day={d} today={data.today} metric={metric}
+          selected={!!selected} openReview={openReview} />
       ))}
+      {report && <FeedbackDialog dialog={reviewDialog} report={report} onClose={() => setReport(null)} />}
     </>
   );
 }
@@ -1031,8 +1061,39 @@ function Chart({ data, metric, setMetric, selected, select }: {
   );
 }
 
-function DayCard({ day, today, metric, selected }: {
-  day: Day; today: string; metric: Metric; selected: boolean;
+function ReportHint({ tipId, review }: { tipId: string; review?: () => void }) {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    const dismiss = (event: KeyboardEvent) => { if (event.key === "Escape") setOpen(false); };
+    document.addEventListener("keydown", dismiss);
+    return () => document.removeEventListener("keydown", dismiss);
+  }, [open]);
+
+  return (
+    <span className={review ? "report-hint review-hint" : "report-hint flag-help"}
+      onPointerEnter={event => { if (event.pointerType !== "touch") setOpen(true); }}
+      onPointerLeave={event => { if (event.pointerType !== "touch") setOpen(false); }}>
+      <button type="button" className={review ? "report-review" : "quality-flag"} aria-label={review ? undefined : "Report flag"}
+        aria-haspopup={review ? "dialog" : undefined} aria-describedby={tipId}
+        onFocus={() => setOpen(true)} onBlur={() => setOpen(false)}
+        onClick={event => {
+          event.currentTarget.focus({ preventScroll: true });
+          setOpen(!review);
+          review?.();
+        }}>
+        {review ? "Report" : <Icon name="flagFilled" size={16} />}
+      </button>
+      <span role="tooltip" id={tipId} hidden={!open}>
+        {review ? "Reporting asks the organizers to review this entry for data quality."
+          : "Flagged for questionable data quality."}
+      </span>
+    </span>
+  );
+}
+
+function DayCard({ day, today, metric, selected, openReview }: {
+  day: Day; today: string; metric: Metric; selected: boolean; openReview: (report: ReviewTarget) => void;
 }) {
   const [collapsed, setCollapsed] = useState(false);
   const [tip, setTip] = useState<{ index: number; clicked: boolean } | null>(null);
@@ -1095,16 +1156,13 @@ function DayCard({ day, today, metric, selected }: {
             const start = minutes(entry.start);
             const duration = minutes(entry.end) - start;
             const tipId = `count-tip-${day.date}-${i}`;
+            const timeRange = fmtRange(entry.start, entry.end);
             return (
-              <li key={i}>
+              <li key={entry.reportId}>
                 <div className="report-time">
                   <span className="time-range">
-                    {fmtRange(entry.start, entry.end)}
-                    {entry.qualityFlagged && (
-                      <span className="quality-flag" role="img" aria-label="Questionable data quality" title="Questionable data quality">
-                        <Icon name="flagFilled" size={16} />
-                      </span>
-                    )}
+                    {timeRange}
+                    {entry.qualityFlagged && <ReportHint tipId={`flag-tip-${entry.reportId}`} />}
                     {entry.hasLocation && (
                       <span role="img" aria-label="Location attached" title="Location shared with organizers">
                         <Icon name="pin" size={16} />
@@ -1116,32 +1174,37 @@ function DayCard({ day, today, metric, selected }: {
                     <div style={{ left: `${100 * start / DAY_MINUTES}%`, width: `${100 * duration / DAY_MINUTES}%` }} />
                   </div>
                 </div>
-                {entry.people == null ? (
-                  <div className="submission-help"
-                    onPointerEnter={e => { if (e.pointerType === "mouse") setTip({ index: i, clicked: false }); }}
-                    onPointerLeave={e => { if (e.pointerType === "mouse") setTip(null); }}>
-                    <button type="button" className="submitted" aria-describedby={tipId}
-                      onFocus={() => setTip({ index: i, clicked: false })} onBlur={() => setTip(null)}
-                      onClick={e => {
-                        e.currentTarget.focus({ preventScroll: true });
-                        // Hover and focus can show the tip before the first click.
-                        setTip(current => current?.index === i && current.clicked ? null : { index: i, clicked: true });
-                      }}>
-                      <Icon name="check" size={16} /> Submitted
-                    </button>
-                    <span role="tooltip" id={tipId} hidden={tip?.index !== i}>
-                      Counts are hidden until midnight Pacific time.
-                    </span>
-                  </div>
-                ) : (
-                  <div className="counts">
-                    <span><b>{entry.people}</b> {entry.people === 1 ? "person" : "people"}</span>
-                    <span><b>{entry.peopleWithDogs}</b> with dogs</span>
-                    <span><b>{entry.dogs}</b> {entry.dogs === 1 ? "dog" : "dogs"}</span>
-                  </div>
-                )}
+                <div className="row-summary">
+                  {entry.people == null ? (
+                    <div className="submission-help"
+                      onPointerEnter={e => { if (e.pointerType === "mouse") setTip({ index: i, clicked: false }); }}
+                      onPointerLeave={e => { if (e.pointerType === "mouse") setTip(null); }}>
+                      <button type="button" className="submitted" aria-describedby={tipId}
+                        onFocus={() => setTip({ index: i, clicked: false })} onBlur={() => setTip(null)}
+                        onClick={e => {
+                          e.currentTarget.focus({ preventScroll: true });
+                          // Hover and focus can show the tip before the first click.
+                          setTip(current => current?.index === i && current.clicked ? null : { index: i, clicked: true });
+                        }}>
+                        <Icon name="check" size={16} /> Submitted
+                      </button>
+                      <span role="tooltip" id={tipId} hidden={tip?.index !== i}>
+                        Counts are hidden until midnight Pacific time.
+                      </span>
+                    </div>
+                  ) : (
+                    <div className="counts">
+                      <span><b>{entry.people}</b> {entry.people === 1 ? "person" : "people"}</span>
+                      <span><b>{entry.peopleWithDogs}</b> with dogs</span>
+                      <span><b>{entry.dogs}</b> {entry.dogs === 1 ? "dog" : "dogs"}</span>
+                    </div>
+                  )}
+                  <ReportHint tipId={`review-tip-${entry.reportId}`} review={() => openReview({
+                    id: entry.reportId, label: `${shortDate(day.date)} · ${timeRange}`,
+                  })} />
+                </div>
                 {!!entry.photos?.length && <PhotoGrid photos={entry.photos}
-                  context={`${shortDate(day.date)}, ${fmtRange(entry.start, entry.end)}`}
+                  context={`${shortDate(day.date)}, ${timeRange}`}
                   onOpen={() => trackAction("shared_photo_open")} />}
               </li>
             );

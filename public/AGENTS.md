@@ -52,7 +52,7 @@ The CSV uses UTF-8, a header row and commas between fields.
 
 JSON includes `today`, `from` and a `days` array. Each day has `date`,
 `reports`, `entries` and, for earlier dates, `peakPeople` and `peakDogs`.
-Each entry includes `start`, `end`, `hasLocation`, `qualityFlagged` and
+Each entry includes `reportId` (a public report identifier), `start`, `end`, `hasLocation`, `qualityFlagged` and
 `photos` (public photo IDs). Earlier visits also include `people`,
 `peopleWithDogs` and `dogs`. Flagged reports remain in the data and
 contribute to daily peaks.

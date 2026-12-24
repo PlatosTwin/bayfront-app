@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Icon } from "../icons";
 import { PhotoGrid } from "../visit-photos";
-import { FEEDBACK_TYPES } from "@/lib/park";
+import { INBOX_CATEGORIES } from "@/lib/park";
 import type { Coverage, Overview, Quality } from "@/lib/insights";
 import { Pages, parkDate, parkTimestamp, time } from "./charts";
 import { OverviewPanel, CoveragePanel, QualityPanel } from "./observations";
@@ -15,7 +15,8 @@ import { HealthPanel, type Health } from "./health";
 const views = { overview: "Overview", reports: "Reports", coverage: "Coverage", quality: "Data quality",
   activity: "Activity", feedback: "Feedback", health: "System health" };
 type View = keyof typeof views;
-type Target = { view: View; page?: number; status?: string; category?: string; id?: string };
+type ReportFilters = { reportType: string; reportFlag: string; sort: string };
+type Target = { view: View; page?: number; status?: string; category?: string; id?: string } & Partial<ReportFilters>;
 type Load = (target: Target, preserveScroll?: boolean) => void;
 type Report = {
   id: string; created_at: string; visit_date: string; start_time: string; end_time: string;
@@ -25,7 +26,7 @@ type Report = {
 };
 type Message = {
   id: string; category: string; created_at: string; email: string | null; message: string;
-  is_read: boolean; resolved: boolean;
+  is_read: boolean; resolved: boolean; report_entry_id: string | null;
 };
 type Records = {
   access: "granted"; seconds: number; today: string; recentErrors: boolean;
@@ -36,7 +37,7 @@ type Records = {
   | { view: "quality"; summary: Quality }
   | { view: "activity"; rows: Traffic[]; actions: ActionRow[] }
   | Health
-  | { view: "reports"; rows: Report[]; page: number; pages: number; id: string | null }
+  | ({ view: "reports"; rows: Report[]; page: number; pages: number; id: string | null; matches: number } & ReportFilters)
   | { view: "feedback"; rows: Message[]; page: number; pages: number; status: string; category: string; matches: number }
 );
 type Access = Records | { access: "login" | "unavailable" };
@@ -88,7 +89,7 @@ function SignIn({ onLogin }: { onLogin: () => void }) {
   );
 }
 
-function ReportCard({ report: r }: { report: Report }) {
+function ReportCard({ report: r, onFlagChange }: { report: Report; onFlagChange: () => void }) {
   const [flagged, setFlagged] = useState(r.quality_flagged);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
@@ -109,6 +110,7 @@ function ReportCard({ report: r }: { report: Report }) {
       }
       if (!res.ok) throw Error();
       setFlagged((await res.json()).quality_flagged);
+      onFlagChange();
     } catch {
       setProblem("Couldn’t update the report flag. Please try again.");
     } finally {
@@ -160,9 +162,10 @@ function ReportCard({ report: r }: { report: Report }) {
   );
 }
 
-function FeedbackCard({ message: m, refresh }: { message: Message; refresh: () => void }) {
+function FeedbackCard({ message: m, refresh, open }: { message: Message; refresh: () => void; open: (id: string) => void }) {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
+  const reportId = m.report_entry_id;
   async function change(action: string) {
     if (busy) return;
     setBusy(true);
@@ -192,6 +195,9 @@ function FeedbackCard({ message: m, refresh }: { message: Message; refresh: () =
       <p>{m.message}</p>
       {m.email && <p className="record-email">{m.email}</p>}
       <div className="record-actions">
+        {reportId && <button className="text-action" onClick={() => open(reportId)}>
+          View report #{reportId} →
+        </button>}
         <button className="text-action" aria-disabled={busy} onClick={() => change(m.is_read ? "unread" : "read")}>
           {m.is_read ? "Mark unread" : "Mark read"}
         </button>
@@ -204,17 +210,45 @@ function FeedbackCard({ message: m, refresh }: { message: Message; refresh: () =
   );
 }
 
-function RecordsList({ data, load, back }: {
-  data: Extract<Records, { view: "reports" | "feedback" }>; load: Load; back: Target;
+function RecordsList({ data, load, back, request, onFlagChange, open }: {
+  data: Extract<Records, { view: "reports" | "feedback" }>; load: Load; back: Target; request: Target;
+  onFlagChange: () => void; open: (id: string) => void;
 }) {
   const { view, totals, page, pages } = data;
   const reports = view === "reports";
-  const target = reports ? { view } : { view, category: data.category, status: data.status };
+  const target = reports ? {
+    view, reportType: request.reportType ?? data.reportType, reportFlag: request.reportFlag ?? data.reportFlag,
+    sort: request.sort ?? data.sort,
+  }
+    : { view, category: data.category, status: data.status };
+  const reportTotal = totals.reports + totals.tests;
   return <>
     <div className="record-tools">
       {reports ? data.id
         ? <button className="text-action" onClick={() => load(back)}>← Back to {views[back.view]}</button>
-        : <span>{totals.reports} reports · {totals.tests} test {totals.tests === 1 ? "report" : "reports"} · Newest visit first</span>
+        : <div className="filters">
+          <select aria-label="Report type" className="admin-select" value={target.reportType}
+            onChange={e => load({ ...target, reportType: e.target.value }, true)}>
+            <option value="all">All report types</option>
+            <option value="public">Public reports</option>
+            <option value="test">Test reports</option>
+          </select>
+          <select aria-label="Quality flag" className="admin-select" value={target.reportFlag}
+            onChange={e => load({ ...target, reportFlag: e.target.value }, true)}>
+            <option value="all">Any flag status</option>
+            <option value="flagged">Flagged</option>
+            <option value="unflagged">Unflagged</option>
+          </select>
+          <select aria-label="Sort reports" className="admin-select" value={target.sort}
+            onChange={e => load({ ...target, sort: e.target.value }, true)}>
+            <option value="newest">Newest visit first</option>
+            <option value="oldest">Oldest visit first</option>
+            <option value="submitted">Newest submission first</option>
+            <option value="people">Most people first</option>
+            <option value="dogs">Most dogs first</option>
+          </select>
+          <span role="status">{data.matches} of {reportTotal} reports</span>
+        </div>
         : <div className="filters">
           <select aria-label="Message status" className="admin-select" value={data.status}
             onChange={e => load({ ...target, status: e.target.value }, true)}>
@@ -224,7 +258,7 @@ function RecordsList({ data, load, back }: {
           <select aria-label="Message category" className="admin-select" value={data.category}
             onChange={e => load({ ...target, category: e.target.value }, true)}>
             <option value="">All categories</option>
-            {FEEDBACK_TYPES.map(type => <option key={type}>{type}</option>)}
+            {INBOX_CATEGORIES.map(type => <option key={type}>{type}</option>)}
           </select>
           <span role="status">{data.matches} of {totals.feedback}<span className="sr-only"> messages</span></span>
         </div>}
@@ -234,13 +268,14 @@ function RecordsList({ data, load, back }: {
       </a>
     </div>
     <div className="stack">
-      {reports ? data.rows.map(r => <ReportCard report={r} key={r.id} />)
-        : data.rows.map(m => <FeedbackCard message={m} key={m.id} refresh={() => load({ ...target, page }, true)} />)}
+      {reports ? data.rows.map(r => <ReportCard report={r} key={r.id} onFlagChange={onFlagChange} />)
+        : data.rows.map(m => <FeedbackCard message={m} key={m.id} open={open} refresh={() => load({ ...target, page }, true)} />)}
       {data.rows.length === 0 && (
         <div className="card record-empty">
           <Icon name={reports ? "log" : "message"} size={28} />
-          <h2>{reports ? "No reports yet" : "No messages here"}</h2>
-          <p className="hint">{reports ? "Visits will appear here when someone saves a count."
+          <h2>{reports ? data.id ? "Report unavailable" : reportTotal ? "No matching reports" : "No reports yet" : "No messages here"}</h2>
+          <p className="hint">{reports ? data.id ? "This report could not be found."
+            : reportTotal ? "Try changing the report filters." : "Visits will appear here when someone saves a count."
             : totals.feedback ? "Choose another status or category." : "New messages will appear here."}</p>
         </div>
       )}
@@ -249,7 +284,9 @@ function RecordsList({ data, load, back }: {
   </>;
 }
 
-function Dashboard({ data, load, request, loading }: { data: Records; load: Load; request: Target; loading: string }) {
+function Dashboard({ data, load, request, loading, onFlagChange }: {
+  data: Records; load: Load; request: Target; loading: string; onFlagChange: () => void;
+}) {
   const [back, setBack] = useState<Target>({ view: "reports" });
   const open = (id: string) => {
     setBack(request);
@@ -282,7 +319,7 @@ function Dashboard({ data, load, request, loading }: { data: Records; load: Load
       : data.view === "quality" ? <QualityPanel summary={data.summary} open={open} page={page => load({ view: "quality", page })} />
       : data.view === "activity" ? <Activity rows={data.rows} actions={data.actions} today={today} />
       : data.view === "health" ? <HealthPanel data={data} refresh={() => load(request, true)} />
-      : <RecordsList data={data} load={load} back={back} />}
+      : <RecordsList data={data} load={load} back={back} request={request} onFlagChange={onFlagChange} open={open} />}
   </>;
 }
 
@@ -303,6 +340,11 @@ export default function Organizer() {
     setRequest({ ...target });
     if (!preserveScroll) window.scrollTo(0, 0);
   };
+
+  function refreshFlagFilter() {
+    setRequest(current => current.view === "reports" && !current.id && current.reportFlag && current.reportFlag !== "all"
+      ? { ...current } : current);
+  }
 
   useEffect(() => {
     if (!restoreFocus.current || (!data && !problem) || (loading && data?.access === "granted" && !problem)) return;
@@ -383,7 +425,8 @@ export default function Organizer() {
         <span className="spinner" aria-hidden="true" />{loading}
       </p>
         : data.access === "unavailable" ? <p className="card">Organizer access hasn’t been configured yet.</p>
-        : data.access === "granted" ? <Dashboard data={data} load={load} request={request} loading={loading} />
+        : data.access === "granted" ? <Dashboard data={data} load={load} request={request} loading={loading}
+          onFlagChange={refreshFlagFilter} />
         : <SignIn onLogin={() => { setData(null); load({ view: "overview" }); }} />}
     </main>
   );

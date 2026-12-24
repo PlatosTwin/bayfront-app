@@ -1,11 +1,13 @@
 import { after } from "next/server";
 import { alertFeedback } from "@/lib/alerts";
-import { db } from "@/lib/db";
+import { db, FINAL_ENTRIES, IS_TEST_VISIT } from "@/lib/db";
 import { checkBrowser } from "@/lib/bots";
 import { recordAfter } from "@/lib/monitor";
-import { FEEDBACK_TYPES, LIMITS } from "@/lib/park";
+import { FEEDBACK_TYPES, LIMITS, parkToday, REVIEW_REQUEST, TEST_VISIT_MARKER } from "@/lib/park";
 import { boundedPayload, ipHashFor } from "@/lib/submission";
 import { visitInfo } from "@/lib/traffic";
+
+const REPORT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 export async function POST(req: Request) {
   function bad(error: string, status = 400) {
@@ -24,10 +26,14 @@ export async function POST(req: Request) {
   } catch (error) {
     return bad("We couldn’t read that message.", error instanceof RangeError ? 413 : 400);
   }
-  const category = body?.category;
+  const reportId = body?.reportId;
+  const reviewing = reportId !== undefined;
+  if (reviewing && (typeof reportId !== "string" || !REPORT_ID.test(reportId)))
+    return bad("Choose a public report to ask for a review.");
+  const category = reviewing ? REVIEW_REQUEST : body?.category;
   const message = typeof body?.message === "string" ? body.message.trim() : "";
   const email = typeof body?.email === "string" ? body.email.trim() : "";
-  if (!FEEDBACK_TYPES.includes(category)) return bad("Choose a type of feedback.");
+  if (!reviewing && !FEEDBACK_TYPES.includes(category)) return bad("Choose a type of feedback.");
   if (!message || message.length > LIMITS.feedback || message.includes("\0"))
     return bad(`Enter a message up to ${LIMITS.feedback} characters long.`);
   if (email && (email.length > 200 || email.includes("\0") || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)))
@@ -35,15 +41,24 @@ export async function POST(req: Request) {
 
   const q = await db();
   const hash = ipHashFor(req);
-  const rows = await q(
-    `insert into feedback (category, message, email, ip_hash, site_visit_id)
-     select $1, $2, $3, $4::text, $5::uuid
-     where $4::text is null or (select count(*) from feedback
-       where ip_hash = $4 and created_at > now() - interval '1 hour') < 10
-     returning id`,
-    [category, message, email || null, hash, visitInfo(body.visit)?.id ?? null],
+  const [result] = await q(
+    `with target as (
+       select id from ${FINAL_ENTRIES}
+       where public_report_id = $7::uuid and visit_date <= $8::date and not (${IS_TEST_VISIT})
+     ), saved as (
+       insert into feedback (category, message, email, ip_hash, site_visit_id, report_entry_id)
+       select $2, $3, $4, $5::text, $6::uuid, (select id from target)
+       where ($7::uuid is null or exists (select 1 from target))
+         and ($5::text is null or (select count(*) from feedback
+           where ip_hash = $5 and created_at > now() - interval '1 hour') < 10)
+       returning id
+     )
+     select exists (select 1 from target) as found, exists (select 1 from saved) as saved`,
+    [TEST_VISIT_MARKER, category, message, email || null, hash, visitInfo(body.visit)?.id ?? null,
+      reportId ?? null, parkToday()],
   );
-  if (!rows.length) return bad("Too many messages in the past hour. Please try again later.", 429);
+  if (reviewing && !result.found) return bad("This report is no longer available.", 404);
+  if (!result.saved) return bad("Too many messages in the past hour. Please try again later.", 429);
   after(() => alertFeedback(category, message, !!email));
   return Response.json({ ok: true }, { status: 201 });
 }

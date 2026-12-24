@@ -10,6 +10,7 @@ import { minutes } from "@/lib/visit-time";
 const parkBoundary = bayfront.geometry.coordinates[0].map(([x, y]) => `(${x},${y})`).join(",");
 
 type Row = {
+  report_id: string;
   date: string;
   start_time: string;
   end_time: string;
@@ -35,7 +36,7 @@ export async function GET(req: Request) {
   // Compare in Postgres so coordinates never leave the database. A missing
   // coordinate or a null boundary (ordinary JSON requests) gives SQL NULL.
   const rows = (await q(
-    `select visit_date::text as date, start_time, end_time,
+    `select public_report_id::text as report_id, visit_date::text as date, start_time, end_time,
             people, people_with_dogs, dogs, quality_flagged, (lat is not null and lng is not null) as has_location,
             $4::polygon @> point(lng, lat) as within_park,
             array(select public_id::text from entry_photos
@@ -65,6 +66,7 @@ export async function GET(req: Request) {
         peakDogs: Math.max(...list.map((r) => r.dogs)),
       }),
       entries: list.map((r) => ({
+        reportId: r.report_id,
         start: r.start_time,
         end: r.end_time,
         hasLocation: r.has_location,

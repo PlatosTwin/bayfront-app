@@ -14,7 +14,6 @@ export const PARK = {
 export const LIMITS = {
   maxCount: 500, // hard limit per field
   largeCount: 150, // above this, flag "large_count"
-  daysBack: 7, // how far back a person may log a visit
   perIpPerHour: 20, // simple spam limit
   notes: 1000,
   feedback: 1500,
@@ -25,8 +24,15 @@ export const LIMITS = {
 };
 
 export const FEEDBACK_TYPES = ["Feedback", "Issue", "Idea"];
+export const REVIEW_REQUEST = "Data quality";
+export const INBOX_CATEGORIES = [...FEEDBACK_TYPES, REVIEW_REQUEST];
 
 export const TEST_VISIT_MARKER = "##314##";
+
+const DAY_MS = 24 * 60 * 60_000;
+const VISIT_AGE_MS = 2 * DAY_MS;
+export const VISIT_AGE_MESSAGE = "You can log visits that started within the past 48 hours only.";
+export const INVALID_START_MESSAGE = "That start time doesn’t exist on this date in Pacific time.";
 
 /** Distance in meters between two points (haversine). */
 export function distanceM(lat1: number, lng1: number, lat2: number, lng2: number) {
@@ -40,14 +46,38 @@ export function distanceM(lat1: number, lng1: number, lat2: number, lng2: number
   return 2 * R * Math.asin(Math.sqrt(a));
 }
 
+const parkDateFormat = new Intl.DateTimeFormat("en-CA", {
+  timeZone: PARK.timeZone, year: "numeric", month: "2-digit", day: "2-digit",
+});
+const parkClock = new Intl.DateTimeFormat("en-GB", {
+  timeZone: PARK.timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+});
+
 /** Today's date in the park's time zone, as YYYY-MM-DD. */
 export function parkToday(now = new Date()) {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: PARK.timeZone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(now);
+  return parkDateFormat.format(now);
+}
+
+export function oldestVisitDate(now: Date) {
+  return parkToday(new Date(now.getTime() - VISIT_AGE_MS));
+}
+
+function parkWallTime(timestamp: number) {
+  const time = new Date(timestamp);
+  return Date.parse(`${parkToday(time)}T${parkClock.format(time)}:00Z`);
+}
+
+export function visitStartError(date: string, start: string, now: Date) {
+  if (date < oldestVisitDate(now)) return VISIT_AGE_MESSAGE;
+  const wallTime = Date.parse(`${date}T${start}:00Z`);
+  // Sample both sides of a possible daylight-saving change. Round-trip each
+  // candidate to reject skipped times, and use the earlier repeated time.
+  const times = [wallTime - DAY_MS, wallTime + DAY_MS]
+    .map(sample => wallTime + sample - parkWallTime(sample))
+    .filter(candidate => parkWallTime(candidate) === wallTime);
+  if (!times.length) return INVALID_START_MESSAGE;
+  if (Math.min(...times) < now.getTime() - VISIT_AGE_MS) return VISIT_AGE_MESSAGE;
+  return null;
 }
 
 export const VISIT_STEP_MINUTES = 5;
@@ -58,9 +88,7 @@ function timeOfDay(minutes: number) {
 
 /** Round to the nearest step in park time: 2:07 becomes 2:05, and 2:08 becomes 2:10. */
 export function visitTimes(now = new Date()) {
-  const local = new Intl.DateTimeFormat("en-GB", {
-    timeZone: PARK.timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23",
-  }).format(now);
+  const local = parkClock.format(now);
   const [hour, minute] = local.split(":").map(Number);
   const nearest = Math.round((hour * 60 + minute) / VISIT_STEP_MINUTES) * VISIT_STEP_MINUTES;
   // A report covers one calendar day. The last minutes of the day round down,

@@ -46,8 +46,10 @@ const SCHEMA = [
       add column if not exists site_visit_id uuid,
       add column if not exists undo_hash text,
       add column if not exists undo_until timestamptz,
-      add column if not exists quality_flagged boolean not null default false`,
+      add column if not exists quality_flagged boolean not null default false,
+      add column if not exists public_report_id uuid not null default gen_random_uuid()`,
   `create unique index if not exists entries_undo_hash on entries (undo_hash)`,
+  `create unique index if not exists entries_public_report_id on entries (public_report_id)`,
   `create table if not exists feedback (
     id bigserial primary key,
     created_at timestamptz not null default now(),
@@ -59,7 +61,8 @@ const SCHEMA = [
   `create index if not exists feedback_ip_created on feedback (ip_hash, created_at)`,
   `alter table feedback add column if not exists is_read boolean not null default false,
       add column if not exists resolved boolean not null default false,
-      add column if not exists site_visit_id uuid`,
+      add column if not exists site_visit_id uuid,
+      add column if not exists report_entry_id bigint references entries(id) on delete set null`,
   `create index if not exists entries_ip_created on entries (ip_hash, created_at)`,
   `create table if not exists site_visits (
     id uuid primary key,

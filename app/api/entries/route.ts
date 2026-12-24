@@ -6,8 +6,8 @@ import { after } from "next/server";
 import { recordVisit, visitInfo } from "@/lib/traffic";
 import { createHash, randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
-import { db } from "@/lib/db";
-import { LIMITS, PARK, TEST_VISIT_MARKER, addDays, distanceM, parkToday } from "@/lib/park";
+import { db, type Query } from "@/lib/db";
+import { LIMITS, PARK, TEST_VISIT_MARKER, VISIT_AGE_MESSAGE, distanceM, parkToday, visitStartError } from "@/lib/park";
 
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -15,6 +15,12 @@ const MAX_REQUEST_BYTES = 4_000_000;
 const UNDO_MS = 10_000;
 const SAVE_KEY = /^[a-f\d]{8}-[a-f\d]{4}-4[a-f\d]{3}-[89ab][a-f\d]{3}-[a-f\d]{12}$/;
 type Rejection = "report_rejected" | "report_limit" | "upload_rejected" | "upload_size";
+
+async function savedUndoWindow(q: Query, undoHash: string | null) {
+  const [existing] = await q(`select greatest(0, extract(epoch from undo_until - clock_timestamp()) * 1000)::int as remaining
+    from entries where undo_hash = $1`, [undoHash]);
+  return existing ? Response.json({ ok: true, undoMs: existing.remaining }) : null;
+}
 
 function int(v: unknown) {
   const n = typeof v === "string" ? Number(v) : v;
@@ -98,18 +104,26 @@ export async function POST(req: Request) {
     return Response.json({ ok: true });
   }
 
-  const today = parkToday();
+  const now = new Date();
+  const today = parkToday(now);
   const date = typeof body.date === "string" ? body.date : "";
   if (!DATE.test(date) || !Number.isFinite(Date.parse(date)) || new Date(date).toISOString().slice(0, 10) !== date)
     return bad("Pick a date.");
   if (date > today) return bad("The date can't be in the future.");
-  if (date < addDays(today, -LIMITS.daysBack))
-    return bad(`You can log visits from the last ${LIMITS.daysBack} days.`);
 
   const start = typeof body.start === "string" ? body.start : "";
   const end = typeof body.end === "string" ? body.end : "";
   if (!TIME.test(start) || !TIME.test(end)) return bad("Enter a start and end time.");
   if (end <= start) return bad("The end time must be after the start time.");
+  const timeError = visitStartError(date, start, now);
+  if (timeError) {
+    if (timeError === VISIT_AGE_MESSAGE && undoHash) {
+      // A lost response can be retried after the visit crosses the cutoff.
+      const existing = await savedUndoWindow(await db(), undoHash);
+      if (existing) return existing;
+    }
+    return bad(timeError);
+  }
 
   const people = int(body.people);
   const withDogs = int(body.peopleWithDogs);
@@ -215,10 +229,8 @@ export async function POST(req: Request) {
 
   if (!saved) {
     // An identical retry after a lost response must not restart the timer or send a second alert.
-    const [existing] = await q(`select greatest(0, extract(epoch from undo_until - clock_timestamp()) * 1000)::int as remaining
-      from entries where undo_hash = $1`, [undoHash]);
-    if (!existing) return Response.json({ error: "This count was undone. Please save again." }, { status: 409 });
-    return Response.json({ ok: true, undoMs: existing.remaining });
+    return await savedUndoWindow(q, undoHash) ??
+      Response.json({ error: "This count was undone. Please save again." }, { status: 409 });
   }
 
   const stage = notes?.includes(TEST_VISIT_MARKER) ? "test" : "save";

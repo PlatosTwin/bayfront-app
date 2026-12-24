@@ -1003,7 +1003,7 @@ summary::-webkit-details-marker { display: none; }
   text-wrap: balance;
 }
 .count-note svg { color: var(--green); margin-top: 1px; }
-.flag-legend { margin-top: 0; text-wrap: wrap; }
+.flag-legend { margin: 0 calc(var(--pad) + 1px); text-wrap: wrap; }
 .flag-legend svg { flex: none; }
 .flag-legend svg, .time-range .quality-flag, .quality-flag { color: #b42318; }
 .day-card { padding-block: 0; }
@@ -1071,6 +1071,33 @@ summary::-webkit-details-marker { display: none; }
 .report-time { font-weight: 600; }
 .time-range, .time-range span, .submitted { display: flex; align-items: center; gap: 5px; }
 .time-range span, .submitted { color: var(--green); }
+.time-range { position: relative; }
+.flag-help button { display: flex; padding-block: 3px; background: transparent; border-radius: 4px; cursor: help; }
+.report-hint [role="tooltip"] {
+  position: absolute;
+  left: 0;
+  bottom: 100%;
+  width: max-content;
+  max-width: 100%;
+  padding: 7px 11px;
+  border-radius: 8px;
+  background: var(--deep);
+  color: white;
+  font-size: var(--text-13);
+  font-weight: 500;
+}
+.entries li:has(.report-hint [role="tooltip"]:not([hidden])) { z-index: 1; }
+.row-summary { display: flex; flex-wrap: wrap; align-items: center; column-gap: 10px; position: relative; }
+.review-hint { margin-left: auto; }
+.review-hint [role="tooltip"] { left: auto; right: 0; max-width: min(16rem, 100%); }
+.report-review {
+  background: transparent;
+  color: var(--muted);
+  font-size: var(--text-13);
+  padding: 4px 0 4px 6px;
+  min-height: 24px;
+}
+.report-review:hover, .report-review:focus-visible { color: var(--deep); text-decoration: underline; }
 .submission-help { position: relative; width: fit-content; margin-top: 5px; }
 .submitted {
   background: transparent;
@@ -1508,6 +1535,6 @@ body:has(.feedback[open]) { overflow: hidden; }
     background: ButtonText;
   }
   .stepper [aria-disabled=true] { color: GrayText; }
-  .submission-help [role=tooltip], .card, .btn, .stepper button { outline: 1px solid ButtonText; }
+  .entries [role=tooltip], .card, .btn, .stepper button { outline: 1px solid ButtonText; }
   :focus-visible { outline: 3px solid Highlight !important; }
 }

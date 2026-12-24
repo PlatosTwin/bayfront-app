@@ -107,9 +107,12 @@ test("today’s public reports show times and location presence without counts, 
   assert.equal((await save(2, [photo])).status, 201);
   assert.equal((await save(3, [photo], "true")).status, 201);
   const result = await history();
+  const reportIds = result.days[0].entries.map(entry => entry.reportId);
+  assert.equal(new Set(reportIds).size, 3);
+  assert.ok(reportIds.every(id => /^[\da-f-]{36}$/i.test(id)));
   assert.deepEqual(result.days[0], {
     date, reports: 3,
-    entries: Array(3).fill({ start: "08:00", end: "08:30", hasLocation: true, qualityFlagged: false, photos: [] }),
+    entries: reportIds.map(reportId => ({ reportId, start: "08:00", end: "08:30", hasLocation: true, qualityFlagged: false, photos: [] })),
   });
   assert.doesNotMatch(JSON.stringify(result), /Private name|private@|37\.89123|original-name/);
 
@@ -303,12 +306,28 @@ test("report pages stay bounded and contain every report", async () => {
   for (let i = 0; i < 15; i++) assert.equal((await save(10, [], false, "192.0.2.2")).status, 201);
   const login = await auth("POST", password);
   const cookie = login.headers.get("set-cookie").split(";")[0];
-  const page = async n => (await (await fetch(origin + "/api/admin?page=" + n, { headers: { cookie } })).json());
+  const get = query => fetch(origin + "/api/admin?" + query, { headers: { cookie } });
+  const page = async n => (await (await get("page=" + n)).json());
   const first = await page(1);
   const second = await page(2);
   assert.equal(first.rows.length, 20);
   assert.equal(first.pages, 2);
   assert.equal(new Set([...first.rows, ...second.rows].map(r => r.id)).size, first.totals.reports);
+  const sorted = await (await get("reportType=public&reportFlag=unflagged&sort=people")).json();
+  assert.equal(sorted.matches, first.totals.reports);
+  assert.equal(sorted.pages, 2);
+  assert.ok(sorted.rows.every((r, i, rows) => !r.is_test && !r.quality_flagged && (!i || rows[i - 1].people >= r.people)));
+  const oldest = await (await get("sort=oldest")).json();
+  assert.equal(oldest.rows[0].id, second.rows.at(-1).id);
+  const submitted = await (await get("sort=submitted")).json();
+  assert.ok(submitted.rows.every((r, i, rows) => !i || rows[i - 1].created_at >= r.created_at));
+  const dogs = await (await get("sort=dogs")).json();
+  assert.ok(dogs.rows.every((r, i, rows) => !i || rows[i - 1].dogs >= r.dogs));
+  const empty = await (await get("reportFlag=flagged&page=99")).json();
+  assert.deepEqual([empty.matches, empty.page, empty.pages, empty.rows], [0, 1, 1, []]);
+  assert.equal((await get("sort=constructor")).status, 400);
+  assert.equal((await get("reportType=unknown")).status, 400);
+  assert.equal((await get("reportFlag=unknown")).status, 400);
   await auth("DELETE", null, cookie);
 });
 
@@ -340,6 +359,9 @@ test("test visits stay private and labeled in the dashboard, report CSV, and pho
   assert.equal(data.totals.reports, initial.totals.reports);
   assert.equal(data.totals.tests, 2);
   assert.equal(data.rows.filter(r => r.is_test).length, 2);
+  const tests = await (await get("/api/admin?reportType=test&reportFlag=unflagged")).json();
+  assert.equal(tests.matches, 2);
+  assert.ok(tests.rows.every(r => r.is_test && !r.quality_flagged));
   const test = data.rows.find(r => r.notes === "phone ##314## camera");
   assert.equal(test.is_test, true);
   assert.equal(test.photos, 1);
@@ -807,10 +829,10 @@ test("reports and feedback send private-safe alerts, and a failed alert never bl
   await until(() => mail.length === 4);
   assert.match(mail[3].text, /1 person, 0 with dogs, 0 dogs\nPhotos: Yes\nNotes: No\nName: No\nEmail: Yes\nPhone: No\nLocation: No$/);
   // A late report summarizes its own day, not today.
-  const past = new Date(Date.parse(date) - 6 * 864e5).toISOString().slice(0, 10);
+  const past = new Date(Date.parse(date) - 864e5).toISOString().slice(0, 10);
   assert.equal((await real(origin + "/api/entries", {
     method: "POST", headers: { "content-type": "application/json", "fly-client-ip": "192.0.2.91" },
-    body: JSON.stringify({ date: past, start: "09:00", end: "09:30", people: 7, peopleWithDogs: 0, dogs: 0 }),
+    body: JSON.stringify({ date: past, start: "09:00", end: "09:30", people: 2, peopleWithDogs: 0, dogs: 0 }),
   })).status, 201);
   await until(() => mail.length === 5);
   assert.match(mail[4].text, /Reports for \w+, \w+ \d+: \d+ reports?, peak people \d+, peak dogs \d+\n/);
@@ -1015,7 +1037,9 @@ test("visit counts become public at Pacific midnight, including a zero peak for 
   assert.equal((await fetch(origin + "/api/entries", {
     method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(entry),
   })).status, 201);
-  const report = { start: entry.start, end: entry.end, hasLocation: false, qualityFlagged: false, photos: [] };
+  const reportId = (await history()).days[0].entries[0].reportId;
+  assert.match(reportId, /^[\da-f-]{36}$/i);
+  const report = { reportId, start: entry.start, end: entry.end, hasLocation: false, qualityFlagged: false, photos: [] };
   assert.deepEqual((await history()).days, [{ date: entry.date, reports: 1, entries: [report] }]);
   t.mock.timers.tick(1000);
   assert.deepEqual((await history()).days, [{
@@ -1122,6 +1146,9 @@ test("public CSV exports individual reports across all dates and keeps the Pacif
   }
   const admin = await fetch(origin + "/api/admin?id=" + id, { headers: { cookie } });
   assert.equal((await admin.json()).rows[0].quality_flagged, true);
+  const flagged = await (await fetch(origin + "/api/admin?reportType=public&reportFlag=flagged", { headers: { cookie } })).json();
+  assert.equal(flagged.matches, 1);
+  assert.equal(flagged.rows[0].id, id);
   const publicDay = (await history()).days[0];
   assert.equal(publicDay.entries[0].qualityFlagged, true);
   assert.equal(publicDay.entries[0].people, undefined);
@@ -1233,4 +1260,64 @@ test("a saved count survives closing the page and Undo withdraws only its own co
   assert.equal((await history()).days[0].reports, before.days[0].reports + 1);
   assert.deepEqual(alerts, ["New report: 8 people, 1 with dogs, 2 dogs"]);
   assert.deepEqual(await q("select reports from site_visits where id = $1", [visit.id]), [{ reports: 1 }]);
+});
+
+test("submissions use an exact 48-hour start time cutoff in Pacific time", async t => {
+  const { oldestVisitDate, visitStartError } = await import("../lib/park.ts");
+  const post = start => fetch(origin + "/api/entries", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ date: "2020-01-08", start, end: "12:30", people: 1, peopleWithDogs: 0, dogs: 0 }),
+  });
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2020-01-10T20:00:00Z") });
+  assert.equal((await post("12:00")).status, 201);
+  const older = await post("11:59");
+  assert.equal(older.status, 400);
+  assert.match((await older.json()).error, /started within the past 48 hours/);
+  t.mock.timers.tick(1);
+  assert.equal((await post("12:00")).status, 400);
+  assert.equal((await post("12:01")).status, 201);
+  assert.equal(oldestVisitDate(new Date("2026-03-10T07:30:00Z")), "2026-03-07");
+  assert.equal(visitStartError("2026-03-07", "12:00", new Date("2026-03-09T20:00:00Z")), null);
+  assert.equal(visitStartError("2026-10-31", "13:00", new Date("2026-11-02T20:00:00Z")), null);
+  assert.match(visitStartError("2026-03-08", "02:30", new Date("2026-03-08T21:00:00Z")), /doesn’t exist/);
+  assert.match(visitStartError("2026-11-01", "01:30", new Date("2026-11-03T08:31:00Z")), /48 hours/);
+});
+
+test("public review requests reach the organizer inbox without changing the report", async () => {
+  const before = await history();
+  const reportId = before.days[0].entries[0].reportId;
+  const q = await globalThis.__bayfrontDb;
+  const [entry] = await q("select id::text from entries where public_report_id = $1", [reportId]);
+  const [testEntry] = await q("select public_report_id::text from entries where notes = '##314##' limit 1");
+  const message = "The count may include people outside the park.";
+  const request = (id, text = message, site = "same-origin") => fetch(origin + "/api/feedback", {
+    method: "POST",
+    headers: { "content-type": "application/json", "sec-fetch-site": site, "fly-client-ip": "192.0.2.81" },
+    body: JSON.stringify({ reportId: id, message: text, category: "Idea" }),
+  });
+  assert.equal((await request(reportId, " ")).status, 400);
+  assert.equal((await request(String(entry.id))).status, 400);
+  assert.equal((await request(randomUUID())).status, 404);
+  assert.equal((await request(testEntry.public_report_id)).status, 404);
+  assert.equal((await request(reportId, message, "cross-site")).status, 403);
+  assert.equal((await request(reportId)).status, 201);
+  assert.deepEqual(await history(), before);
+
+  const login = await fetch(origin + "/api/admin", {
+    method: "POST",
+    headers: { origin, "content-type": "application/json", "fly-client-ip": "192.0.2.81" },
+    body: JSON.stringify({ password }),
+  });
+  assert.equal(login.status, 200);
+  const cookie = login.headers.get("set-cookie").split(";")[0];
+  const inbox = origin + "/api/admin?view=feedback&category=Data%20quality";
+  assert.deepEqual(await (await fetch(inbox)).json(), { access: "login" });
+  const { rows } = await (await fetch(inbox, { headers: { cookie } })).json();
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].message, message);
+  assert.equal(rows[0].category, "Data quality");
+  assert.equal(rows[0].report_entry_id, entry.id);
+  assert.equal(rows[0].resolved, false);
+  await auth("DELETE", null, cookie);
 });
