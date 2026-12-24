@@ -1003,6 +1003,9 @@ summary::-webkit-details-marker { display: none; }
   text-wrap: balance;
 }
 .count-note svg { color: var(--green); margin-top: 1px; }
+.flag-legend { margin-top: 0; text-wrap: wrap; }
+.flag-legend svg { flex: none; }
+.flag-legend svg, .time-range .quality-flag, .quality-flag { color: #b42318; }
 .day-card { padding-block: 0; }
 .day-card.selected { border-color: #8eb3a2; }
 .day-head {

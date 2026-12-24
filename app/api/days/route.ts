@@ -17,6 +17,7 @@ type Row = {
   people_with_dogs: number;
   dogs: number;
   has_location: boolean;
+  quality_flagged: boolean;
   within_park: boolean | null;
   photos: string[];
 };
@@ -35,7 +36,7 @@ export async function GET(req: Request) {
   // coordinate or a null boundary (ordinary JSON requests) gives SQL NULL.
   const rows = (await q(
     `select visit_date::text as date, start_time, end_time,
-            people, people_with_dogs, dogs, (lat is not null and lng is not null) as has_location,
+            people, people_with_dogs, dogs, quality_flagged, (lat is not null and lng is not null) as has_location,
             $4::polygon @> point(lng, lat) as within_park,
             array(select public_id::text from entry_photos
                   where entry_id = entries.id and public_id is not null
@@ -67,6 +68,7 @@ export async function GET(req: Request) {
         start: r.start_time,
         end: r.end_time,
         hasLocation: r.has_location,
+        qualityFlagged: r.quality_flagged,
         ...(exporting && { withinPark: r.within_park }),
         photos: r.photos,
         ...(showCounts && { people: r.people, peopleWithDogs: r.people_with_dogs, dogs: r.dogs }),
@@ -77,14 +79,14 @@ export async function GET(req: Request) {
   if (exporting) {
     // Use only the public entries above. Dates and times are validated on submission.
     const lines = [
-      "visit_date,start_time,end_time,duration_minutes,people,people_with_dogs,dogs,counts_hidden,has_location,public_photo_count,within_park",
+      "visit_date,start_time,end_time,duration_minutes,people,people_with_dogs,dogs,counts_hidden,has_location,public_photo_count,within_park,quality_flagged",
     ];
     for (const day of result) {
       for (const entry of day.entries) {
         lines.push([
           day.date, entry.start, entry.end, minutes(entry.end) - minutes(entry.start),
           entry.people, entry.peopleWithDogs, entry.dogs, entry.people === undefined,
-          entry.hasLocation, entry.photos.length, entry.withinPark,
+          entry.hasLocation, entry.photos.length, entry.withinPark, entry.qualityFlagged,
         ].join(","));
       }
     }

@@ -31,6 +31,12 @@ A zero means the volunteer reported zero.
 - \`people_with_dogs\` counts people accompanied by dogs.
 - \`dogs\` counts all dogs observed during the visit.
 
+## Data quality
+
+\`quality_flagged\` is true when an organizer marks a report for
+questionable data quality. Flagged reports remain in the data and contribute
+to daily peaks.
+
 ## Location and privacy
 
 \`has_location\` is true when the volunteer attached a location.

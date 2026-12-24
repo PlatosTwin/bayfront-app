@@ -73,7 +73,7 @@ export async function GET(req: NextRequest) {
             (select count(*) from entry_photos where entry_id = entries.id) as photo_count,
             case when ${IS_TEST_VISIT} then 0 else
               (select count(public_id) from entry_photos where entry_id = entries.id) end as public_photo_count,
-            ${IS_TEST_VISIT} as is_test
+            ${IS_TEST_VISIT} as is_test, quality_flagged
      from ${FINAL_ENTRIES} order by visit_date desc, start_time asc`,
     [TEST_VISIT_MARKER],
   );
@@ -82,6 +82,7 @@ export async function GET(req: NextRequest) {
     "id", "created_at", "visit_date", "start_time", "end_time", "people",
     "people_with_dogs", "dogs", "name", "email", "phone", "notes", "lat", "lng",
     "accuracy_m", "distance_m", "ip_hash", "user_agent", "flags", "photo_count", "public_photo_count", "is_test",
+    "quality_flagged",
   ];
   return csv("entries", cols, rows);
 }

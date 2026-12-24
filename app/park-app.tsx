@@ -16,7 +16,7 @@ import { reportClientIssue } from "@/lib/client-errors";
 import { PhotoGrid, PhotoPicker, type VisitPhotos } from "./visit-photos";
 import Feedback from "./feedback";
 
-type Entry = { start: string; end: string; hasLocation: boolean; photos: string[] } & Partial<Counts>;
+type Entry = { start: string; end: string; hasLocation: boolean; photos: string[]; qualityFlagged: boolean } & Partial<Counts>;
 type Day = { date: string; reports: number; peakPeople?: number; peakDogs?: number; entries: Entry[] };
 type DaysResponse = { today: string; from: string; days: Day[] };
 
@@ -901,6 +901,11 @@ function PastDays() {
   return (
     <>
       <Chart data={data} metric={metric} setMetric={setMetric} selected={selected} select={setSelected} />
+      {data.days.some(day => day.entries.some(entry => entry.qualityFlagged)) && (
+        <p className="count-note flag-legend">
+          <Icon name="flagFilled" size={16} /> A red flag marks a report with questionable data quality.
+        </p>
+      )}
       {data.days.filter(day => !selected || day.date === selected).map((d) => (
         <DayCard key={selected ? "selected-" + d.date : d.date} day={d} today={data.today} metric={metric} selected={!!selected} />
       ))}
@@ -1095,6 +1100,11 @@ function DayCard({ day, today, metric, selected }: {
                 <div className="report-time">
                   <span className="time-range">
                     {fmtRange(entry.start, entry.end)}
+                    {entry.qualityFlagged && (
+                      <span className="quality-flag" role="img" aria-label="Questionable data quality" title="Questionable data quality">
+                        <Icon name="flagFilled" size={16} />
+                      </span>
+                    )}
                     {entry.hasLocation && (
                       <span role="img" aria-label="Location attached" title="Location shared with organizers">
                         <Icon name="pin" size={16} />

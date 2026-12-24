@@ -21,7 +21,7 @@ type Report = {
   id: string; created_at: string; visit_date: string; start_time: string; end_time: string;
   people: number; people_with_dogs: number; dogs: number; photos: number; shared: number;
   name: string | null; email: string | null; phone: string | null; notes: string | null;
-  flags: string[]; distance_m: number | null; is_test: boolean;
+  flags: string[]; quality_flagged: boolean; distance_m: number | null; is_test: boolean;
 };
 type Message = {
   id: string; category: string; created_at: string; email: string | null; message: string;
@@ -89,7 +89,33 @@ function SignIn({ onLogin }: { onLogin: () => void }) {
 }
 
 function ReportCard({ report: r }: { report: Report }) {
+  const [flagged, setFlagged] = useState(r.quality_flagged);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState("");
   const contact = [r.name, r.email, r.phone].filter(Boolean);
+
+  async function changeFlag() {
+    if (busy) return;
+    setBusy(true);
+    setProblem("");
+    try {
+      const res = await fetch("/api/admin", {
+        method: "PATCH", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: r.id, action: "set_quality_flag", flagged: !flagged }),
+      });
+      if (res.status === 401) {
+        setProblem("Sign in again to update this report.");
+        return;
+      }
+      if (!res.ok) throw Error();
+      setFlagged((await res.json()).quality_flagged);
+    } catch {
+      setProblem("Couldn’t update the report flag. Please try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <article className="card record">
       <header>
@@ -122,6 +148,14 @@ function ReportCard({ report: r }: { report: Report }) {
         {r.distance_m !== null && <p>{r.distance_m.toLocaleString("en-US")} m from park center</p>}
         {r.flags.length > 0 && <p>Review · {r.flags.map(f => f.replaceAll("_", " ")).join(", ")}</p>}
       </details>
+      <div className="record-actions">
+        <button type="button" className="text-action" aria-disabled={busy} aria-busy={busy} onClick={changeFlag}>
+          <Icon name={flagged ? "flagFilled" : "flag"} size={17} />
+          {flagged ? "Remove quality flag" : "Flag for questionable data quality"}
+        </button>
+        <span role="status" className="quality-flag">{flagged ? "Flagged for questionable data quality" : ""}</span>
+      </div>
+      {problem && <p role="alert" className="error">{problem}</p>}
     </article>
   );
 }

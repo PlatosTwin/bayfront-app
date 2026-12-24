@@ -48,11 +48,14 @@ The CSV uses UTF-8, a header row and commas between fields.
 | `has_location` | True if the volunteer attached a location |
 | `public_photo_count` | Number of photos shared publicly |
 | `within_park` | True inside or on the park boundary, false outside, blank without a location |
+| `quality_flagged` | True when an organizer flags a report for questionable data quality |
 
 JSON includes `today`, `from` and a `days` array. Each day has `date`,
 `reports`, `entries` and, for earlier dates, `peakPeople` and `peakDogs`.
-Each entry includes `start`, `end`, `hasLocation` and `photos` (public photo
-IDs). Earlier visits also include `people`, `peopleWithDogs` and `dogs`.
+Each entry includes `start`, `end`, `hasLocation`, `qualityFlagged` and
+`photos` (public photo IDs). Earlier visits also include `people`,
+`peopleWithDogs` and `dogs`. Flagged reports remain in the data and
+contribute to daily peaks.
 
 ## Interpret results
 

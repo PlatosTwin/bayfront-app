@@ -109,7 +109,7 @@ test("today’s public reports show times and location presence without counts, 
   const result = await history();
   assert.deepEqual(result.days[0], {
     date, reports: 3,
-    entries: Array(3).fill({ start: "08:00", end: "08:30", hasLocation: true, photos: [] }),
+    entries: Array(3).fill({ start: "08:00", end: "08:30", hasLocation: true, qualityFlagged: false, photos: [] }),
   });
   assert.doesNotMatch(JSON.stringify(result), /Private name|private@|37\.89123|original-name/);
 
@@ -144,9 +144,9 @@ test("an explicit opt-in publishes thumbnails and photos in selection order", as
     assert.equal((await checkCleanPhoto(thumb)).width, 240);
   }
   const csv = await (await fetch(origin + "/api/export", { headers })).text();
-  assert.match(csv, /photo_count,public_photo_count,is_test/);
-  assert.match(csv, /"2","2","false"$/m);
-  assert.match(csv, /"1","0","false"$/m);
+  assert.match(csv, /photo_count,public_photo_count,is_test,quality_flagged/);
+  assert.match(csv, /"2","2","false","false"$/m);
+  assert.match(csv, /"1","0","false","false"$/m);
 });
 
 test("failed batches save nothing and a full batch is accepted", async () => {
@@ -349,9 +349,9 @@ test("test visits stay private and labeled in the dashboard, report CSV, and pho
   assert.match(image.headers.get("content-disposition"), /bayfront-test-/);
   const csv = await (await get("/api/export")).text();
   assert.equal(csv, await (await fetch(origin + "/api/export", { headers })).text());
-  assert.equal(csv.split("\n").filter(line => line.endsWith(',"true"')).length, 2);
-  assert.match(csv, /"phone ##314## camera".*"1","0","true"$/m);
-  assert.match(csv, /"##314##".*"0","0","true"$/m);
+  assert.equal(csv.split("\n").filter(line => line.endsWith(',"true","false"')).length, 2);
+  assert.match(csv, /"phone ##314## camera".*"1","0","true","false"$/m);
+  assert.match(csv, /"##314##".*"0","0","true","false"$/m);
   assert.equal((await submit("314, #314#, or ##314#")).status, 201);
   assert.equal((await history()).days[0].reports, before.days[0].reports + 1);
   assert.equal((await dashboard()).totals.tests, 2);
@@ -1015,7 +1015,7 @@ test("visit counts become public at Pacific midnight, including a zero peak for 
   assert.equal((await fetch(origin + "/api/entries", {
     method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(entry),
   })).status, 201);
-  const report = { start: entry.start, end: entry.end, hasLocation: false, photos: [] };
+  const report = { start: entry.start, end: entry.end, hasLocation: false, qualityFlagged: false, photos: [] };
   assert.deepEqual((await history()).days, [{ date: entry.date, reports: 1, entries: [report] }]);
   t.mock.timers.tick(1000);
   assert.deepEqual((await history()).days, [{
@@ -1081,7 +1081,7 @@ test("public CSV exports individual reports across all dates and keeps the Pacif
   // Use dates before the rest of the fixtures to test the exact file, including an empty history.
   t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2020-01-03T07:59:59Z") });
   const download = () => fetch(origin + "/api/days?format=csv&days=1");
-  const columns = "visit_date,start_time,end_time,duration_minutes,people,people_with_dogs,dogs,counts_hidden,has_location,public_photo_count,within_park";
+  const columns = "visit_date,start_time,end_time,duration_minutes,people,people_with_dogs,dogs,counts_hidden,has_location,public_photo_count,within_park,quality_flagged";
   assert.equal(await (await download()).text(), columns + "\r\n");
   const q = await globalThis.__bayfrontDb;
   // An interior point, a nearby point in the map's concave gap, a missing
@@ -1096,6 +1096,38 @@ test("public CSV exports individual reports across all dates and keeps the Pacif
       returning id`);
   await q(`insert into entry_photos (entry_id, position, jpeg, public_id)
            values ($1, 1, 'test', $2), ($1, 2, 'test', null)`, [row.id, randomUUID()]);
+  const login = await fetch(origin + "/api/admin", {
+    method: "POST",
+    headers: { origin, "content-type": "application/json", "fly-client-ip": "192.0.2.80" },
+    body: JSON.stringify({ password }),
+  });
+  assert.equal(login.status, 200);
+  const cookie = login.headers.get("set-cookie").split(";")[0];
+  const id = String(row.id);
+  const patch = (flagged, session = cookie, site = origin, reportId = id) =>
+    fetch(origin + "/api/admin", {
+      method: "PATCH",
+      headers: { cookie: session, origin: site, "content-type": "application/json" },
+      body: JSON.stringify({ id: reportId, action: "set_quality_flag", flagged }),
+    });
+  assert.equal((await history()).days[0].entries[0].qualityFlagged, false);
+  assert.equal((await patch(true, "")).status, 401);
+  assert.equal((await patch(true, cookie, "https://example.org")).status, 403);
+  assert.equal((await patch("true")).status, 400);
+  assert.equal((await patch(true, cookie, origin, "999999999")).status, 404);
+  for (let i = 0; i < 2; i++) {
+    const result = await patch(true);
+    assert.equal(result.status, 200);
+    assert.deepEqual(await result.json(), { quality_flagged: true });
+  }
+  const admin = await fetch(origin + "/api/admin?id=" + id, { headers: { cookie } });
+  assert.equal((await admin.json()).rows[0].quality_flagged, true);
+  const publicDay = (await history()).days[0];
+  assert.equal(publicDay.entries[0].qualityFlagged, true);
+  assert.equal(publicDay.entries[0].people, undefined);
+  const privateCsv = await (await fetch(origin + "/api/export", { headers })).text();
+  assert.ok(privateCsv.split("\n").find(line => line.startsWith(`"${id}",`)).endsWith(',"true"'));
+
   const response = await download();
   assert.equal(response.status, 200);
   assert.match(response.headers.get("content-type"), /^text\/csv/);
@@ -1105,10 +1137,10 @@ test("public CSV exports individual reports across all dates and keeps the Pacif
   const rows = csv.trimEnd().split("\r\n");
   assert.deepEqual(rows, [
     columns,
-    "2020-01-02,08:00,08:25,25,,,,true,true,1,true",
-    "2018-09-01,09:00,10:30,90,4,0,0,false,true,0,false",
-    "2018-09-01,09:00,10:30,90,5,1,2,false,false,0,",
-    "2018-09-01,11:00,11:30,30,3,0,0,false,true,0,true",
+    "2020-01-02,08:00,08:25,25,,,,true,true,1,true,true",
+    "2018-09-01,09:00,10:30,90,4,0,0,false,true,0,false,false",
+    "2018-09-01,09:00,10:30,90,5,1,2,false,false,0,,false",
+    "2018-09-01,11:00,11:30,30,3,0,0,false,true,0,true,false",
   ]);
 
   async function checkArchive(stamp, expectedCsv) {
@@ -1136,8 +1168,14 @@ test("public CSV exports individual reports across all dates and keeps the Pacif
   const tomorrow = await download();
   assert.equal(tomorrow.headers.get("content-disposition"), 'attachment; filename="bayfront-count-data-01-03-2020.csv"');
   const updated = await tomorrow.text();
-  assert.equal(updated.split("\r\n")[1], "2020-01-02,08:00,08:25,25,321,123,234,false,true,1,true");
+  assert.equal(updated.split("\r\n")[1], "2020-01-02,08:00,08:25,25,321,123,234,false,true,1,true,true");
   assert.match(await checkArchive("01-03-2020", updated), /Downloaded 2020-01-03/);
+  assert.equal((await history()).days[0].peakPeople, 321);
+  const removed = await patch(false);
+  assert.equal(removed.status, 200);
+  assert.deepEqual(await removed.json(), { quality_flagged: false });
+  assert.equal((await history()).days[0].entries[0].qualityFlagged, false);
+  await auth("DELETE", null, cookie);
 });
 
 test("a saved count survives closing the page and Undo withdraws only its own count and photos", async t => {

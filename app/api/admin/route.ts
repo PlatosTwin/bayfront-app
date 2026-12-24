@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { db, FINAL_ENTRIES, IS_TEST_VISIT } from "@/lib/db";
+import { db, ENTRY_IS_FINAL, FINAL_ENTRIES, IS_TEST_VISIT } from "@/lib/db";
 import { FEEDBACK_TYPES, parkToday, TEST_VISIT_MARKER } from "@/lib/park";
 import { actionStats, visitStats } from "@/lib/traffic";
 import {
@@ -70,7 +70,7 @@ export async function GET(req: NextRequest) {
   if (id !== null && !/^[1-9]\d{0,17}$/.test(id)) return privateJson({ error: "Invalid report." }, 400);
   const { page, pages, offset } = paginate(id ? 1 : Number(totals.reports) + Number(totals.tests));
   const rows = await q(`select id::text, created_at, visit_date::text, start_time, end_time, people,
-    people_with_dogs, dogs, notes, name, email, phone, flags, distance_m,
+    people_with_dogs, dogs, notes, name, email, phone, flags, quality_flagged, distance_m,
     (select count(*)::int from entry_photos where entry_id = entries.id) as photos,
     case when ${IS_TEST_VISIT} then 0 else
       (select count(public_id)::int from entry_photos where entry_id = entries.id) end as shared,
@@ -81,7 +81,7 @@ export async function GET(req: NextRequest) {
   return result({ view: "reports", rows, page, pages, id });
 }
 
-// Feedback actions are shared by organizers. Each action specifies the desired
+// Changes are shared by organizers. Each action specifies the desired
 // state so repeating a request after a network interruption is safe.
 export async function PATCH(req: NextRequest) {
   if (!sameOrigin(req)) return privateJson({ error: "Invalid origin." }, 403);
@@ -93,6 +93,16 @@ export async function PATCH(req: NextRequest) {
     body = await boundedPayload(req, 256).json();
   } catch {
     return privateJson({ error: "Invalid request." }, 400);
+  }
+  if (body?.action === "set_quality_flag") {
+    if (typeof body.id !== "string" || !/^[1-9]\d{0,17}$/.test(body.id) || typeof body.flagged !== "boolean")
+      return privateJson({ error: "Invalid report flag." }, 400);
+    const q = await db();
+    const [row] = await q(
+      `update entries set quality_flagged = $2 where id = $1 and ${ENTRY_IS_FINAL} returning quality_flagged`,
+      [body.id, body.flagged],
+    );
+    return row ? privateJson(row) : privateJson({ error: "Report not found." }, 404);
   }
   const changes: Record<string, string> = {
     read: "is_read = true", unread: "is_read = false",

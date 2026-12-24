@@ -15,7 +15,8 @@ export const IS_TEST_VISIT = "strpos(coalesce(entries.notes, ''), $1) > 0";
 
 // A report is durable on insert. Readers see it automatically when Undo expires,
 // even if the browser closes or the server stops before its alert runs.
-export const FINAL_ENTRIES = "(select * from entries where undo_until is null or undo_until <= now()) as entries";
+export const ENTRY_IS_FINAL = "(undo_until is null or undo_until <= now())";
+export const FINAL_ENTRIES = `(select * from entries where ${ENTRY_IS_FINAL}) as entries`;
 
 const SCHEMA = [
   `create table if not exists entries (
@@ -44,7 +45,8 @@ const SCHEMA = [
   `alter table entries add column if not exists notes text,
       add column if not exists site_visit_id uuid,
       add column if not exists undo_hash text,
-      add column if not exists undo_until timestamptz`,
+      add column if not exists undo_until timestamptz,
+      add column if not exists quality_flagged boolean not null default false`,
   `create unique index if not exists entries_undo_hash on entries (undo_hash)`,
   `create table if not exists feedback (
     id bigserial primary key,
