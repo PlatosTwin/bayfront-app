@@ -1092,7 +1092,7 @@ summary::-webkit-details-marker { display: none; }
 .review-hint [role="tooltip"] { left: auto; right: 0; max-width: min(16rem, 100%); }
 .report-review {
   background: transparent;
-  color: var(--muted);
+  color: #6e736e;
   font-size: var(--text-13);
   padding: 4px 0 4px 6px;
   min-height: 24px;
