@@ -1326,6 +1326,7 @@ body:has(.photo-viewer[open]) { overflow: hidden; }
 .foot .github-link:is(:hover, :focus-visible) { color: var(--green); }
 .foot .admin-link { color: var(--muted); text-decoration: none; font-weight: 500; }
 .foot .admin-link:hover { text-decoration: underline; }
+.foot .build-version { color: #6e736e; font-size: var(--text-12); white-space: nowrap; }
 .feedback-open {
   min-height: 44px;
   gap: 6px;

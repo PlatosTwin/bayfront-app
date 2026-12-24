@@ -47,7 +47,7 @@ function currentView() {
   return location.hash === "#past" ? "past" : "log";
 }
 
-export default function ParkApp() {
+export default function ParkApp({ buildVersion }: { buildVersion: string }) {
   const view = useSyncExternalStore(subscribeHash, currentView, () => null);
   const main = useRef<HTMLElement>(null);
   const [visit, setVisit] = useState(0);
@@ -134,6 +134,8 @@ export default function ParkApp() {
             <span aria-hidden="true" />
             <Link href="/admin" prefetch={false} className="admin-link"
               onClick={() => trackAction("admin_link")}>Admin</Link>
+            <span aria-hidden="true" />
+            <small className="build-version">Build {buildVersion}</small>
           </div>
         </footer>
       </div>
