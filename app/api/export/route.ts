@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 import { connection } from "next/server";
-import { db, IS_TEST_VISIT } from "@/lib/db";
+import { db, FINAL_ENTRIES, IS_TEST_VISIT } from "@/lib/db";
 import { LIMITS, TEST_VISIT_MARKER } from "@/lib/park";
 import { privateJson, sameSecret, sessionSeconds } from "@/lib/organizer";
 
@@ -50,7 +50,7 @@ export async function GET(req: NextRequest) {
 
     const [row] = await q(
       `select jpeg, ${IS_TEST_VISIT} as is_test
-       from entry_photos join entries on entries.id = entry_photos.entry_id
+       from entry_photos join ${FINAL_ENTRIES} on entries.id = entry_photos.entry_id
        where entry_id = $2 and position = $3`,
       [TEST_VISIT_MARKER, id, photo],
     );
@@ -74,7 +74,7 @@ export async function GET(req: NextRequest) {
             case when ${IS_TEST_VISIT} then 0 else
               (select count(public_id) from entry_photos where entry_id = entries.id) end as public_photo_count,
             ${IS_TEST_VISIT} as is_test
-     from entries order by visit_date desc, start_time asc`,
+     from ${FINAL_ENTRIES} order by visit_date desc, start_time asc`,
     [TEST_VISIT_MARKER],
   );
 

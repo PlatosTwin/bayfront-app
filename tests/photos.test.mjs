@@ -1139,3 +1139,60 @@ test("public CSV exports individual reports across all dates and keeps the Pacif
   assert.equal(updated.split("\r\n")[1], "2020-01-02,08:00,08:25,25,321,123,234,false,true,1,true");
   assert.match(await checkArchive("01-03-2020", updated), /Downloaded 2020-01-03/);
 });
+
+test("a saved count survives closing the page and Undo withdraws only its own count and photos", async t => {
+  const q = await globalThis.__bayfrontDb;
+  const real = globalThis.fetch;
+  const alerts = [];
+  t.mock.method(globalThis, "fetch", (url, options) => {
+    if (String(url) !== "https://api.resend.com/emails") return real(url, options);
+    alerts.push(JSON.parse(options.body).subject);
+    return Promise.resolve(new Response("{}"));
+  });
+  process.env.RESEND_API_KEY = "test-key";
+  process.env.ALERT_EMAIL = "organizer@example.org";
+  t.after(() => {
+    delete process.env.RESEND_API_KEY;
+    delete process.env.ALERT_EMAIL;
+  });
+  const visit = { id: randomUUID(), qr: false };
+  const entry = { date, start: "11:07", end: "11:39", people: 4, peopleWithDogs: 1, dogs: 2, visit };
+  const post = body => real(origin + "/api/entries", {
+    method: "POST", body: JSON.stringify(body),
+    headers: { "content-type": "application/json", "fly-client-ip": "192.0.2.126" },
+  });
+  const undo = saveKey => post({ undo: true, saveKey });
+  const canceledKey = randomUUID();
+  const form = new FormData();
+  form.set("entry", JSON.stringify({ ...entry, saveKey: canceledKey, sharePhotos: true }));
+  form.append("photo", photo, "photo.jpg");
+  const before = await history();
+  const saved = await real(origin + "/api/entries", { method: "POST", body: form });
+  assert.equal(saved.status, 201);
+  assert.deepEqual(await saved.json(), { ok: true, undoMs: 10000 });
+  const [attachment] = await q(`select entry_id, public_id from entry_photos
+    join entries on entries.id = entry_id where site_visit_id = $1`, [visit.id]);
+  assert.ok(attachment.public_id);
+  assert.equal((await real(origin + "/api/photos/" + attachment.public_id)).status, 404);
+  assert.equal((await real(origin + "/api/export?entry=" + attachment.entry_id + "&photo=1", { headers })).status, 404);
+
+  const kept = { ...entry, people: 8, saveKey: randomUUID() };
+  assert.equal((await post(kept)).status, 201);
+  const retry = await post(kept);
+  assert.equal(retry.status, 200);
+  assert.ok((await retry.json()).undoMs <= 10000);
+  assert.deepEqual(await history(), before);
+  assert.equal((await undo("invalid")).status, 400);
+  assert.equal((await undo(canceledKey)).status, 200);
+  assert.equal((await undo(canceledKey)).status, 200);
+  assert.deepEqual(await q("select 1 from entry_photos where entry_id = $1", [attachment.entry_id]), []);
+  assert.deepEqual(await q("select people from entries where site_visit_id = $1", [visit.id]), [{ people: 8 }]);
+  assert.deepEqual(alerts, []);
+
+  // No client request finalizes the submission.
+  await new Promise(resolve => setTimeout(resolve, 10200));
+  assert.equal((await undo(kept.saveKey)).status, 409);
+  assert.equal((await history()).days[0].reports, before.days[0].reports + 1);
+  assert.deepEqual(alerts, ["New report: 8 people, 1 with dogs, 2 dogs"]);
+  assert.deepEqual(await q("select reports from site_visits where id = $1", [visit.id]), [{ reports: 1 }]);
+});

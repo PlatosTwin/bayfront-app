@@ -142,7 +142,8 @@ export default function ParkApp() {
 }
 
 type FormError = { field?: string; message: string };
-const undoWindowMs = 10_000;
+type UndoWindow = { deadline: number; duration: number };
+const historyRefreshKey = "bayfront-history-refresh";
 
 function LogForm({ visible, onNewVisit, draft, setDraft }: {
   visible: boolean; onNewVisit: () => void; draft: boolean; setDraft: (draft: boolean) => void;
@@ -173,20 +174,21 @@ function LogForm({ visible, onNewVisit, draft, setDraft }: {
   const shareAgain = useRef(last.location);
   const locationRequest = useRef<AbortController | null>(null);
   const locationNotice = useRef<HTMLDivElement>(null);
-  const [status, setStatus] = useState<"idle" | "pending" | "sending" | "done">("idle");
+  const [status, setStatus] = useState<"idle" | "sending" | "saved" | "undoing" | "done">("idle");
   const [error, setError] = useState<FormError | null>(null);
   const receipt = useRef<HTMLHeadingElement>(null);
-  const undoButton = useRef<HTMLButtonElement>(null);
   const saveButton = useRef<HTMLButtonElement>(null);
-  const saveTimer = useRef<number | null>(null);
+  const saveKey = useRef<string | null>(null);
+  const [undoWindow, setUndoWindow] = useState<UndoWindow | null>(null);
+  const [undoError, setUndoError] = useState("");
   const restoreSaveFocus = useRef(false);
-  const pending = status === "pending";
+  const saved = status === "saved" || status === "undoing";
   const sending = status === "sending";
   const expired = date < addDays(today, -LIMITS.daysBack);
 
   // A phone may reopen this tab the next day. Keep any edited visit intact.
   useEffect(() => {
-    if (status === "pending" || status === "sending") return;
+    if (status !== "idle" && status !== "done") return;
     function refresh() {
       if (document.hidden) return;
       if (status === "done") {
@@ -220,13 +222,25 @@ function LogForm({ visible, onNewVisit, draft, setDraft }: {
 
   useEffect(() => () => locationRequest.current?.abort(), []);
 
-  useEffect(() => () => {
-    if (saveTimer.current !== null) window.clearTimeout(saveTimer.current);
-  }, []);
-
+  // Only the receipt changes on expiry. The server has already saved the visit.
   useEffect(() => {
-    if (pending) undoButton.current?.focus({ preventScroll: true });
-  }, [pending]);
+    if (!undoWindow || status !== "saved" || undoError) return;
+    function finish() {
+      setStatus("done");
+      setDraft(false);
+      if (currentView() === "log") window.scrollTo(0, 0);
+    }
+    const remaining = undoWindow.deadline - Date.now();
+    const timer = window.setTimeout(finish, Math.max(0, remaining));
+    const onResume = () => {
+      if (!document.hidden && Date.now() >= undoWindow.deadline) finish();
+    };
+    document.addEventListener("visibilitychange", onResume);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onResume);
+    };
+  }, [status, undoWindow, undoError, setDraft]);
 
   useEffect(() => {
     if (visible && status === "idle" && restoreSaveFocus.current) {
@@ -272,6 +286,7 @@ function LogForm({ visible, onNewVisit, draft, setDraft }: {
   };
 
   const toggleLocation = () => {
+    saveKey.current = null;
     setDraft(true);
     shareAgain.current = false;
     locationRequest.current?.abort();
@@ -298,6 +313,7 @@ function LogForm({ visible, onNewVisit, draft, setDraft }: {
   };
 
   const forgetDetails = () => {
+    saveKey.current = null;
     trackAction("details_forgotten");
     shareAgain.current = false;
     locationRequest.current?.abort();
@@ -310,9 +326,9 @@ function LogForm({ visible, onNewVisit, draft, setDraft }: {
     setError(null);
   };
 
-  const submit = (e: React.FormEvent<HTMLFormElement>) => {
+  const submit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (saveTimer.current !== null || sending || photos.busy) return;
+    if (status !== "idle" || photos.busy) return;
     const form = e.currentTarget;
     const email = contact.email.trim();
 
@@ -338,29 +354,15 @@ function LogForm({ visible, onNewVisit, draft, setDraft }: {
       return invalid("email", "Check your email address or leave it blank.");
     }
 
-    setStatus("pending");
+    setStatus("sending");
     setError(null);
+    setUndoError("");
     locationRequest.current?.abort();
     if (loc.kind === "asking") setLoc({ kind: "off" });
-    saveTimer.current = window.setTimeout(() => {
-      saveTimer.current = null;
-      void save(email);
-    }, undoWindowMs);
-  };
-
-  const undoSave = () => {
-    if (saveTimer.current === null) return;
-    window.clearTimeout(saveTimer.current);
-    saveTimer.current = null;
-    restoreSaveFocus.current = true;
-    if (!visible) location.hash = "#log";
-    setStatus("idle");
-  };
-
-  const save = async (email: string) => {
-    setStatus("sending");
     try {
+      saveKey.current ??= crypto.randomUUID();
       const entry = JSON.stringify({
+        saveKey: saveKey.current,
         date, start, end, people, peopleWithDogs: withDogs, dogs,
         name: contact.name, email, phone: contact.phone,
         location: loc.kind === "on" ? loc.loc : null,
@@ -373,7 +375,7 @@ function LogForm({ visible, onNewVisit, draft, setDraft }: {
         method: "POST",
         ...(photos.files.length
           ? { body: payload }
-          : { body: entry, headers: { "content-type": "application/json" } }),
+          : { body: entry, headers: { "content-type": "application/json" }, keepalive: true }),
       });
       if (!res.ok) {
         trackAction("save_failed");
@@ -382,15 +384,49 @@ function LogForm({ visible, onNewVisit, draft, setDraft }: {
         setStatus("idle");
         return;
       }
-      remember(contact);
-      setStatus("done");
-      setDraft(false);
-      if (currentView() === "log") window.scrollTo(0, 0);
+      const { undoMs = 0 } = await res.json();
+      setRemembered(remember(contact));
+      const deadline = Date.now() + undoMs;
+      setUndoWindow({ duration: undoMs, deadline });
+      if (!testVisit) {
+        // A new tab can reopen Past Days before this report becomes public.
+        try { localStorage.setItem(historyRefreshKey, String(deadline)); } catch { /* Storage disabled. */ }
+      }
+      setStatus("saved");
     } catch {
       trackAction("save_failed");
       reportClientIssue(photos.files.length ? "upload_network" : "report_network");
-      setError({ message: "We couldn’t save your count. Check your connection and try again." });
+      setError({ message: "We couldn’t confirm the save. Check your connection and try again." });
       setStatus("idle");
+    }
+  };
+
+  const undoSave = async () => {
+    if (status !== "saved" || !saveKey.current) return;
+    setStatus("undoing");
+    setUndoError("");
+    try {
+      const res = await fetch("/api/entries", {
+        method: "POST", headers: { "content-type": "application/json" }, keepalive: true,
+        body: JSON.stringify({ undo: true, saveKey: saveKey.current }),
+      });
+      if (res.status === 409) {
+        setUndoError("The undo period ended. Your count is saved.");
+        setStatus("done");
+        setDraft(false);
+        if (currentView() !== "log") location.hash = "#log";
+        window.scrollTo(0, 0);
+        return;
+      }
+      if (!res.ok || !(await res.json()).ok) throw new Error("Undo failed");
+      saveKey.current = null;
+      setUndoWindow(null);
+      restoreSaveFocus.current = true;
+      if (currentView() !== "log") location.hash = "#log";
+      setStatus("idle");
+    } catch {
+      setUndoError("Couldn’t confirm Undo. Check your connection and retry.");
+      setStatus("saved");
     }
   };
 
@@ -399,6 +435,7 @@ function LogForm({ visible, onNewVisit, draft, setDraft }: {
       <section className="card message" hidden={!visible}>
         <div className="badge"><Icon name="check" size={30} /></div>
         <h2 ref={receipt} tabIndex={-1}>{testVisit ? "Test visit saved" : "Count saved"}</h2>
+        {undoError && <p role="alert">{undoError}</p>}
         <p>{fmtDate(date, { month: "long", day: "numeric" })} · {fmtRange(start, end)}</p>
         <p className="receipt">{plural(people, "person", "people")} · {withDogs} with dogs · {plural(dogs, "dog")}</p>
         {testVisit && <p>Only organizers can see this visit. It won’t appear in Past Days.</p>}
@@ -413,6 +450,7 @@ function LogForm({ visible, onNewVisit, draft, setDraft }: {
 
   const fieldError = (field: string) => error?.field === field;
   const edit = () => {
+    saveKey.current = null;
     setDraft(true);
     setError(null);
   };
@@ -430,10 +468,13 @@ function LogForm({ visible, onNewVisit, draft, setDraft }: {
   };
   const problem = <p className="error" role="alert" id="error">{error?.message}</p>;
 
+  const saveLabel = photos.busy ? "Preparing photos…" : sending ? "Saving…"
+    : saved ? `${plural(people, "person", "people")} · ${plural(dogs, "dog")}`
+    : loc.kind === "asking" ? "Save without location" : testVisit ? "Save test visit" : "Save count";
   const form = (
     <form hidden={!visible} onSubmit={submit} onClick={resumeLocation} onChange={e => { edit(); resumeLocation(e); }} noValidate>
       <span className="sr-only" role="status">{sending ? "Saving count…" : ""}</span>
-      <fieldset disabled={pending || sending} className="stack">
+      <fieldset disabled={saved || sending} className="stack">
         <div className="card visit">
           <section className="when" aria-label="Visit date and time">
             <label className="picker date">
@@ -563,8 +604,7 @@ function LogForm({ visible, onNewVisit, draft, setDraft }: {
         <button ref={saveButton} className="btn primary save" type="submit" disabled={photos.busy} aria-busy={sending || photos.busy}>
           {sending || photos.busy ? <span className="spinner" aria-hidden="true" /> :
             loc.kind !== "asking" && <Icon name="check" size={22} />}
-          {photos.busy ? "Preparing photos…" : sending ? "Saving…" : pending ? "Waiting to save…" : loc.kind === "asking" ? "Save without location"
-            : testVisit ? "Save test visit" : "Save count"}
+          {saveLabel}
         </button>
       </fieldset>
     </form>
@@ -573,23 +613,49 @@ function LogForm({ visible, onNewVisit, draft, setDraft }: {
   return (
     <>
       {form}
-      {pending && (
-        <div className="save-toast">
-          <div className="save-toast-content">
-            <div id="save-toast-message">
-              <p>Count ready to save</p>
-              <p>Undo within 10 seconds to edit.</p>
-            </div>
-            <button ref={undoButton} type="button" className="btn" onClick={undoSave} aria-describedby="save-toast-message">
-              Undo
-            </button>
-          </div>
-          <div className="save-toast-track" aria-hidden="true">
-            <div className="save-toast-line" style={{ animationDuration: `${undoWindowMs}ms` }} />
-          </div>
-        </div>
+      {saved && undoWindow && (
+        <SaveToast windowInfo={undoWindow} testVisit={testVisit} onUndo={undoSave} busy={status === "undoing"} error={undoError} />
       )}
     </>
+  );
+}
+
+function SaveToast({ windowInfo, testVisit, onUndo, busy, error }: {
+  windowInfo: UndoWindow; testVisit: boolean; onUndo: () => void; busy: boolean; error: string;
+}) {
+  const undoButton = useRef<HTMLButtonElement>(null);
+  const { duration, deadline } = windowInfo;
+  const [seconds, setSeconds] = useState(Math.ceil(duration / 1000));
+
+  useEffect(() => {
+    undoButton.current?.focus({ preventScroll: true });
+    if (busy || error) return;
+    const timer = window.setInterval(() => {
+      setSeconds(Math.max(0, Math.ceil((deadline - Date.now()) / 1000)));
+    }, 250);
+    return () => window.clearInterval(timer);
+  }, [deadline, busy, error]);
+
+  return (
+    <div className="save-toast">
+      <div className="save-toast-content">
+        <div id="save-toast-message">
+          {error ? <p role="alert">{error}</p> : busy ? <p role="status">Undoing…</p> : (
+            <>
+              <p><Icon name="check" size={22} /> {testVisit ? "Test visit saved" : "Count saved"}</p>
+              <p aria-hidden="true">Undo to edit · {seconds}s</p>
+              <span className="sr-only">Undo within {Math.ceil(duration / 1000)} seconds to edit.</span>
+            </>
+          )}
+        </div>
+        <button ref={undoButton} type="button" className="btn" onClick={onUndo} disabled={busy} aria-describedby="save-toast-message">
+          {busy ? <span className="spinner" aria-label="Undoing" /> : error ? "Retry" : "Undo"}
+        </button>
+      </div>
+      <div className="save-toast-track" aria-hidden="true" hidden={busy || !!error}>
+        <div className="save-toast-line" style={{ animationDuration: `${duration}ms` }} />
+      </div>
+    </div>
   );
 }
 
@@ -762,6 +828,17 @@ function PastDays() {
   const [selected, setSelected] = useState<string | null>(null);
 
   const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    let remaining;
+    try {
+      remaining = Number(localStorage.getItem(historyRefreshKey)) - Date.now();
+    } catch { return; }
+    if (remaining > 0 && remaining <= 10_000) {
+      const timer = window.setTimeout(() => setAttempt(n => n + 1), remaining);
+      return () => window.clearTimeout(timer);
+    }
+  }, []);
 
   useEffect(() => {
     const request = new AbortController();

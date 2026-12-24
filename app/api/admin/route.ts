@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { db, IS_TEST_VISIT } from "@/lib/db";
+import { db, FINAL_ENTRIES, IS_TEST_VISIT } from "@/lib/db";
 import { FEEDBACK_TYPES, parkToday, TEST_VISIT_MARKER } from "@/lib/park";
 import { actionStats, visitStats } from "@/lib/traffic";
 import {
@@ -27,7 +27,7 @@ export async function GET(req: NextRequest) {
     count(*) filter (where ${IS_TEST_VISIT})::int as tests,
     (select count(*)::int from feedback) as feedback,
     (select count(*)::int from feedback where not is_read) as unread,
-    (select count(*)::int from feedback where not resolved) as unresolved from entries`, [TEST_VISIT_MARKER]);
+    (select count(*)::int from feedback where not resolved) as unresolved from ${FINAL_ENTRIES}`, [TEST_VISIT_MARKER]);
   const base = { access: "granted", seconds, totals, today, recentErrors: await hasRecentErrors(q) };
   const result = (value: object) => privateJson({ ...base, view, ...value });
 
@@ -75,7 +75,7 @@ export async function GET(req: NextRequest) {
     case when ${IS_TEST_VISIT} then 0 else
       (select count(public_id)::int from entry_photos where entry_id = entries.id) end as shared,
     ${IS_TEST_VISIT} as is_test
-    from entries where ($4::bigint is null or entries.id = $4)
+    from ${FINAL_ENTRIES} where ($4::bigint is null or entries.id = $4)
     order by visit_date desc, start_time desc, entries.id desc limit $2 offset $3`,
     [TEST_VISIT_MARKER, PAGE_SIZE, offset, id]);
   return result({ view: "reports", rows, page, pages, id });

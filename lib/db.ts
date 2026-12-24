@@ -13,6 +13,10 @@ export type Query = (text: string, params?: unknown[]) => Promise<Row[]>;
 // older visits without rewriting reports or creating a second source of truth.
 export const IS_TEST_VISIT = "strpos(coalesce(entries.notes, ''), $1) > 0";
 
+// A report is durable on insert. Readers see it automatically when Undo expires,
+// even if the browser closes or the server stops before its alert runs.
+export const FINAL_ENTRIES = "(select * from entries where undo_until is null or undo_until <= now()) as entries";
+
 const SCHEMA = [
   `create table if not exists entries (
     id bigserial primary key,
@@ -38,7 +42,10 @@ const SCHEMA = [
   // The browser session that sent the report or feedback. No foreign key: the row
   // can be saved before its session row, and must outlive it.
   `alter table entries add column if not exists notes text,
-      add column if not exists site_visit_id uuid`,
+      add column if not exists site_visit_id uuid,
+      add column if not exists undo_hash text,
+      add column if not exists undo_until timestamptz`,
+  `create unique index if not exists entries_undo_hash on entries (undo_hash)`,
   `create table if not exists feedback (
     id bigserial primary key,
     created_at timestamptz not null default now(),

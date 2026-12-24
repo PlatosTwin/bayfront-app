@@ -1,5 +1,5 @@
 import "server-only";
-import { IS_TEST_VISIT, type Query } from "./db";
+import { FINAL_ENTRIES, IS_TEST_VISIT, type Query } from "./db";
 import { addDays, TEST_VISIT_MARKER } from "./park";
 
 export type Submission = {
@@ -20,8 +20,8 @@ export async function overview(q: Query, today: string): Promise<Overview> {
   const from = addDays(today, -13);
   const [rows, latest] = await Promise.all([
     q(`select visit_date::text as day, count(*)::int as reports, max(people) as people, max(dogs) as dogs
-       from entries where ${inPeriod} group by visit_date`, [TEST_VISIT_MARKER, from, today]),
-    q(`select ${visitFields} from entries where visit_date <= $2 and not (${IS_TEST_VISIT})
+       from ${FINAL_ENTRIES} where ${inPeriod} group by visit_date`, [TEST_VISIT_MARKER, from, today]),
+    q(`select ${visitFields} from ${FINAL_ENTRIES} where visit_date <= $2 and not (${IS_TEST_VISIT})
        order by entries.created_at desc, entries.id desc limit 1`, [TEST_VISIT_MARKER, today]),
   ]);
   const daily = new Map((rows as Overview["days"]).map(row => [row.day, row]));
@@ -36,7 +36,7 @@ export type DayTotals = { reports: number; people: number | null; dogs: number |
 
 export async function dayTotals(q: Query, day: string) {
   const [row] = await q(`select count(*)::int as reports, max(people) as people, max(dogs) as dogs
-    from entries where ${inPeriod}`, [TEST_VISIT_MARKER, day, day]);
+    from ${FINAL_ENTRIES} where ${inPeriod}`, [TEST_VISIT_MARKER, day, day]);
   return row as DayTotals;
 }
 
@@ -52,7 +52,7 @@ export async function coverage(q: Query, today: string): Promise<Coverage> {
   // date once per hour even when several reports cover the same interval.
   const days = await q(`select visit_date::text as day, count(distinct id)::int as reports,
       array_agg(distinct hour) as hours
-    from entries cross join lateral generate_series(
+    from ${FINAL_ENTRIES} cross join lateral generate_series(
       left(start_time, 2)::int,
       left(end_time, 2)::int - case when right(end_time, 2) = '00' then 1 else 0 end
     ) as covered(hour)
@@ -90,7 +90,7 @@ export async function quality(q: Query, today: string, requestedPage = 1): Promi
       select id, created_at, visit_date, start_time, end_time, people, people_with_dogs, dogs,
         flags, distance_m, cardinality(flags) > 0 as flagged, 'outside_park' = any(flags) as outside,
         count(*) over same_count as matches, min(id) over same_count as first_id
-      from entries where ${inPeriod}
+      from ${FINAL_ENTRIES} where ${inPeriod}
       window same_count as (partition by visit_date, start_time, end_time, people, people_with_dogs, dogs)
     ), totals as (
       select count(*)::int as reports,

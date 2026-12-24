@@ -1,6 +1,6 @@
 import { connection } from "next/server";
 import bayfront from "@/lib/bayfront-park.json";
-import { db, IS_TEST_VISIT } from "@/lib/db";
+import { db, FINAL_ENTRIES, IS_TEST_VISIT } from "@/lib/db";
 import { addDays, parkToday, TEST_VISIT_MARKER } from "@/lib/park";
 import { publicExport } from "@/lib/public-export";
 import { minutes } from "@/lib/visit-time";
@@ -40,7 +40,7 @@ export async function GET(req: Request) {
             array(select public_id::text from entry_photos
                   where entry_id = entries.id and public_id is not null
                   order by position) as photos
-     from entries
+     from ${FINAL_ENTRIES}
      where ($2::date is null or visit_date >= $2) and visit_date <= $3 and not (${IS_TEST_VISIT})
      order by visit_date desc, start_time, end_time, id`,
     [TEST_VISIT_MARKER, from, today, exporting ? parkBoundary : null],

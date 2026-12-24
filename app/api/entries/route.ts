@@ -4,13 +4,16 @@ import { checkBrowser } from "@/lib/bots";
 import { recordAfter } from "@/lib/monitor";
 import { after } from "next/server";
 import { recordVisit, visitInfo } from "@/lib/traffic";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
+import { setTimeout as delay } from "node:timers/promises";
 import { db } from "@/lib/db";
 import { LIMITS, PARK, TEST_VISIT_MARKER, addDays, distanceM, parkToday } from "@/lib/park";
 
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const MAX_REQUEST_BYTES = 4_000_000;
+const UNDO_MS = 10_000;
+const SAVE_KEY = /^[a-f\d]{8}-[a-f\d]{4}-4[a-f\d]{3}-[89ab][a-f\d]{3}-[a-f\d]{12}$/;
 type Rejection = "report_rejected" | "report_limit" | "upload_rejected" | "upload_size";
 
 function int(v: unknown) {
@@ -74,6 +77,25 @@ export async function POST(req: Request) {
     if (error instanceof RangeError)
       return bad("This visit is too large. Try removing a photo.", 413, upload ? "upload_size" : "report_rejected");
     return bad("We couldn’t read this visit. Please try again.", 400, upload ? "upload_rejected" : "report_rejected");
+  }
+
+  // One random key per draft. It never appears in a URL, report, or export.
+  if (body.saveKey !== undefined && (typeof body.saveKey !== "string" || !SAVE_KEY.test(body.saveKey)))
+    return bad("Invalid save key.");
+  const undoHash = typeof body.saveKey === "string" ? createHash("sha256").update(body.saveKey).digest("hex") : null;
+  if (body.undo === true) {
+    if (!undoHash) return bad("Missing save key.");
+    const q = await db();
+    // The foreign key deletes the attachments in the same transaction.
+    const [removed] = await q(
+      "delete from entries where undo_hash = $1 and undo_until > clock_timestamp() returning id", [undoHash],
+    );
+    if (!removed) {
+      const [kept] = await q("select 1 from entries where undo_hash = $1", [undoHash]);
+      if (kept) return Response.json({ error: "The undo period ended. Your count is saved." }, { status: 409 });
+      // Repeating Undo after the response was lost is safe. The report is already absent.
+    }
+    return Response.json({ ok: true });
   }
 
   const today = parkToday();
@@ -164,12 +186,16 @@ export async function POST(req: Request) {
   const visit = visitInfo(body.visit);
   const insert = `insert into entries
       (visit_date, start_time, end_time, people, people_with_dogs, dogs,
-       name, email, phone, lat, lng, accuracy_m, distance_m, ip_hash, user_agent, flags, notes, site_visit_id)
-     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)`;
+       name, email, phone, lat, lng, accuracy_m, distance_m, ip_hash, user_agent, flags, notes, site_visit_id,
+       undo_hash, undo_until)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,
+       case when $19::text is not null then clock_timestamp() + $20 * interval '1 millisecond' end)
+     on conflict (undo_hash) do nothing returning id`;
   const fields = [date, start, end, people, withDogs, dogs, name, email, phone,
-    lat, lng, accuracy, distance, ipHash, ua, flags, notes, visit?.id ?? null];
+    lat, lng, accuracy, distance, ipHash, ua, flags, notes, visit?.id ?? null, undoHash, UNDO_MS];
+  let saved;
   if (!photos.length) {
-    await q(insert, fields);
+    [saved] = await q(insert, fields);
   } else {
     // One statement commits the count and all attachments together on both databases.
     const params: unknown[] = [...fields];
@@ -178,19 +204,38 @@ export async function POST(req: Request) {
       params.push(jpeg, thumbnail, publicId);
       return `(${i + 1}, $${n + 1}::bytea, $${n + 2}::bytea, $${n + 3}::uuid)`;
     });
-    await q(
-      `with saved as (${insert} returning id)
+    [saved] = await q(
+      `with saved as (${insert})
        insert into entry_photos (entry_id, position, jpeg, thumbnail, public_id)
-       select saved.id, photo.* from saved cross join (values ${rows.join(",")}) as photo`,
+       select saved.id, photo.* from saved cross join (values ${rows.join(",")}) as photo
+       returning entry_id as id`,
       params,
     );
   }
 
+  if (!saved) {
+    // An identical retry after a lost response must not restart the timer or send a second alert.
+    const [existing] = await q(`select greatest(0, extract(epoch from undo_until - clock_timestamp()) * 1000)::int as remaining
+      from entries where undo_hash = $1`, [undoHash]);
+    if (!existing) return Response.json({ error: "This count was undone. Please save again." }, { status: 409 });
+    return Response.json({ ok: true, undoMs: existing.remaining });
+  }
+
   const stage = notes?.includes(TEST_VISIT_MARKER) ? "test" : "save";
-  if (visit) after(() => recordVisit(q, visit, stage, req));
-  after(() => alertReport(q, {
-    date, today: date === today, start, end, people, withDogs, dogs, test: stage === "test",
-    has: { photos: photos.length > 0, notes: !!notes, name: !!name, email: !!email, phone: !!phone, location: lat !== null },
-  }));
-  return Response.json({ ok: true }, { status: 201 });
+  after(async () => {
+    if (undoHash) {
+      await delay(UNDO_MS);
+      // Wait for any in-flight Undo to commit before counting or emailing the report.
+      const [kept] = await q("select 1 from entries where id = $1 for update", [saved.id]);
+      if (!kept) return;
+    }
+    await Promise.all([
+      visit && recordVisit(q, visit, stage, req),
+      alertReport(q, {
+        date, today: date === parkToday(), start, end, people, withDogs, dogs, test: stage === "test",
+        has: { photos: photos.length > 0, notes: !!notes, name: !!name, email: !!email, phone: !!phone, location: lat !== null },
+      }),
+    ]);
+  });
+  return Response.json(undoHash ? { ok: true, undoMs: UNDO_MS } : { ok: true }, { status: 201 });
 }
