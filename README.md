@@ -6,23 +6,30 @@ Neighbors count people and dogs at Bayfront Park in Mill Valley, California. No 
 
 ## Log a visit
 
-1. Log a visit that started within the past 48 hours. Set **From** and **To** on the same date in Pacific time. Both times must be at or before now. The form suggests a 30-minute visit ending at the last five-minute mark. For today, tap **15 min**, **30 min** or **60 min** to set both times. The shortcuts and **Now** round down, so 2:09 becomes 2:05. You can still edit either time.
-2. Count everyone already there *and everyone who passes through* during your visit. Include yourself in **Total people**. Enter **People with dogs** before adding dogs. Tap a number to type, or hold **+** or **−** to count faster.
-3. On a phone, you can attach up to 10 images with **Take photo** or **Add photos**. Review the sharing setting and tap **Save count**.
-4. Check the details if prompted. Confirm visits longer than one hour. The app rejects visits longer than two hours and warns when you enter more than 50 people or more than 50 dogs. Choose **Keep editing** to correct a mistake.
-5. The confirmation appears as soon as the count is saved. For today’s visits during coverage hours, it shows how much of each hour is covered, including your visit. The public board updates after the ten-second Undo window. Tap **×**, tap outside the notification, or press Escape to dismiss it. **Undo** stays on the confirmation for the rest of the ten seconds. You can start another visit immediately.
+1. **Set the time.** The form suggests the last 30 minutes, starting no earlier than midnight. For today, tap **15 min**, **30 min** or **60 min** to set both times. Like **Now**, these shortcuts round the end down to the latest five-minute mark. At 2:09 PM, **15 min** selects 1:50–2:05 PM. The times stay put while you count. Tap **From** or **To** to edit either one.
+2. **Count everyone already there** *and everyone who passes through* during your visit. Include yourself in **Total people**. **People with dogs** is part of that total. Enter it before adding dogs. One person can bring several dogs. Tap a number to type or hold **+** or **−** to count faster.
+3. **Add optional details.** Tap **Visit notes** to start typing, or open **Contact & location**. On a phone, use **Take photo** or **Add photos** for up to 10 images. Photos start private.
+4. **Save count.** Check any warnings and confirm or choose **Keep editing**. The confirmation appears immediately. Use **Undo** within ten seconds to withdraw the report and return to your draft. You can dismiss the notification with **×**, a tap outside it or Escape. Undo stays on the confirmation for the remaining time.
+
+Visits must start within the past 48 hours and fit on one Pacific calendar date. Both times must be at or before now. A shortcut is unavailable if the full interval cannot be entered on that date. Visits over one hour need confirmation and the maximum is two hours. The app asks you to check counts over 50 people or 50 dogs. Each field allows up to 500.
 
 ## Find a time to help
 
-Open **Coverage** to see today’s hourly reports from 8 AM to 5 PM Pacific. Tap the hint above today’s visit form to reach the same view. You can switch tabs without losing your draft. No signup is needed.
+Open [Coverage](https://bayfront-app.vercel.app/#coverage) to see nine hourly slots from 8 AM to 5 PM Pacific every day. No signup or shift commitment is needed. You can log visits outside those hours, too.
 
-An hour is covered when reports account for at least 15 distinct minutes in that hour. For example, visits from 2:00 to 2:10 and 2:05 to 2:15 cover 15 minutes together. A visit that crosses an hour boundary contributes only the minutes spent in each hour. The progress total includes completed hours only. The current hour is highlighted and future hours show **Upcoming**.
+- **Now** marks the current hour. **Count needed** means nobody has reported yet. A partial hour shows the number of reports and minutes covered. Short counts help.
+- A **check mark** means at least 15 distinct minutes are covered. Additional reports are welcome. The progress total includes only completed hours.
+- **No reports** marks a past hour with no observations. **Upcoming** marks a future hour.
 
-The current-hour hint and the board refresh every minute while visible and when you return to the tab. They include flagged reports and exclude tests and reports still within the Undo window. The public [coverage feed](https://bayfront-app.vercel.app/api/coverage) gives the Pacific date, minutes since midnight, and each hour’s report count and observed minutes. People and dog counts stay hidden.
+Overlapping minutes count once. Visits from 2:00 to 2:10 and 2:05 to 2:15 cover 15 minutes together. A visit from 2:50 to 3:10 contributes ten minutes to each hour.
+
+During coverage hours, the hint above today’s form shows the current hour’s reports and suggests how you can help. Tap it to open Coverage without losing your draft. The hint and board refresh every minute during those hours and when you return to the tab.
+
+For a visit that overlaps today’s coverage hours, the confirmation shows progress for each hour it touches when coverage data is available. It includes your visit right away. The public board includes it after the ten-second Undo window closes. Flagged reports count toward coverage. Test visits stay private.
 
 ## What people can see
 
-**Past Days** shows 30 days of visit times and shared photos. Today’s visits show **Submitted**. We hide their counts until midnight Pacific time to help everyone count independently. Counts for earlier visits appear immediately, even if someone logs them today.
+**Past Days** shows 30 days of visit times and shared photos. Today’s visits show **Submitted**. We hide their counts until midnight Pacific time to help everyone count independently. After the Undo window closes, a report for an earlier date shows its counts even if someone logged it today.
 
 The 14-day **Highest counts** chart shows each past day’s highest single report for **People**, **People with dogs**, or **Dogs**. A check mark means someone reported a visit today. Select a day to see its reports.
 
@@ -30,7 +37,7 @@ The 14-day **Highest counts** chart shows each past day’s highest single repor
 
 Each report covers a whole visit. For example, ten people might leave before another ten arrive, giving a count of 20. Longer visits can capture more people. Different reports can supply the highest count for each group. People with dogs are part of the total people count.
 
-Visits can overlap. Adding reports can count the same people and dogs twice. A missing day means nobody reported. Flagged reports still contribute to the chart. You can request a review of a report from Past Days.
+Visits can overlap. Adding reports can count the same people and dogs twice. A missing day means nobody reported. The park may still have been busy. Flagged reports still contribute to the chart. You can request a review of a report from Past Days.
 
 ### Download the data
 
@@ -38,13 +45,15 @@ On desktop, open **Data export** above **Highest counts**. Choose **Export CSV (
 
 Filenames use the download date in Pacific time. Visit dates use `YYYY-MM-DD`, and times use the 24-hour Pacific clock. Each row includes the duration in minutes, the three counts, whether a location was attached, and the number of shared photos. Today’s count fields stay blank with `counts_hidden=true` until midnight Pacific time. Download again after midnight to get those counts. A zero means the observer reported zero.
 
-**Photos start private.** Turning on **Make photos public** shares every photo on that visit. Public links keep working after the visit leaves Past Days. The app strips original filenames and embedded metadata, including GPS tags. People and places in the image remain visible.
+### Privacy and sharing
+
+Turning on **Make photo public** or **Make photos public** shares every photo on that visit. Public links keep working after the visit leaves Past Days. The app strips original filenames and embedded metadata, including GPS tags. People and places in the image remain visible.
 
 **Only organizers can see notes, contact details, coordinates, and feedback.** A pin in Past Days shows that a report includes a location. The number beside the pin in the day’s heading tells you how many reports include one.
 
 The CSV field `within_park` is `true` for a point inside or on the mapped boundary of Bayfront Park, `false` for a point outside, and blank without a location. The database checks the attached point against a [saved copy](lib/bayfront-park.json) of [Marin County’s park map](https://gis.marinpublic.com/arcgis/rest/services/MarinMap2/Open_Data_Download/MapServer/38). GPS can be imprecise, and volunteers can report a visit after leaving. The organizer review flag uses a separate distance check.
 
-**Your device remembers your contact details.** After you save a visit, the browser keeps your name, email, and phone number for the next one. It keeps your choice to share location as soon as you make it, but never the location itself. If you shared last time, starting the form attaches your current location. Tap **Forget** under **Contact & location** to clear all of this.
+**Your device remembers your contact details.** After you save a visit, the browser keeps your name, email, and phone number for the next one. It keeps your choice to share location as soon as you make it, but never the location itself. If you shared last time, your first tap or edit on the form requests a fresh location. Opening the page alone never asks for access. Tap **Forget** under **Contact & location** to clear all of this.
 
 Send **Feedback** from any tab without losing your draft.
 
@@ -52,15 +61,21 @@ Send **Feedback** from any tab without losing your draft.
 
 The [agent guide](public/AGENTS.md) lists the public fields and query options. The site serves it at `/AGENTS.md` and links to it from `/llms.txt` and the desktop **Data export** panel.
 
-Use these read-only URLs without an API key. The first returns the full CSV, including `within_park`. The second returns the Past Days JSON grouped by visit date, including whether each report has a location. Set `days` from 1 to 365 for JSON. The default is 30.
+These read-only endpoints work without an API key. All exclude test visits, reports still in the Undo window, coordinates and contact details.
+
+| Request | Result |
+| --- | --- |
+| [`/api/coverage`](https://bayfront-app.vercel.app/api/coverage) | Today’s Pacific date, minutes since midnight and nine hourly slots. Each slot has an hour, number of reports and distinct observed minutes. No people or dog counts. |
+| [`/api/days?days=30`](https://bayfront-app.vercel.app/api/days?days=30) | Reports grouped by visit date. Choose 1–365 days. The default is 30. Today’s counts and daily highs are omitted until Pacific midnight. |
+| [`/api/days?format=csv`](https://bayfront-app.vercel.app/api/days?format=csv) | All public reports, including `within_park`. Today’s count fields stay blank until Pacific midnight. |
+| [`/api/days?format=zip`](https://bayfront-app.vercel.app/api/days?format=zip) | The same CSV bundled with a guide to its columns. |
 
 ```sh
-api='https://bayfront-app.vercel.app/api/days'
-curl -fsS "$api?format=csv" -o bayfront.csv
-curl -fsS "$api?days=30"
+api='https://bayfront-app.vercel.app/api'
+curl -fsS "$api/coverage"
+curl -fsS "$api/days?days=30"
+curl -fsS "$api/days?format=csv" -o bayfront.csv
 ```
-
-Both formats exclude test visits and coordinates. Until midnight Pacific time, today's count fields are blank in CSV and omitted in JSON.
 
 ## For organizers
 
@@ -70,7 +85,7 @@ Sign in to [Admin](https://bayfront-app.vercel.app/admin) to review counts and s
 | --- | --- |
 | Overview | Today’s reports, weekly comparisons, highest counts, and the latest submission. Switch the 14-day chart between reports, people, people with dogs, and dogs. |
 | Reports | All reports, including labeled tests and private photos. Expand a report to see contact details and flags. |
-| Coverage | Days and hours with few observations in the last 30 days. A cell counts distinct dates with any overlap in that hour. A dash means no observation. |
+| Coverage | The last 30 days by weekday and hour. Each cell counts dates with any observation during that hour, even under 15 minutes. A dash means no observation. Switch from 6 AM–10 PM to **All 24 hours**. |
 | Data quality | Location and count flags, plus possible duplicates with the same visit date, times, and counts. Open a report to check it. Flags leave reports intact. |
 | Activity | Visits, starts, completions, and trends by source, device type, and operating system. It also shows how often people used the main controls, except the count buttons. A visit with multiple saves counts as one completion. |
 | Feedback | Filter by category or status. Mark messages read or unread, resolve them, or reopen them. Status is shared across organizers. Resolving also marks a message read. |
@@ -101,7 +116,7 @@ order by a.happened_at, a.id;
 
 For a feedback message, use `feedback` in place of `entries`.
 
-**Email alerts** go to one organizer address for each new report and feedback message. Report alerts open with the day so far: the number of reports, peak people, and peak dogs, including the new report but not test reports. A report for an earlier date shows that date’s totals instead. They then show the visit date and time, the counts, and a yes or no for photos, notes, name, email, phone, and location. Feedback alerts include the feedback text. The name and contact fields, visit notes, and location stay in Admin. Feedback text is sent as written. Set the keys for Production only. Resend’s free plan stops at 100 emails a day, and alerts past a limit are not sent later. Test visits also send an alert, labeled **Test report**. A failed alert never blocks a submission and appears in System health.
+**Email alerts** go to one organizer address for each new report and feedback message. Report alerts wait for the Undo window to close. Undoing a report cancels its alert. Report alerts open with the day so far: the number of reports, peak people, and peak dogs, including the new report but not test reports. A report for an earlier date shows that date’s totals instead. They then show the visit date and time, the counts, and a yes or no for photos, notes, name, email, phone, and location. Feedback alerts include the feedback text. The name and contact fields, visit notes, and location stay in Admin. Feedback text is sent as written. Set the keys for Production only. The app does not retry alerts that exceed the email provider’s limits. Test visits also send an alert, labeled **Test report**. A failed alert never blocks a submission and appears in System health.
 
 To **log a test visit**, enter `##314##` in **Visit notes** and confirm the button reads **Save test visit**. The visit and its photos stay out of public results. Admin labels it **Test data**. Filter the reports CSV to `is_test = false` before analyzing counts. Tests still use storage and count toward submission limits.
 
@@ -109,24 +124,31 @@ The [QR sign](https://bayfront-app.vercel.app/poster) opens the visit form with 
 
 ## Run locally
 
-From the repository root, use Node.js 24 and npm. Leave `DATABASE_URL` unset to use local Postgres via PGlite in `.data/pglite`.
+Use Node.js 24 and npm from the repository root. The commands below use local Postgres via PGlite in `.data/pglite` and disable email alerts, even if you have credentials in `.env.local`.
 
 ```sh
 npm ci
-npm run dev
+DATABASE_URL='' RESEND_API_KEY='' ALERT_EMAIL='' npm run dev
 ```
 
-Open [localhost:3000](http://localhost:3000). If macOS reports an FSEvent error, run `WATCHPACK_POLLING=true npm run dev -- --webpack`.
+Open [localhost:3000](http://localhost:3000). If macOS reports an FSEvent error, add `WATCHPACK_POLLING=true` before `npm` and append `-- --webpack` to the dev command.
 
-Build before running the tests. They create and remove their own local database.
+Build before running the tests. They create and remove their own local database. Keep alert credentials empty so test submissions cannot send email.
 
 ```sh
 npm run lint
-npm run build
-npm test
+DATABASE_URL='' RESEND_API_KEY='' ALERT_EMAIL='' npm run build
+DATABASE_URL='' RESEND_API_KEY='' ALERT_EMAIL='' npm test
 ```
 
-See the [design guide](DESIGN.md) for layout and interaction checks.
+Before shipping UI changes, follow the [accessibility checklist](CLAUDE.md) and [design guide](DESIGN.md#check-the-interface). Check keyboard navigation, focus, screen-reader announcements, contrast and reduced motion. Test Larger Text separately from page zoom.
+
+<details>
+<summary>Checking the paw-print Easter egg</summary>
+
+Each tap on the **Coverage** or **Past Days** tab has a 10% chance of starting a trail while none is running. The prints fade as they walk from lower left to upper right. They ignore taps, stay out of the accessibility tree and disappear entirely with reduced motion enabled.
+
+</details>
 
 ## Deployment
 
