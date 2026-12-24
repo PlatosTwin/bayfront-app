@@ -2,6 +2,12 @@ export const COVERAGE_GOAL = 15;
 export const COVERAGE_START = 8;
 export const COVERAGE_END = 17;
 
+export function hourLabel(hour: number) {
+  if (hour === 11) return "11 AM–noon";
+  if (hour === 12) return "Noon–1 PM";
+  return `${hour % 12}–${(hour + 1) % 12} ${hour < 12 ? "AM" : "PM"}`;
+}
+
 export type DailyCoverage = {
   today: string;
   minute: number;
@@ -21,7 +27,9 @@ export function coveragePrompt(observed: number, minute: number) {
 
 // All times are Pacific minutes since midnight. Count each report in every
 // hour it touches, but mark each observed minute only once.
-export function dailyCoverage(today: string, minute: number, visits: { start: number; end: number }[]): DailyCoverage {
+type Interval = { start: number; end: number };
+
+export function dailyCoverage(today: string, minute: number, visits: Interval[]): DailyCoverage {
   const hours = Array.from({ length: COVERAGE_END - COVERAGE_START }, (_, i) => ({
     hour: COVERAGE_START + i, reports: 0, minutes: 0,
   }));
@@ -40,4 +48,16 @@ export function dailyCoverage(today: string, minute: number, visits: { start: nu
     for (let i = slot.hour * 60; i < (slot.hour + 1) * 60; i++) slot.minutes += observed[i];
   }
   return { today, minute, hours };
+}
+
+// The saved interval may still be private during Undo. Adding it to the
+// union is safe even when a slow request already includes it.
+export function coverageImpact(date: string, published: Interval[], visit: Interval) {
+  const before = dailyCoverage(date, COVERAGE_END * 60, published);
+  const after = dailyCoverage(date, COVERAGE_END * 60, [...published, visit]);
+  return after.hours.flatMap(({ hour, minutes }, index) => {
+    if (visit.start >= (hour + 1) * 60 || visit.end <= hour * 60) return [];
+    const reached = minutes >= COVERAGE_GOAL && before.hours[index].minutes < COVERAGE_GOAL;
+    return [{ hour, minutes, reached }];
+  });
 }

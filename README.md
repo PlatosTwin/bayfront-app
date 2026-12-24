@@ -6,11 +6,11 @@ Neighbors count people and dogs at Bayfront Park in Mill Valley, California. No 
 
 ## Log a visit
 
-1. Log a visit that started within the past 48 hours. Set **From** and **To** on the same date in Pacific time. Both times must be at or before now. The form suggests a 30-minute visit ending at the last five-minute mark. **Now** also rounds down, so 2:09 becomes 2:05.
-2. Count everyone already there and everyone who passes through during your visit. Include yourself in **Total people**. Enter **People with dogs** before adding dogs. Tap a number to type, or hold **+** or **−** to count faster.
+1. Log a visit that started within the past 48 hours. Set **From** and **To** on the same date in Pacific time. Both times must be at or before now. The form suggests a 30-minute visit ending at the last five-minute mark. For today, tap **15 min**, **30 min** or **60 min** to set both times. The shortcuts and **Now** round down, so 2:09 becomes 2:05. You can still edit either time.
+2. Count everyone already there *and everyone who passes through* during your visit. Include yourself in **Total people**. Enter **People with dogs** before adding dogs. Tap a number to type, or hold **+** or **−** to count faster.
 3. On a phone, you can attach up to 10 images with **Take photo** or **Add photos**. Review the sharing setting and tap **Save count**.
 4. Check the details if prompted. Confirm visits longer than one hour. The app rejects visits longer than two hours and warns when you enter more than 50 people or more than 50 dogs. Choose **Keep editing** to correct a mistake.
-5. The confirmation appears as soon as the count is saved. Tap **×**, tap outside the notification, or press Escape to dismiss it. **Undo** stays on the confirmation for the rest of the ten seconds. You can start another visit immediately.
+5. The confirmation appears as soon as the count is saved. For today’s visits during coverage hours, it shows how much of each hour is covered, including your visit. The public board updates after the ten-second Undo window. Tap **×**, tap outside the notification, or press Escape to dismiss it. **Undo** stays on the confirmation for the rest of the ten seconds. You can start another visit immediately.
 
 ## Find a time to help
 

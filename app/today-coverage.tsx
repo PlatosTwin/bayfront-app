@@ -1,18 +1,12 @@
 import { useEffect, useState } from "react";
 import { historyRefreshKey, trackAction } from "@/lib/browser-visit";
 import { reportClientIssue } from "@/lib/client-errors";
-import { COVERAGE_END, COVERAGE_GOAL, COVERAGE_START, coveragePrompt, type DailyCoverage } from "@/lib/coverage";
+import { COVERAGE_END, COVERAGE_GOAL, COVERAGE_START, coveragePrompt, hourLabel, type DailyCoverage } from "@/lib/coverage";
 import { parkClock } from "@/lib/park";
 import { fmtTime, minutes } from "@/lib/visit-time";
 import { Icon } from "./icons";
 
 type Slot = DailyCoverage["hours"][number];
-
-function hourLabel(hour: number) {
-  if (hour === 11) return "11 AM–noon";
-  if (hour === 12) return "Noon–1 PM";
-  return `${hour % 12}–${(hour + 1) % 12} ${hour < 12 ? "AM" : "PM"}`;
-}
 
 function reports(n: number) {
   return n === 1 ? "1 report" : `${n} reports`;

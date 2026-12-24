@@ -1,18 +1,20 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 import { changeCount, countRange, startCountHold, type CountName, type Counts } from "@/lib/counter";
 import { locate, type LocationResult } from "@/lib/locate";
 import Link from "next/link";
 import {
-  addDays, LIMITS, oldestVisitDate, parkToday, TEST_VISIT_MARKER, trimLeadingEmptyDays,
+  addDays, LIMITS, oldestVisitDate, parkToday, recentVisit, TEST_VISIT_MARKER, trimLeadingEmptyDays,
   VISIT_AGE_MESSAGE, visitCheck, visitDuration, visitTimes, visitWarnings,
 } from "@/lib/park";
 import { Icon, type IconName } from "./icons";
 import DataExport from "./data-export";
 import ParkHeader from "./park-header";
 import TodayCoverage from "./today-coverage";
+import { COVERAGE_START, COVERAGE_END, COVERAGE_GOAL, coverageImpact, hourLabel } from "@/lib/coverage";
+import { usePawTrail } from "./paw-trail";
 import TimePicker from "./time-picker";
 import { fmtTime, minutes } from "@/lib/visit-time";
 import { browserVisit, historyRefreshKey, trackAction } from "@/lib/browser-visit";
@@ -56,6 +58,7 @@ const viewNames = { log: "Log a visit", coverage: "Coverage", past: "Past Days" 
 
 export default function ParkApp({ buildVersion }: { buildVersion: string }) {
   const view = useSyncExternalStore(subscribeHash, currentView, () => null);
+  const { maybeWalk, trail } = usePawTrail();
   const main = useRef<HTMLElement>(null);
   const [visit, setVisit] = useState(0);
   const [draft, updateDraft] = useState(false);
@@ -96,6 +99,7 @@ export default function ParkApp({ buildVersion }: { buildVersion: string }) {
         main.current?.focus();
       }}>Skip to main content</a>
       <ParkHeader />
+      {trail}
       <div className="shell">
         <nav className="tabs" aria-label="Park counts">
           <a href="#log" aria-current={!view || view === "log" ? "page" : undefined}
@@ -103,11 +107,11 @@ export default function ParkApp({ buildVersion }: { buildVersion: string }) {
             <Icon name="log" /> Log a visit
           </a>
           <a href="#coverage" aria-current={view === "coverage" ? "page" : undefined}
-            onClick={() => { if (view !== "coverage") trackAction("coverage_open"); }}>
+            onClick={() => { maybeWalk(); if (view !== "coverage") trackAction("coverage_open"); }}>
             <Icon name="calendar" /> Coverage
           </a>
           <a href="#past" aria-current={view === "past" ? "page" : undefined}
-            onClick={() => { if (view !== "past") trackAction("past_open"); }}>
+            onClick={() => { maybeWalk(); if (view !== "past") trackAction("past_open"); }}>
             <Icon name="chart" /> Past Days
           </a>
         </nav>
@@ -115,7 +119,7 @@ export default function ParkApp({ buildVersion }: { buildVersion: string }) {
           {view === null ? <Loading /> : (
             <>
               {/* Keep the opening time and unfinished report intact across tab changes. */}
-              <LogForm key={visit} visible={view === "log"} onNewVisit={newVisit} draft={draft} setDraft={setDraft} />
+              <LogForm key={visit} view={view} onNewVisit={newVisit} draft={draft} setDraft={setDraft} />
               {view === "coverage" && <TodayCoverage key={`coverage-${visit}`} />}
               {/* Refresh history if a pending save finishes while it is open. */}
               {view === "past" && (
@@ -164,13 +168,55 @@ function visitDates(today: string, oldest: string) {
   return dates;
 }
 
-function LogForm({ visible, onNewVisit, draft, setDraft }: {
-  visible: boolean; onNewVisit: () => void; draft: boolean; setDraft: (draft: boolean) => void;
+function ReceiptImpact({ date, start, end }: { date: string; start: string; end: string }) {
+  const [slots, setSlots] = useState<ReturnType<typeof coverageImpact>>([]);
+  useEffect(() => {
+    // Fetch public intervals separately so a failed or slow lookup never delays Undo.
+    const controller = new AbortController();
+    fetch("/api/days?days=1", { cache: "no-store", signal: controller.signal })
+      .then(res => res.ok ? res.json() : Promise.reject())
+      .then((data: DaysResponse) => {
+        if (controller.signal.aborted || data.today !== date) return;
+        const entries = data.days.find(day => day.date === date)?.entries ?? [];
+        const published = entries.map(entry => ({ start: minutes(entry.start), end: minutes(entry.end) }));
+        setSlots(coverageImpact(date, published, { start: minutes(start), end: minutes(end) }));
+      })
+      .catch(() => { /* Keep the general thank-you when coverage is unavailable. */ });
+    return () => controller.abort();
+  }, [date, start, end]);
+
+  const reached = slots.some(slot => slot.reached);
+  const partial = slots.length === 1 && slots[0].minutes < COVERAGE_GOAL;
+  return (
+    <div className="receipt-impact" role="status">
+      {slots.length === 0 && <strong>Thanks for counting!</strong>}
+      {slots.map(slot => (
+        <strong key={slot.hour}>
+          {slot.minutes >= COVERAGE_GOAL
+            ? `${hourLabel(slot.hour)} is ${slot.reached ? "now " : ""}covered`
+            : `${partial ? "" : hourLabel(slot.hour) + " · "}${slot.minutes} of ${COVERAGE_GOAL} minutes covered`}
+        </strong>
+      ))}
+      <span>{!slots.length ? "Your report helps us understand how people use the park."
+        : reached ? `Thanks! Your visit helped reach the ${COVERAGE_GOAL}-minute goal.`
+        : partial ? `Thanks for helping cover ${hourLabel(slots[0].hour)}.`
+        : "Thanks for helping us count today."}</span>
+    </div>
+  );
+}
+
+function LogForm({ view, onNewVisit, draft, setDraft }: {
+  view: keyof typeof viewNames; onNewVisit: () => void; draft: boolean; setDraft: (draft: boolean) => void;
 }) {
+  const visible = view === "log";
   const [init] = useState(() => {
     const now = new Date();
-    return { ...visitTimes(now), oldest: oldestVisitDate(now) };
+    return { ...visitTimes(now), oldest: oldestVisitDate(now), now };
   });
+  const [clock, setClock] = useState(init.now);
+  const shortcuts = useMemo(() => [15, 30, 60].map(duration => ({
+    duration, range: recentVisit(clock, duration),
+  })), [clock]);
   const [today, setToday] = useState(init.date);
   const [oldest, setOldest] = useState(init.oldest);
   const [date, setDate] = useState(init.date);
@@ -228,6 +274,7 @@ function LogForm({ visible, onNewVisit, draft, setDraft }: {
       }
       const now = new Date();
       const current = visitTimes(now);
+      setClock(now);
       setOldest(oldestVisitDate(now));
       if (current.date === today) return;
       setToday(current.date);
@@ -285,7 +332,10 @@ function LogForm({ visible, onNewVisit, draft, setDraft }: {
 
   useEffect(() => {
     if (saved && currentView() === "log") {
-      receipt.current?.closest("section")?.scrollIntoView({ block: "center" });
+      const card = receipt.current?.closest("section");
+      // A tall receipt can push the focused heading above the viewport when centered.
+      const height = window.visualViewport?.height ?? window.innerHeight;
+      card?.scrollIntoView({ block: card.getBoundingClientRect().height > height ? "start" : "center" });
       receipt.current?.focus({ preventScroll: true });
     }
   }, [saved]);
@@ -477,24 +527,34 @@ function LogForm({ visible, onNewVisit, draft, setDraft }: {
   };
 
   if (saved || status === "done") {
+    const showCoverage = !testVisit && date === today && minutes(start) < COVERAGE_END * 60 && minutes(end) > COVERAGE_START * 60;
     return (
-      <section className="card message visit-receipt" hidden={!visible}>
-        <div className="badge"><Icon name="check" size={30} /></div>
-        <h2 ref={receipt} tabIndex={-1}>{testVisit ? "Test visit saved" : "Count saved"}</h2>
-        {status === "done" && undoError && <p role="alert">{undoError}</p>}
-        <p>{fmtDate(date, { month: "long", day: "numeric" })} · {fmtRange(start, end)}</p>
-        <p className="receipt">{plural(people, "person", "people")} · {withDogs} with dogs · {plural(dogs, "dog")}</p>
-        {testVisit && <p>Only organizers can see this visit. It won’t appear in Past Days.</p>}
-        {photos.files.length > 0 && (
-          <p>{plural(photos.files.length, "photo")} {photos.shared && !testVisit ? "shared in Past Days" : "saved for organizers only"}</p>
+      <>
+        {showCoverage && saved && view === "coverage" && (
+          <p className="coverage-pending" role="status">Your count will appear here when the Undo window closes.</p>
         )}
-        <button className="btn primary" disabled={status === "undoing"} onClick={() => { trackAction("visit_again"); onNewVisit(); }}>Log another visit</button>
-        <a className="btn" href="#past" onClick={() => trackAction("past_open")}>See past days</a>
-        {saved && undoWindow && (
-          <SaveToast windowInfo={undoWindow} testVisit={testVisit} onUndo={undoSave}
-            busy={status === "undoing"} error={undoError} />
-        )}
-      </section>
+        <section className="card message visit-receipt" hidden={!visible}>
+          <div className="badge"><Icon name="check" size={30} /></div>
+          <h2 ref={receipt} tabIndex={-1}>{testVisit ? "Test visit saved" : "Count saved"}</h2>
+          {status === "done" && undoError && <p role="alert">{undoError}</p>}
+          <p>{fmtDate(date, { month: "long", day: "numeric" })} · {fmtRange(start, end)}</p>
+          <p className="receipt">{plural(people, "person", "people")} · {withDogs} with dogs · {plural(dogs, "dog")}</p>
+          {testVisit && <p>Only organizers can see this visit. It won’t appear in Past Days.</p>}
+          {photos.files.length > 0 && (
+            <p>{plural(photos.files.length, "photo")} {photos.shared && !testVisit ? "shared in Past Days" : "saved for organizers only"}</p>
+          )}
+          {showCoverage && <>
+            <ReceiptImpact date={date} start={start} end={end} />
+            <a className="btn primary" href="#coverage" onClick={() => trackAction("coverage_open")}>See today’s coverage</a>
+          </>}
+          <button className={showCoverage ? "btn" : "btn primary"} disabled={status === "undoing"} onClick={() => { trackAction("visit_again"); onNewVisit(); }}>Log another visit</button>
+          {!showCoverage && <a className="btn" href="#past" onClick={() => trackAction("past_open")}>See past days</a>}
+          {saved && undoWindow && (
+            <SaveToast windowInfo={undoWindow} testVisit={testVisit} onUndo={undoSave}
+              busy={status === "undoing"} error={undoError} />
+          )}
+        </section>
+      </>
     );
   }
 
@@ -549,6 +609,28 @@ function LogForm({ visible, onNewVisit, draft, setDraft }: {
               onChange={next => { edit(); setStart(next); }} />
             <TimePicker name="end" label="To" value={end} date={date} invalid={fieldError("end")}
               onChange={next => { edit(); setEnd(next); }} />
+            {date === today && (
+              <section className="quick-durations" role="group" aria-label="Set a visit ending at the last five-minute mark">
+                <span aria-hidden="true">Last</span>
+                {shortcuts.map(({ duration, range }) => (
+                  <button key={duration} type="button" disabled={!range}
+                    aria-label={`Last ${duration} minutes`}
+                    aria-pressed={range?.start === start && range.end === end}
+                    onClick={() => {
+                      const now = new Date();
+                      const next = recentVisit(now, duration);
+                      if (!next || next.date !== date) return;
+                      edit();
+                      setClock(now);
+                      setStart(next.start);
+                      setEnd(next.end);
+                    }}>
+                    {duration} min
+                  </button>
+                ))}
+                <span className="sr-only" role="status">{fmtRange(start, end)}</span>
+              </section>
+            )}
             {date <= oldest && !error && <p className="time-hint">{VISIT_AGE_MESSAGE}</p>}
             {date === today && end <= start && !error && (
               <p className="time-hint" role="status">When you finish counting, open “To” and tap Now.</p>
@@ -558,7 +640,7 @@ function LogForm({ visible, onNewVisit, draft, setDraft }: {
           <section className="tally">
             <header>
               <h2>Who did you see?</h2>
-              <p className="hint" id="tally-hint">Count everyone already here and everyone who passes through. Include yourself.</p>
+              <p className="hint" id="tally-hint">Count everyone already here <em>and everyone who passes through</em>. Include yourself.</p>
             </header>
             {counterFields.map(field => (
               <Counter key={field.name} {...field} counts={counts} onChange={updateCount}
@@ -710,7 +792,7 @@ function SaveToast({ windowInfo, testVisit, onUndo, busy, error }: {
 
   function close() {
     flushSync(() => setDismissed(true));
-    inlineUndo.current?.focus({ preventScroll: true });
+    inlineUndo.current?.focus();
   }
 
   useEffect(() => {

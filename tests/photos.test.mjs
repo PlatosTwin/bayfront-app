@@ -1435,3 +1435,34 @@ test("public coverage shows only elapsed Pacific minutes from today's final, non
   t.mock.timers.setTime(Date.parse("2041-06-16T07:00:00Z"));
   assert.deepEqual(await get(), { today: "2041-06-16", minute: 0, hours });
 });
+
+test("quick durations use the latest Pacific five-minute mark and never shorten a visit", async () => {
+  const { recentVisit, visitCheck } = await import("../lib/park.ts");
+  const now = new Date("2026-12-21T22:09:59Z");
+  for (const [duration, start] of [[15, "13:50"], [30, "13:35"], [60, "13:05"]]) {
+    const visit = recentVisit(now, duration);
+    assert.deepEqual(visit, { date: "2026-12-21", start, end: "14:05" });
+    assert.deepEqual(visitCheck(visit.date, start, visit.end, now), { duration });
+  }
+  const early = new Date("2026-12-21T08:19:59Z");
+  assert.equal(recentVisit(early, 30), null);
+  assert.equal(recentVisit(early, 15).start, "00:00");
+  assert.equal(recentVisit(new Date("2026-03-08T10:12:00Z"), 30).start, "01:40");
+  assert.equal(recentVisit(new Date("2026-11-01T09:45:00Z"), 15), null);
+  assert.equal(recentVisit(new Date("2026-11-01T10:05:00Z"), 30), null);
+});
+
+test("receipt credits distinct minutes only and identifies newly covered hours", async () => {
+  const { coverageImpact } = await import("../lib/coverage.ts");
+  const impact = (published, visit) => coverageImpact("2026-12-21", published, visit);
+  const first = { start: 840, end: 850 };
+  assert.deepEqual(impact([first], first), [{ hour: 14, minutes: 10, reached: false }]);
+  assert.deepEqual(impact([first], { start: 845, end: 855 }), [{ hour: 14, minutes: 15, reached: true }]);
+  assert.deepEqual(impact([{ start: 840, end: 860 }], first), [{ hour: 14, minutes: 20, reached: false }]);
+  assert.deepEqual(impact([], { start: 830, end: 900 }), [
+    { hour: 13, minutes: 10, reached: false }, { hour: 14, minutes: 60, reached: true },
+  ]);
+  assert.deepEqual(impact([], { start: 450, end: 480 }), []);
+  assert.deepEqual(impact([], { start: 1020, end: 1050 }), []);
+  assert.deepEqual(impact([], { start: 1010, end: 1030 }), [{ hour: 16, minutes: 10, reached: false }]);
+});

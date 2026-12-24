@@ -127,13 +127,23 @@ function timeOfDay(minutes: number) {
 }
 
 /** Use the most recent five-minute mark so Now never suggests a future visit. */
-export function visitTimes(now = new Date()) {
+export function visitTimes(now = new Date(), duration = 30) {
   const date = parkToday(now);
   const [hour, minute] = parkClock.format(now).split(":").map(Number);
   const end = timeOfDay(hour * 60 + minute - minute % VISIT_STEP_MINUTES);
-  const from = new Date(parkTimestamp(date, end) - 30 * 60_000);
+  const from = new Date(parkTimestamp(date, end) - duration * 60_000);
   const start = parkToday(from) === date ? parkClock.format(from) : "00:00";
   return { date, start, end };
+}
+
+// A shortcut must represent the full interval on one Pacific date. The form
+// can't express a visit across midnight or distinguish repeated fall-back times.
+export function recentVisit(now: Date, duration: number) {
+  const visit = visitTimes(now, duration);
+  const { date, start, end } = visit;
+  if (start >= end || visitDuration(date, start, end) !== duration) return null;
+  if (now.getTime() - parkTimestamp(date, end) >= VISIT_STEP_MINUTES * 60_000) return null;
+  return visit;
 }
 
 export function addDays(date: string, n: number) {
