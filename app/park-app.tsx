@@ -65,6 +65,7 @@ export default function ParkApp({ buildVersion }: { buildVersion: string }) {
   }, []);
   const newVisit = useCallback(() => {
     if (currentView() === "log") main.current?.focus({ preventScroll: true });
+    updateDraft(false);
     setVisit(key => key + 1);
   }, []);
 
@@ -256,13 +257,12 @@ function LogForm({ visible, onNewVisit, draft, setDraft }: {
 
   useEffect(() => () => locationRequest.current?.abort(), []);
 
-  // Only the receipt changes on expiry. The server has already saved the visit.
+  // The receipt is already visible. Expiry only retires Undo.
   useEffect(() => {
     if (!undoWindow || status !== "saved" || undoError) return;
     function finish() {
       setStatus("done");
       setDraft(false);
-      if (currentView() === "log") window.scrollTo(0, 0);
     }
     const remaining = undoWindow.deadline - Date.now();
     const timer = window.setTimeout(finish, Math.max(0, remaining));
@@ -284,8 +284,11 @@ function LogForm({ visible, onNewVisit, draft, setDraft }: {
   }, [status, visible]);
 
   useEffect(() => {
-    if (status === "done" && currentView() === "log") receipt.current?.focus({ preventScroll: true });
-  }, [status]);
+    if (saved && currentView() === "log") {
+      receipt.current?.closest("section")?.scrollIntoView({ block: "center" });
+      receipt.current?.focus({ preventScroll: true });
+    }
+  }, [saved]);
 
   useEffect(() => {
     if (panel) {
@@ -473,20 +476,24 @@ function LogForm({ visible, onNewVisit, draft, setDraft }: {
     }
   };
 
-  if (status === "done") {
+  if (saved || status === "done") {
     return (
-      <section className="card message" hidden={!visible}>
+      <section className="card message visit-receipt" hidden={!visible}>
         <div className="badge"><Icon name="check" size={30} /></div>
         <h2 ref={receipt} tabIndex={-1}>{testVisit ? "Test visit saved" : "Count saved"}</h2>
-        {undoError && <p role="alert">{undoError}</p>}
+        {status === "done" && undoError && <p role="alert">{undoError}</p>}
         <p>{fmtDate(date, { month: "long", day: "numeric" })} · {fmtRange(start, end)}</p>
         <p className="receipt">{plural(people, "person", "people")} · {withDogs} with dogs · {plural(dogs, "dog")}</p>
         {testVisit && <p>Only organizers can see this visit. It won’t appear in Past Days.</p>}
         {photos.files.length > 0 && (
           <p>{plural(photos.files.length, "photo")} {photos.shared && !testVisit ? "shared in Past Days" : "saved for organizers only"}</p>
         )}
-        <button className="btn primary" onClick={() => { trackAction("visit_again"); onNewVisit(); }}>Log another visit</button>
+        <button className="btn primary" disabled={status === "undoing"} onClick={() => { trackAction("visit_again"); onNewVisit(); }}>Log another visit</button>
         <a className="btn" href="#past" onClick={() => trackAction("past_open")}>See past days</a>
+        {saved && undoWindow && (
+          <SaveToast windowInfo={undoWindow} testVisit={testVisit} onUndo={undoSave}
+            busy={status === "undoing"} error={undoError} />
+        )}
       </section>
     );
   }
@@ -518,12 +525,11 @@ function LogForm({ visible, onNewVisit, draft, setDraft }: {
   const problem = <p className="error" role="alert" id="error">{error?.message}</p>;
 
   const saveLabel = photos.busy ? "Preparing photos…" : sending ? "Saving…"
-    : saved ? `${plural(people, "person", "people")} · ${plural(dogs, "dog")}`
     : loc.kind === "asking" ? "Save without location" : testVisit ? "Save test visit" : "Save count";
   const form = (
     <form id="log-form" hidden={!visible} onSubmit={submit} onClick={resumeLocation} onChange={e => { edit(); resumeLocation(e); }} noValidate>
       <span className="sr-only" role="status">{sending ? "Saving count…" : ""}</span>
-      <fieldset disabled={saved || sending} className="stack">
+      <fieldset disabled={sending} className="stack">
         <div className="card visit">
           <section className="when" aria-label="Visit date and time">
             <label className="picker date">
@@ -681,9 +687,6 @@ function LogForm({ visible, onNewVisit, draft, setDraft }: {
           </button>
         </div>
       </dialog>
-      {saved && undoWindow && (
-        <SaveToast windowInfo={undoWindow} testVisit={testVisit} onUndo={undoSave} busy={status === "undoing"} error={undoError} />
-      )}
     </>
   );
 }
@@ -691,12 +694,13 @@ function LogForm({ visible, onNewVisit, draft, setDraft }: {
 function SaveToast({ windowInfo, testVisit, onUndo, busy, error }: {
   windowInfo: UndoWindow; testVisit: boolean; onUndo: () => void; busy: boolean; error: string;
 }) {
-  const undoButton = useRef<HTMLButtonElement>(null);
+  const toast = useRef<HTMLDivElement>(null);
+  const [dismissed, setDismissed] = useState(false);
+  const inlineUndo = useRef<HTMLButtonElement>(null);
   const { duration, deadline } = windowInfo;
   const [seconds, setSeconds] = useState(Math.ceil(duration / 1000));
 
   useEffect(() => {
-    undoButton.current?.focus({ preventScroll: true });
     if (busy || error) return;
     const timer = window.setInterval(() => {
       setSeconds(Math.max(0, Math.ceil((deadline - Date.now()) / 1000)));
@@ -704,8 +708,37 @@ function SaveToast({ windowInfo, testVisit, onUndo, busy, error }: {
     return () => window.clearInterval(timer);
   }, [deadline, busy, error]);
 
+  function close() {
+    flushSync(() => setDismissed(true));
+    inlineUndo.current?.focus({ preventScroll: true });
+  }
+
+  useEffect(() => {
+    if (dismissed) return;
+    function outside(event: MouseEvent) {
+      // Let the same click reach the chosen receipt action.
+      if (!toast.current?.contains(event.target as Node)) setDismissed(true);
+    }
+    function escape(event: KeyboardEvent) {
+      if (event.key === "Escape" && toast.current?.getClientRects().length) close();
+    }
+    document.addEventListener("click", outside, true);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("click", outside, true);
+      document.removeEventListener("keydown", escape);
+    };
+  }, [dismissed]);
+
+  if (dismissed) return <>
+    {error && <p role="alert">{error}</p>}
+    <button ref={inlineUndo} className="btn" type="button" disabled={busy} onClick={onUndo}>
+      {busy ? "Undoing…" : error ? "Retry Undo" : <>Undo<span aria-hidden="true"> · {seconds}s</span></>}
+    </button>
+  </>;
+
   return (
-    <div className="save-toast">
+    <div className="save-toast" ref={toast}>
       <div className="save-toast-content">
         <div id="save-toast-message">
           {error ? <p role="alert">{error}</p> : busy ? <p role="status">Undoing…</p> : (
@@ -716,8 +749,11 @@ function SaveToast({ windowInfo, testVisit, onUndo, busy, error }: {
             </>
           )}
         </div>
-        <button ref={undoButton} type="button" className="btn" onClick={onUndo} disabled={busy} aria-describedby="save-toast-message">
+        <button type="button" className="btn" onClick={onUndo} disabled={busy} aria-describedby="save-toast-message">
           {busy ? <span className="spinner" aria-label="Undoing" /> : error ? "Retry" : "Undo"}
+        </button>
+        <button type="button" className="toast-close" onClick={close} aria-label="Dismiss save notification">
+          <Icon name="close" size={18} />
         </button>
       </div>
       <div className="save-toast-track" aria-hidden="true" hidden={busy || !!error}>
