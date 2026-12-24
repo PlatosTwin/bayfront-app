@@ -126,30 +126,29 @@ export default function ParkApp({ buildVersion }: { buildVersion: string }) {
           )}
         </main>
         <p className="privacy-note"><Icon name="lock" size={15} /> Notes, contact info, and coordinates stay private.</p>
-        <footer className="foot">
-          <div className="foot-links">
-            <a href="https://www.savebayfrontdogpark.org/" target="_blank" rel="noopener noreferrer"
-              aria-label="Save Bayfront Dog Park (opens in a new tab)" onClick={() => trackAction("park_link")}>
-              Save Bayfront Dog Park <Icon name="external" size={15} />
-            </a>
-            <span aria-hidden="true" />
-            <Feedback />
-          </div>
-          <div className="foot-links">
-            <a className="github-link" href="https://github.com/PlatosTwin/bayfront-app"
-              target="_blank" rel="noopener noreferrer" title="View source on GitHub"
-              aria-label="View Bayfront Park Count on GitHub (opens in a new tab)"
-              onClick={() => trackAction("github_link")}>
-              <Icon name="github" size={18} />
-            </a>
-            <span aria-hidden="true" />
-            <Link href="/admin" prefetch={false} className="admin-link"
-              onClick={() => trackAction("admin_link")}>Admin</Link>
-            <span aria-hidden="true" />
-            <small className="build-version">Build {buildVersion}</small>
-          </div>
-        </footer>
       </div>
+      <footer className="foot">
+        <div className="foot-links">
+          <a href="https://www.savebayfrontdogpark.org/" target="_blank" rel="noopener noreferrer"
+            aria-label="Save Bayfront Dog Park (opens in a new tab)" onClick={() => trackAction("park_link")}>
+            Save Bayfront Dog Park <Icon name="external" size={15} />
+          </a>
+          <Feedback />
+        </div>
+        <div className="foot-links foot-meta">
+          <a className="github-link" href="https://github.com/PlatosTwin/bayfront-app"
+            target="_blank" rel="noopener noreferrer" title="View source on GitHub"
+            aria-label="View Bayfront Park Count on GitHub (opens in a new tab)"
+            onClick={() => trackAction("github_link")}>
+            <Icon name="github" size={15} />
+          </a>
+          <span aria-hidden="true" />
+          <Link href="/admin" prefetch={false} className="admin-link"
+            onClick={() => trackAction("admin_link")}>Admin</Link>
+          <span aria-hidden="true" />
+          <small className="build-version">Build {buildVersion}</small>
+        </div>
+      </footer>
     </>
   );
 }

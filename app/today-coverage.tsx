@@ -34,46 +34,69 @@ function CoverageHint({ slot }: { slot: Slot }) {
   </a>;
 }
 
-function CoverageBoard({ data }: { data: DailyCoverage }) {
+function CoverageSkeleton() {
+  // Reserve the same space as the live board without guessing any report counts.
+  const [hour] = useState(() => Math.floor(minutes(parkClock.format(new Date())) / 60));
+  return <>
+    <span className="sr-only" role="status">Loading today’s coverage…</span>
+    <div aria-hidden="true">
+      <div className="coverage-date skeleton"><span className="coverage-bar" /><span className="coverage-bar" /></div>
+      <div className="coverage-bar coverage-summary skeleton" />
+      {hour > COVERAGE_START && <div className="coverage-progress skeleton"><span /></div>}
+    </div>
+    <CoverageGoal />
+    <ul aria-hidden="true">
+      {Array.from({ length: COVERAGE_END - COVERAGE_START }, (_, i) => {
+        const slot = COVERAGE_START + i;
+        return <li key={slot} className={slot === hour ? "loading-hour" : undefined}>
+          <span>{hourLabel(slot)}</span>
+          <span className="coverage-bar skeleton" />
+        </li>;
+      })}
+    </ul>
+  </>;
+}
+
+function CoverageGoal() {
+  return <p>An hour is covered after {COVERAGE_GOAL} minutes of observation. Overlapping minutes count once.</p>;
+}
+
+function CoverageResults({ data }: { data: DailyCoverage }) {
   const hour = Math.floor(data.minute / 60);
   const completed = data.hours.filter(slot => slot.hour < hour);
   const covered = completed.filter(slot => slot.minutes >= COVERAGE_GOAL).length;
   const date = new Date(data.today + "T12:00:00").toLocaleDateString("en-US", {
     weekday: "long", month: "short", day: "numeric",
   });
-  return <div className="stack">
-    <section className="card coverage-board" aria-labelledby="coverage-title">
-      <h2 id="coverage-title">Today’s coverage</h2>
-      <div className="coverage-date"><time dateTime={data.today}>{date}</time>
-        <span>{fmtTime(`${hour}:${data.minute % 60}`)} PT</span>
+  return <>
+    <div className="coverage-date"><time dateTime={data.today}>{date}</time>
+      <span>{fmtTime(`${hour}:${data.minute % 60}`)} PT</span>
+    </div>
+    {completed.length ? <>
+      <strong>{covered} of {completed.length} completed {completed.length === 1 ? "hour" : "hours"} covered</strong>
+      <div className="coverage-progress" aria-hidden="true">
+        {completed.map(slot => <span key={slot.hour} data-covered={slot.minutes >= COVERAGE_GOAL} />)}
       </div>
-      {completed.length ? <>
-        <strong>{covered} of {completed.length} completed {completed.length === 1 ? "hour" : "hours"} covered</strong>
-        <div className="coverage-progress" aria-hidden="true">
-          {completed.map(slot => <span key={slot.hour} data-covered={slot.minutes >= COVERAGE_GOAL} />)}
-        </div>
-      </> : <strong>{hour < COVERAGE_START ? "Counting starts at 8 AM." : "The first hour is in progress."}</strong>}
-      <p>An hour is covered after {COVERAGE_GOAL} minutes of observation. Overlapping minutes count once.</p>
-      <ul role="list">
-        {data.hours.map(slot => {
-          const now = slot.hour === hour;
-          const future = slot.hour > hour;
-          const full = slot.minutes >= COVERAGE_GOAL;
-          const state = future ? "future" : full ? "covered" : slot.minutes || now ? "needed" : "missing";
-          return <li key={slot.hour} data-state={state} aria-current={now ? "time" : undefined}>
-            <span>{hourLabel(slot.hour)}{now && " · Now"}</span>
-            <span>
-              <Icon name={full ? "covered" : state === "missing" ? "unreported" : "clock"} size={17} />
-              {future ? "Upcoming" : full ? reports(slot.reports)
-                : slot.minutes ? `${reports(slot.reports)} · ${slot.minutes} min` : now ? "Count needed" : "No reports"}
-              {full && <span className={now ? undefined : "sr-only"}> · Covered</span>}
-            </span>
-          </li>;
-        })}
-      </ul>
-    </section>
-    <a className="btn primary" href="#log" onClick={() => trackAction("log_open")}>Log a visit</a>
-  </div>;
+    </> : <strong>{hour < COVERAGE_START ? "Counting starts at 8 AM." : "The first hour is in progress."}</strong>}
+    <CoverageGoal />
+    <ul role="list">
+      {data.hours.map(slot => {
+        const now = slot.hour === hour;
+        const future = slot.hour > hour;
+        const full = slot.minutes >= COVERAGE_GOAL;
+        const state = future ? "future" : full ? "covered" : slot.minutes || now ? "needed" : "missing";
+        return <li key={slot.hour} data-state={state} aria-current={now ? "time" : undefined}>
+          <span>{hourLabel(slot.hour)}{now && " · Now"}</span>
+          <span>
+            <Icon name={full ? "covered" : state === "missing" ? "unreported" : "clock"} size={17} />
+            {future ? "Upcoming" : full ? reports(slot.reports)
+              : slot.minutes ? `${reports(slot.reports)} · ${slot.minutes} min` : now ? "Count needed" : "No reports"}
+            {full && <span className={now ? undefined : "sr-only"}> · Covered</span>}
+          </span>
+        </li>;
+      })}
+    </ul>
+  </>;
 }
 
 function withinHours(minute: number) {
@@ -145,11 +168,14 @@ export default function TodayCoverage({ hint = false }: { hint?: boolean }) {
     <h2 role="alert">Couldn’t load today’s coverage.</h2>
     <button className="btn primary" onClick={() => { setFailed(false); setData(null); setAttempt(n => n + 1); }}>Try again</button>
   </section>;
-  if (!data) {
-    if (!hint) return <p className="card hint" role="status">Loading today’s coverage…</p>;
-    return reserveSpace ? <div className="coverage-placeholder" aria-hidden="true" /> : null;
-  }
-  if (!hint) return <CoverageBoard data={data} />;
+  if (!hint) return <div className="stack">
+    <section className="card coverage-board" aria-labelledby="coverage-title">
+      <h2 id="coverage-title">Today’s coverage</h2>
+      {data ? <CoverageResults data={data} /> : <CoverageSkeleton />}
+    </section>
+    <a className="btn primary" href="#log" onClick={() => trackAction("log_open")}>Log a visit</a>
+  </div>;
+  if (!data) return reserveSpace ? <div className="coverage-placeholder" aria-hidden="true" /> : null;
   const current = data.hours.find(slot => slot.hour === Math.floor(data.minute / 60));
   return current ? <CoverageHint slot={current} /> : null;
 }
