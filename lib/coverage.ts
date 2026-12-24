@@ -8,6 +8,17 @@ export type DailyCoverage = {
   hours: { hour: number; reports: number; minutes: number }[];
 };
 
+export function coveragePrompt(observed: number, minute: number) {
+  const needed = COVERAGE_GOAL - observed;
+  if (needed <= 0) return "Another count is always welcome.";
+  // The clock reports whole minutes, so the current minute is already in progress.
+  if (needed >= 60 - minute % 60) {
+    return observed ? `${observed} min covered. Short counts help, too.` : "Even a short count helps.";
+  }
+  if (!observed) return "At the park now? Your count would help.";
+  return `${observed} min covered. Another ${needed} min would help.`;
+}
+
 // All times are Pacific minutes since midnight. Count each report in every
 // hour it touches, but mark each observed minute only once.
 export function dailyCoverage(today: string, minute: number, visits: { start: number; end: number }[]): DailyCoverage {

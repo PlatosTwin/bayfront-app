@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { historyRefreshKey, trackAction } from "@/lib/browser-visit";
 import { reportClientIssue } from "@/lib/client-errors";
-import { COVERAGE_END, COVERAGE_GOAL, COVERAGE_START, type DailyCoverage } from "@/lib/coverage";
+import { COVERAGE_END, COVERAGE_GOAL, COVERAGE_START, coveragePrompt, type DailyCoverage } from "@/lib/coverage";
 import { parkClock } from "@/lib/park";
 import { fmtTime, minutes } from "@/lib/visit-time";
 import { Icon } from "./icons";
@@ -18,16 +18,13 @@ function reports(n: number) {
   return n === 1 ? "1 report" : `${n} reports`;
 }
 
-function CoverageHint({ slot }: { slot: Slot }) {
-  const remaining = COVERAGE_GOAL - slot.minutes;
-  const covered = remaining <= 0;
+function CoverageHint({ slot, minute }: { slot: Slot; minute: number }) {
+  const covered = slot.minutes >= COVERAGE_GOAL;
   return <a className="coverage-hint" data-covered={covered} href="#coverage" onClick={() => trackAction("coverage_open")}>
     <Icon name={covered ? "covered" : "clock"} size={25} />
     <span>
       <strong>{slot.reports ? reports(slot.reports) : "No reports yet"} for {hourLabel(slot.hour)}</strong>
-      {covered ? "Another count is always welcome."
-        : !slot.reports ? "At the park now? Your count would help."
-        : `${slot.minutes} min covered. Another ${remaining} min would help.`}
+      {coveragePrompt(slot.minutes, minute)}
     </span>
     <span className="sr-only">See today’s coverage</span>
     <Icon name="down" size={17} />
@@ -177,5 +174,5 @@ export default function TodayCoverage({ hint = false }: { hint?: boolean }) {
   </div>;
   if (!data) return reserveSpace ? <div className="coverage-placeholder" aria-hidden="true" /> : null;
   const current = data.hours.find(slot => slot.hour === Math.floor(data.minute / 60));
-  return current ? <CoverageHint slot={current} /> : null;
+  return current ? <CoverageHint slot={current} minute={data.minute} /> : null;
 }

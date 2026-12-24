@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { flushSync } from "react-dom";
 import { changeCount, countRange, startCountHold, type CountName, type Counts } from "@/lib/counter";
 import { locate, type LocationResult } from "@/lib/locate";
 import Link from "next/link";
@@ -179,6 +180,7 @@ function LogForm({ visible, onNewVisit, draft, setDraft }: {
   const [countHint, setCountHint] = useState("");
   const [stepped, setStepped] = useState<CountName | null>(null);
   const [notes, setNotes] = useState("");
+  const notesField = useRef<HTMLTextAreaElement>(null);
   const notesBefore = useRef("");
   const [panel, setPanel] = useState<"notes" | "contact" | null>(null);
   const testVisit = notes.includes(TEST_VISIT_MARKER);
@@ -498,7 +500,13 @@ function LogForm({ visible, onNewVisit, draft, setDraft }: {
   const togglePanel = (name: "notes" | "contact") => {
     if (panel && panel !== name) trackAction(`${panel}_close`);
     trackAction(panel === name ? `${name}_close` : `${name}_open`);
-    setPanel(panel === name ? null : name);
+    if (name === "notes" && panel !== "notes") {
+      // Reveal and focus during the same tap so iOS can open the keyboard.
+      flushSync(() => setPanel("notes"));
+      notesField.current?.focus();
+    } else {
+      setPanel(panel === name ? null : name);
+    }
   };
   const updateCount = (name: CountName, value: React.SetStateAction<number>, hint = "") => {
     edit();
@@ -552,7 +560,10 @@ function LogForm({ visible, onNewVisit, draft, setDraft }: {
             ))}
             <p id="count-help" className="count-help" role="status">
               <Icon name={countHint ? "message" : "keyboard"} size={17} />
-              {countHint || "Tap a number to type, or hold + or −."}
+              {countHint || <>
+                <span aria-hidden="true">Tap to type · Hold +/− to repeat</span>
+                <span className="sr-only">Tap a number to type. Hold plus or minus to repeat.</span>
+              </>}
             </p>
             <span className="sr-only" role="status" aria-atomic="true">
               {stepped && `${counterFields.find(field => field.name === stepped)?.label} ${counts[stepped]}`}
@@ -580,7 +591,7 @@ function LogForm({ visible, onNewVisit, draft, setDraft }: {
           <div className="contact" id="visit-notes" hidden={panel !== "notes"}>
             <label className="field">
               What did you notice?
-              <textarea name="notes" rows={3} value={notes}
+              <textarea ref={notesField} name="notes" rows={3} value={notes}
                 onFocus={() => { notesBefore.current = notes; }}
                 onBlur={() => { if (notes.trim() && notes !== notesBefore.current) trackAction("notes_written"); }}
                 onChange={e => {

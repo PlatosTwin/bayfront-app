@@ -1394,6 +1394,18 @@ test("coverage counts distinct observation minutes and reports across hourly bou
   ]);
 });
 
+test("coverage prompts only request minutes that still fit before the hour ends", async () => {
+  const { coveragePrompt } = await import("../lib/coverage.ts");
+  const two = 14 * 60;
+  assert.match(coveragePrompt(5, two + 49), /Another 10 min/);
+  assert.match(coveragePrompt(5, two + 50), /Short counts/);
+  assert.equal(coveragePrompt(5, two + 55), "5 min covered. Short counts help, too.");
+  assert.match(coveragePrompt(0, two + 59), /short count/);
+  assert.match(coveragePrompt(0, two + 60), /At the park now/);
+  assert.match(coveragePrompt(14, 16 * 60 + 59), /Short counts/);
+  assert.match(coveragePrompt(15, 16 * 60 + 59), /always welcome/);
+});
+
 test("public coverage shows only elapsed Pacific minutes from today's final, non-test reports", async t => {
   const today = "2041-06-15";
   t.mock.timers.enable({ apis: ["Date"], now: Date.parse(today + "T14:59:00Z") });
