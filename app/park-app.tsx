@@ -103,9 +103,7 @@ export default function ParkApp() {
           {view === null ? <Loading /> : (
             <>
               {/* Keep the opening time and unfinished report intact across tab changes. */}
-              <div hidden={view === "past"}>
-                <LogForm key={visit} onNewVisit={newVisit} draft={draft} setDraft={setDraft} />
-              </div>
+              <LogForm key={visit} visible={view === "log"} onNewVisit={newVisit} draft={draft} setDraft={setDraft} />
               {/* Refresh history if a pending save finishes while it is open. */}
               {view === "past" && (
                 <div className="stack history">
@@ -144,9 +142,10 @@ export default function ParkApp() {
 }
 
 type FormError = { field?: string; message: string };
+const undoWindowMs = 10_000;
 
-function LogForm({ onNewVisit, draft, setDraft }: {
-  onNewVisit: () => void; draft: boolean; setDraft: (draft: boolean) => void;
+function LogForm({ visible, onNewVisit, draft, setDraft }: {
+  visible: boolean; onNewVisit: () => void; draft: boolean; setDraft: (draft: boolean) => void;
 }) {
   const [init] = useState(visitTimes);
   const [today, setToday] = useState(init.date);
@@ -174,15 +173,20 @@ function LogForm({ onNewVisit, draft, setDraft }: {
   const shareAgain = useRef(last.location);
   const locationRequest = useRef<AbortController | null>(null);
   const locationNotice = useRef<HTMLDivElement>(null);
-  const [status, setStatus] = useState<"idle" | "sending" | "done">("idle");
+  const [status, setStatus] = useState<"idle" | "pending" | "sending" | "done">("idle");
   const [error, setError] = useState<FormError | null>(null);
   const receipt = useRef<HTMLHeadingElement>(null);
+  const undoButton = useRef<HTMLButtonElement>(null);
+  const saveButton = useRef<HTMLButtonElement>(null);
+  const saveTimer = useRef<number | null>(null);
+  const restoreSaveFocus = useRef(false);
+  const pending = status === "pending";
   const sending = status === "sending";
   const expired = date < addDays(today, -LIMITS.daysBack);
 
   // A phone may reopen this tab the next day. Keep any edited visit intact.
   useEffect(() => {
-    if (status === "sending") return;
+    if (status === "pending" || status === "sending") return;
     function refresh() {
       if (document.hidden) return;
       if (status === "done") {
@@ -215,6 +219,21 @@ function LogForm({ onNewVisit, draft, setDraft }: {
   }, [draft, status, today, onNewVisit]);
 
   useEffect(() => () => locationRequest.current?.abort(), []);
+
+  useEffect(() => () => {
+    if (saveTimer.current !== null) window.clearTimeout(saveTimer.current);
+  }, []);
+
+  useEffect(() => {
+    if (pending) undoButton.current?.focus({ preventScroll: true });
+  }, [pending]);
+
+  useEffect(() => {
+    if (visible && status === "idle" && restoreSaveFocus.current) {
+      restoreSaveFocus.current = false;
+      saveButton.current?.focus();
+    }
+  }, [status, visible]);
 
   useEffect(() => {
     if (status === "done" && currentView() === "log") receipt.current?.focus({ preventScroll: true });
@@ -291,9 +310,9 @@ function LogForm({ onNewVisit, draft, setDraft }: {
     setError(null);
   };
 
-  const submit = async (e: React.FormEvent<HTMLFormElement>) => {
+  const submit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (sending || photos.busy) return;
+    if (saveTimer.current !== null || sending || photos.busy) return;
     const form = e.currentTarget;
     const email = contact.email.trim();
 
@@ -319,10 +338,27 @@ function LogForm({ onNewVisit, draft, setDraft }: {
       return invalid("email", "Check your email address or leave it blank.");
     }
 
-    setStatus("sending");
+    setStatus("pending");
     setError(null);
     locationRequest.current?.abort();
     if (loc.kind === "asking") setLoc({ kind: "off" });
+    saveTimer.current = window.setTimeout(() => {
+      saveTimer.current = null;
+      void save(email);
+    }, undoWindowMs);
+  };
+
+  const undoSave = () => {
+    if (saveTimer.current === null) return;
+    window.clearTimeout(saveTimer.current);
+    saveTimer.current = null;
+    restoreSaveFocus.current = true;
+    if (!visible) location.hash = "#log";
+    setStatus("idle");
+  };
+
+  const save = async (email: string) => {
+    setStatus("sending");
     try {
       const entry = JSON.stringify({
         date, start, end, people, peopleWithDogs: withDogs, dogs,
@@ -360,7 +396,7 @@ function LogForm({ onNewVisit, draft, setDraft }: {
 
   if (status === "done") {
     return (
-      <section className="card message">
+      <section className="card message" hidden={!visible}>
         <div className="badge"><Icon name="check" size={30} /></div>
         <h2 ref={receipt} tabIndex={-1}>{testVisit ? "Test visit saved" : "Count saved"}</h2>
         <p>{fmtDate(date, { month: "long", day: "numeric" })} · {fmtRange(start, end)}</p>
@@ -394,10 +430,10 @@ function LogForm({ onNewVisit, draft, setDraft }: {
   };
   const problem = <p className="error" role="alert" id="error">{error?.message}</p>;
 
-  return (
-    <form onSubmit={submit} onClick={resumeLocation} onChange={e => { edit(); resumeLocation(e); }} noValidate>
+  const form = (
+    <form hidden={!visible} onSubmit={submit} onClick={resumeLocation} onChange={e => { edit(); resumeLocation(e); }} noValidate>
       <span className="sr-only" role="status">{sending ? "Saving count…" : ""}</span>
-      <fieldset disabled={sending} className="stack">
+      <fieldset disabled={pending || sending} className="stack">
         <div className="card visit">
           <section className="when" aria-label="Visit date and time">
             <label className="picker date">
@@ -524,14 +560,36 @@ function LogForm({ onNewVisit, draft, setDraft }: {
           )}
         </section>
         {error && !error.field && problem}
-        <button className="btn primary save" type="submit" disabled={photos.busy} aria-busy={sending || photos.busy}>
+        <button ref={saveButton} className="btn primary save" type="submit" disabled={photos.busy} aria-busy={sending || photos.busy}>
           {sending || photos.busy ? <span className="spinner" aria-hidden="true" /> :
             loc.kind !== "asking" && <Icon name="check" size={22} />}
-          {photos.busy ? "Preparing photos…" : sending ? "Saving…" : loc.kind === "asking" ? "Save without location"
+          {photos.busy ? "Preparing photos…" : sending ? "Saving…" : pending ? "Waiting to save…" : loc.kind === "asking" ? "Save without location"
             : testVisit ? "Save test visit" : "Save count"}
         </button>
       </fieldset>
     </form>
+  );
+
+  return (
+    <>
+      {form}
+      {pending && (
+        <div className="save-toast">
+          <div className="save-toast-content">
+            <div id="save-toast-message">
+              <p>Count ready to save</p>
+              <p>Undo within 10 seconds to edit.</p>
+            </div>
+            <button ref={undoButton} type="button" className="btn" onClick={undoSave} aria-describedby="save-toast-message">
+              Undo
+            </button>
+          </div>
+          <div className="save-toast-track" aria-hidden="true">
+            <div className="save-toast-line" style={{ animationDuration: `${undoWindowMs}ms` }} />
+          </div>
+        </div>
+      )}
+    </>
   );
 }
 

@@ -580,6 +580,45 @@ summary::-webkit-details-marker { display: none; }
 .primary:active { background: var(--deep); }
 .primary:disabled, .primary[aria-disabled=true] { opacity: .7; }
 .save { font-size: var(--text-18); min-height: 54px; margin-top: 4px; border-radius: 14px; letter-spacing: -.015em; }
+.save-toast {
+  position: fixed;
+  z-index: 6;
+  inset-inline: max(12px, env(safe-area-inset-left)) max(12px, env(safe-area-inset-right));
+  bottom: calc(12px + env(safe-area-inset-bottom));
+  max-width: 420px;
+  margin-inline: auto;
+  padding: 10px 12px 8px;
+  border: 1px solid var(--edge);
+  border-radius: 16px;
+  background: var(--card);
+  box-shadow: 0 8px 28px #15292229;
+}
+.save-toast-content {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.save-toast-content p:first-child { font-weight: 680; }
+.save-toast-content p + p { color: var(--muted); font-size: var(--text-14); }
+.save-toast .btn { flex: none; padding-inline: 16px; background: var(--tint); }
+.save-toast-track {
+  height: 4px;
+  overflow: hidden;
+  margin-top: 8px;
+  border-radius: 4px;
+  background: var(--tint);
+}
+.save-toast-line {
+  height: 100%;
+  background: var(--green);
+  transform-origin: left;
+  animation: save-toast-countdown linear forwards;
+}
+@keyframes save-toast-countdown { to { transform: scaleX(0); } }
+@media (prefers-reduced-motion: reduce) {
+  .save-toast-line { animation-timing-function: steps(10, end); }
+}
 .message { display: grid; justify-items: center; text-align: center; gap: 8px; padding-block: 36px; }
 .message .primary { margin-top: 12px; }
 .message .receipt { color: var(--green); font-weight: 620; }
