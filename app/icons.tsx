@@ -32,6 +32,8 @@ const icons = {
   chart: <path d="M3 3v15a3 3 0 0 0 3 3h15M8 16v-5m5 5V4m5 12V8"/>,
   calendar: <><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7.5 3v4m9-4v4M3 10h18"/></>,
   clock: <><circle cx="12" cy="12" r="9.5"/><path d="M12 6v6l4 2.5"/></>,
+  covered: <><circle cx="12" cy="12" r="9.5"/><path d="m7.5 12 3 3 6-6"/></>,
+  unreported: <circle cx="12" cy="12" r="9.5" strokeDasharray="3 4.46"/>,
   down: <path d="m6 9 6 6 6-6"/>,
   plus: <path d="M5 12h14M12 5v14"/>,
   minus: <path d="M5 12h14"/>,

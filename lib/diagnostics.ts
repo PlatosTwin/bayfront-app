@@ -3,6 +3,7 @@ export const DIAGNOSTICS = {
   javascript: { label: "JavaScript error", group: "Browser", source: "client" },
   unhandled_rejection: { label: "Unhandled promise rejection", group: "Browser", source: "client" },
   past_days_load: { label: "Past Days failed to load", group: "Browser", source: "client" },
+  coverage_load: { label: "Coverage failed to load", group: "Browser", source: "client" },
   location_blocked: { label: "Location permission denied", group: "Location", source: "client" },
   location_timeout: { label: "Location timed out", group: "Location", source: "client" },
   location_unavailable: { label: "Position unavailable", group: "Location", source: "client" },

@@ -11,9 +11,10 @@ import {
 import { Icon, type IconName } from "./icons";
 import DataExport from "./data-export";
 import ParkHeader from "./park-header";
+import TodayCoverage from "./today-coverage";
 import TimePicker from "./time-picker";
 import { fmtTime, minutes } from "@/lib/visit-time";
-import { browserVisit, trackAction } from "@/lib/browser-visit";
+import { browserVisit, historyRefreshKey, trackAction } from "@/lib/browser-visit";
 import { forget, recall, remember, type Contact } from "@/lib/remembered";
 import { reportClientIssue } from "@/lib/client-errors";
 import { PhotoGrid, PhotoPicker, type VisitPhotos } from "./visit-photos";
@@ -47,8 +48,10 @@ function subscribeHash(cb: () => void) {
 }
 
 function currentView() {
-  return location.hash === "#past" ? "past" : "log";
+  return location.hash === "#past" ? "past" : location.hash === "#coverage" ? "coverage" : "log";
 }
+
+const viewNames = { log: "Log a visit", coverage: "Coverage", past: "Past Days" };
 
 export default function ParkApp({ buildVersion }: { buildVersion: string }) {
   const view = useSyncExternalStore(subscribeHash, currentView, () => null);
@@ -80,7 +83,7 @@ export default function ParkApp({ buildVersion }: { buildVersion: string }) {
 
   useEffect(() => {
     window.scrollTo(0, 0);
-    if (view) document.title = view === "past" ? "Past Days · Bayfront Park Count" : "Bayfront Park Count";
+    if (view) document.title = view === "log" ? "Bayfront Park Count" : viewNames[view] + " · Bayfront Park Count";
   }, [view, visit]);
 
   return (
@@ -93,20 +96,25 @@ export default function ParkApp({ buildVersion }: { buildVersion: string }) {
       <ParkHeader />
       <div className="shell">
         <nav className="tabs" aria-label="Park counts">
-          <a href="#log" aria-current={view !== "past" ? "page" : undefined}
-            onClick={() => { if (view === "past") trackAction("log_open"); }}>
+          <a href="#log" aria-current={!view || view === "log" ? "page" : undefined}
+            onClick={() => { if (view !== "log") trackAction("log_open"); }}>
             <Icon name="log" /> Log a visit
+          </a>
+          <a href="#coverage" aria-current={view === "coverage" ? "page" : undefined}
+            onClick={() => { if (view !== "coverage") trackAction("coverage_open"); }}>
+            <Icon name="calendar" /> Coverage
           </a>
           <a href="#past" aria-current={view === "past" ? "page" : undefined}
             onClick={() => { if (view !== "past") trackAction("past_open"); }}>
             <Icon name="chart" /> Past Days
           </a>
         </nav>
-        <main id="main" ref={main} tabIndex={-1} aria-label={view === "past" ? "Past Days" : "Log a visit"}>
+        <main id="main" ref={main} tabIndex={-1} aria-label={viewNames[view ?? "log"]}>
           {view === null ? <Loading /> : (
             <>
               {/* Keep the opening time and unfinished report intact across tab changes. */}
               <LogForm key={visit} visible={view === "log"} onNewVisit={newVisit} draft={draft} setDraft={setDraft} />
+              {view === "coverage" && <TodayCoverage key={`coverage-${visit}`} />}
               {/* Refresh history if a pending save finishes while it is open. */}
               {view === "past" && (
                 <div className="stack history">
@@ -117,8 +125,8 @@ export default function ParkApp({ buildVersion }: { buildVersion: string }) {
             </>
           )}
         </main>
+        <p className="privacy-note"><Icon name="lock" size={15} /> Notes, contact info, and coordinates stay private.</p>
         <footer className="foot">
-          <p><Icon name="lock" size={15} /> Notes, contact info, and coordinates stay private.</p>
           <div className="foot-links">
             <a href="https://www.savebayfrontdogpark.org/" target="_blank" rel="noopener noreferrer"
               aria-label="Save Bayfront Dog Park (opens in a new tab)" onClick={() => trackAction("park_link")}>
@@ -148,7 +156,6 @@ export default function ParkApp({ buildVersion }: { buildVersion: string }) {
 
 type FormError = { field?: string; message: string };
 type UndoWindow = { deadline: number; duration: number };
-const historyRefreshKey = "bayfront-history-refresh";
 
 function visitDates(today: string, oldest: string) {
   const dates: string[] = [];
@@ -214,7 +221,7 @@ function LogForm({ visible, onNewVisit, draft, setDraft }: {
     function refresh() {
       if (document.hidden) return;
       if (status === "done") {
-        if (currentView() === "past") onNewVisit();
+        if (currentView() !== "log") onNewVisit();
         return;
       }
       const now = new Date();
@@ -232,7 +239,7 @@ function LogForm({ visible, onNewVisit, draft, setDraft }: {
         shareAgain.current = recall().location;
       }
     }
-    if (status === "done" && currentView() === "past") {
+    if (status === "done" && currentView() !== "log") {
       onNewVisit();
       return;
     }
@@ -538,7 +545,7 @@ function LogForm({ visible, onNewVisit, draft, setDraft }: {
           <section className="tally">
             <header>
               <h2>Who did you see?</h2>
-              <p className="hint" id="tally-hint">Count everyone already here and everyone who passes through. Include yourself. Count each person and dog once.</p>
+              <p className="hint" id="tally-hint">Count everyone already here and everyone who passes through. Include yourself.</p>
             </header>
             {counterFields.map(field => (
               <Counter key={field.name} {...field} counts={counts} onChange={updateCount}
@@ -648,6 +655,7 @@ function LogForm({ visible, onNewVisit, draft, setDraft }: {
 
   return (
     <>
+      {visible && date === today && <TodayCoverage hint />}
       {form}
       <dialog className="card feedback" ref={review} onClose={() => setWarnings([])}
         aria-labelledby="review-title" aria-describedby="review-reasons">

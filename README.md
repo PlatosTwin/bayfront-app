@@ -2,14 +2,22 @@
 
 Neighbors count people and dogs at Bayfront Park in Mill Valley, California. No account needed.
 
-[Log a visit](https://bayfront-app.vercel.app/#log) · [Past Days](https://bayfront-app.vercel.app/#past) · [Print a QR sign](https://bayfront-app.vercel.app/poster) · [Save Bayfront Dog Park](https://www.savebayfrontdogpark.org/)
+[Log a visit](https://bayfront-app.vercel.app/#log) · [Coverage](https://bayfront-app.vercel.app/#coverage) · [Past Days](https://bayfront-app.vercel.app/#past) · [Print a QR sign](https://bayfront-app.vercel.app/poster) · [Save Bayfront Dog Park](https://www.savebayfrontdogpark.org/)
 
 ## Log a visit
 
 1. Log a visit that started within the past 48 hours. Set **From** and **To** on the same date in Pacific time. Both times must be at or before now. The form suggests a 30-minute visit ending at the last five-minute mark. **Now** also rounds down, so 2:09 becomes 2:05.
-2. Count everyone already there and everyone who passes through during your visit. Include yourself in **Total people**. Count each person and dog once. Enter **People with dogs** before adding dogs. Tap a number to type, or hold **+** or **−** to count faster.
+2. Count everyone already there and everyone who passes through during your visit. Include yourself in **Total people**. Enter **People with dogs** before adding dogs. Tap a number to type, or hold **+** or **−** to count faster.
 3. On a phone, you can attach up to 10 images with **Take photo** or **Add photos**. Review the sharing setting and tap **Save count**.
 4. Check the details if prompted. Confirm visits longer than one hour. The app rejects visits longer than two hours and warns when you enter more than 50 people or more than 50 dogs. Choose **Keep editing** to correct a mistake. After saving, you have ten seconds to undo.
+
+## Find a time to help
+
+Open **Coverage** to see today’s hourly reports from 8 AM to 5 PM Pacific. Tap the hint above today’s visit form to reach the same view. You can switch tabs without losing your draft. No signup is needed.
+
+An hour is covered when reports account for at least 15 distinct minutes in that hour. For example, visits from 2:00 to 2:10 and 2:05 to 2:15 cover 15 minutes together. A visit that crosses an hour boundary contributes only the minutes spent in each hour. The progress total includes completed hours only. The current hour is highlighted and future hours show **Upcoming**.
+
+The current-hour hint and the board refresh every minute while visible and when you return to the tab. They include flagged reports and exclude tests and reports still within the Undo window. The public [coverage feed](https://bayfront-app.vercel.app/api/coverage) gives the Pacific date, minutes since midnight, and each hour’s report count and observed minutes. People and dog counts stay hidden.
 
 ## What people can see
 
@@ -37,7 +45,7 @@ The CSV field `within_park` is `true` for a point inside or on the mapped bounda
 
 **Your device remembers your contact details.** After you save a visit, the browser keeps your name, email, and phone number for the next one. It keeps your choice to share location as soon as you make it, but never the location itself. If you shared last time, starting the form attaches your current location. Tap **Forget** under **Contact & location** to clear all of this.
 
-Send **Feedback** from either tab without losing your draft.
+Send **Feedback** from any tab without losing your draft.
 
 ## Public API
 

@@ -1378,3 +1378,48 @@ test("the API rejects future visits and requires confirmation only for visits ov
   assert.equal((await submit("10:59", "12:00", true)).status, 201);
   assert.equal((await submit("10:00", "12:00", true)).status, 201);
 });
+
+test("coverage counts distinct observation minutes and reports across hourly boundaries", async () => {
+  const { dailyCoverage, COVERAGE_GOAL } = await import("../lib/coverage.ts");
+  const { hours } = dailyCoverage("2041-06-15", 18 * 60, [
+    { start: 450, end: 480 }, { start: 475, end: 485 },
+    { start: 483, end: 490 }, { start: 483, end: 490 },
+    { start: 535, end: 540 }, { start: 595, end: 605 },
+    { start: 940, end: 1040 }, { start: 1020, end: 1080 },
+  ]);
+  assert.equal(COVERAGE_GOAL, 15);
+  assert.deepEqual(hours.map(h => [h.hour, h.reports, h.minutes]), [
+    [8, 4, 15], [9, 1, 5], [10, 1, 5], [11, 0, 0], [12, 0, 0],
+    [13, 0, 0], [14, 0, 0], [15, 1, 20], [16, 1, 60],
+  ]);
+});
+
+test("public coverage shows only elapsed Pacific minutes from today's final, non-test reports", async t => {
+  const today = "2041-06-15";
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse(today + "T14:59:00Z") });
+  const q = await globalThis.__bayfrontDb;
+  await q(`insert into entries
+      (visit_date, start_time, end_time, people, people_with_dogs, dogs, notes, quality_flagged, undo_until)
+      values ('2041-06-14','08:00','09:00',101,88,77,null,false,null),
+             ('2041-06-15','07:58','08:05',101,88,77,'private note',true,null),
+             ('2041-06-15','08:03','08:12',101,88,77,null,false,null),
+             ('2041-06-15','09:00','10:00',101,88,77,'##314##',false,null),
+             ('2041-06-15','10:00','11:00',101,88,77,null,false,now() + interval '1 day'),
+             ('2041-06-15','14:15','15:30',101,88,77,null,false,null),
+             ('2041-06-15','16:00','16:20',101,88,77,null,false,null)`);
+  const get = async () => {
+    const res = await fetch(origin + "/api/coverage");
+    assert.equal(res.status, 200);
+    assert.match(res.headers.get("cache-control"), /no-store/);
+    return res.json();
+  };
+  const hours = Array.from({ length: 9 }, (_, i) => ({ hour: i + 8, reports: 0, minutes: 0 }));
+  assert.deepEqual(await get(), { today, minute: 479, hours });
+  t.mock.timers.setTime(Date.parse(today + "T21:32:00Z"));
+  assert.deepEqual(await get(), { today, minute: 872, hours: hours.map(slot =>
+    slot.hour === 8 ? { hour: 8, reports: 2, minutes: 12 } :
+    slot.hour === 14 ? { hour: 14, reports: 1, minutes: 17 } : slot,
+  ) });
+  t.mock.timers.setTime(Date.parse("2041-06-16T07:00:00Z"));
+  assert.deepEqual(await get(), { today: "2041-06-16", minute: 0, hours });
+});

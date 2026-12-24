@@ -2,6 +2,7 @@
 // typed text, counts, dates, times, or photos.
 export const ACTIONS = {
   past_open: "Opened Past Days",
+  coverage_open: "Opened today’s coverage",
   log_open: "Returned to Log a visit",
   chart_people: "Showed people in the chart",
   chart_people_with_dogs: "Showed people with dogs in the chart",

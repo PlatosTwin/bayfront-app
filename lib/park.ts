@@ -52,7 +52,7 @@ export function distanceM(lat1: number, lng1: number, lat2: number, lng2: number
 const parkDateFormat = new Intl.DateTimeFormat("en-CA", {
   timeZone: PARK.timeZone, year: "numeric", month: "2-digit", day: "2-digit",
 });
-const parkClock = new Intl.DateTimeFormat("en-GB", {
+export const parkClock = new Intl.DateTimeFormat("en-GB", {
   timeZone: PARK.timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23",
 });
 

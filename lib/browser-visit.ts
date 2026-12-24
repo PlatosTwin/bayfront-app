@@ -1,5 +1,8 @@
 import type { Action } from "./actions";
 
+// The undo deadline lets another tab refresh public reports once the save is final.
+export const historyRefreshKey = "bayfront-history-refresh";
+
 // A random tab ID survives reloads. No cookies, full URLs, or form fields.
 const key = "bayfront-visit";
 const idle = 30 * 60_000;
