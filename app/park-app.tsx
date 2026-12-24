@@ -21,7 +21,7 @@ import { browserVisit, historyRefreshKey, trackAction } from "@/lib/browser-visi
 import { forget, recall, remember, type Contact } from "@/lib/remembered";
 import { reportClientIssue } from "@/lib/client-errors";
 import { PhotoGrid, PhotoPicker, type VisitPhotos } from "./visit-photos";
-import Feedback, { FeedbackDialog, type ReviewTarget } from "./feedback";
+import { FeedbackButton, FeedbackDialog, type ReviewTarget } from "./feedback";
 
 type Entry = { reportId: string; start: string; end: string; hasLocation: boolean; photos: string[]; qualityFlagged: boolean } & Partial<Counts>;
 type Day = { date: string; reports: number; peakPeople?: number; peakPeopleWithDogs?: number; peakDogs?: number; entries: Entry[] };
@@ -60,6 +60,7 @@ export default function ParkApp({ buildVersion }: { buildVersion: string }) {
   const view = useSyncExternalStore(subscribeHash, currentView, () => null);
   const { maybeWalk, trail } = usePawTrail();
   const main = useRef<HTMLElement>(null);
+  const feedback = useRef<HTMLDialogElement>(null);
   const [visit, setVisit] = useState(0);
   const [draft, updateDraft] = useState(false);
   const setDraft = useCallback((editing: boolean) => {
@@ -119,7 +120,7 @@ export default function ParkApp({ buildVersion }: { buildVersion: string }) {
           {view === null ? <Loading /> : (
             <>
               {/* Keep the opening time and unfinished report intact across tab changes. */}
-              <LogForm key={visit} view={view} onNewVisit={newVisit} draft={draft} setDraft={setDraft} />
+              <LogForm key={visit} view={view} onNewVisit={newVisit} draft={draft} setDraft={setDraft} feedback={feedback} />
               {view === "coverage" && <TodayCoverage key={`coverage-${visit}`} />}
               {/* Refresh history if a pending save finishes while it is open. */}
               {view === "past" && (
@@ -139,7 +140,7 @@ export default function ParkApp({ buildVersion }: { buildVersion: string }) {
             aria-label="Save Bayfront Dog Park (opens in a new tab)" onClick={() => trackAction("park_link")}>
             Save Bayfront Dog Park <Icon name="external" size={15} />
           </a>
-          <Feedback />
+          <FeedbackButton dialog={feedback} />
         </div>
         <div className="foot-links foot-meta">
           <a className="github-link" href="https://github.com/PlatosTwin/bayfront-app"
@@ -155,6 +156,7 @@ export default function ParkApp({ buildVersion }: { buildVersion: string }) {
           <small className="build-version">Build {buildVersion}</small>
         </div>
       </footer>
+      <FeedbackDialog dialog={feedback} />
     </>
   );
 }
@@ -205,8 +207,9 @@ function ReceiptImpact({ date, start, end }: { date: string; start: string; end:
   );
 }
 
-function LogForm({ view, onNewVisit, draft, setDraft }: {
+function LogForm({ view, onNewVisit, draft, setDraft, feedback }: {
   view: keyof typeof viewNames; onNewVisit: () => void; draft: boolean; setDraft: (draft: boolean) => void;
+  feedback: React.RefObject<HTMLDialogElement | null>;
 }) {
   const visible = view === "log";
   const [init] = useState(() => {
@@ -543,16 +546,18 @@ function LogForm({ view, onNewVisit, draft, setDraft }: {
           {photos.files.length > 0 && (
             <p>{plural(photos.files.length, "photo")} {photos.shared && !testVisit ? "shared in Past Days" : "saved for organizers only"}</p>
           )}
-          {showCoverage && <>
-            <ReceiptImpact date={date} start={start} end={end} />
-            <a className="btn primary" href="#coverage" onClick={() => trackAction("coverage_open")}>See today’s coverage</a>
-          </>}
-          <button className={showCoverage ? "btn" : "btn primary"} disabled={status === "undoing"} onClick={() => { trackAction("visit_again"); onNewVisit(); }}>Log another visit</button>
-          {!showCoverage && <a className="btn" href="#past" onClick={() => trackAction("past_open")}>See past days</a>}
+          {showCoverage && <ReceiptImpact date={date} start={start} end={end} />}
+          <a className="btn primary" href="#past" onClick={() => trackAction("past_open")}>See past days</a>
+          {showCoverage && <a className="btn" href="#coverage" onClick={() => trackAction("coverage_open")}>See today’s coverage</a>}
           {saved && undoWindow && (
             <SaveToast windowInfo={undoWindow} testVisit={testVisit} onUndo={undoSave}
               busy={status === "undoing"} error={undoError} />
           )}
+          <div className="receipt-feedback">
+            <p><strong>How have you liked using this web app?</strong></p>
+            <p>We’d love to hear your comments, feature requests, or bug reports.</p>
+            <FeedbackButton dialog={feedback} receipt />
+          </div>
         </section>
       </>
     );

@@ -803,6 +803,20 @@ summary::-webkit-details-marker { display: none; }
 .message.visit-receipt:has(.receipt-impact) { padding-block: 20px 12px; grid-template-columns: minmax(0, 1fr); }
 .visit-receipt .receipt-impact + .primary { width: 100%; margin-top: 4px; }
 .visit-receipt > button.btn:not(.primary) { background: transparent; flex-wrap: wrap; }
+.receipt-feedback {
+  justify-self: stretch;
+  margin-top: 8px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+  text-wrap: balance;
+}
+.receipt-feedback strong { color: var(--ink); font-size: var(--text-16); }
+.receipt-feedback p + p { margin-top: 4px; }
+.leave-feedback {
+  margin-top: 12px;
+  background: var(--card);
+  border: 1px solid var(--control-edge);
+}
 @container visit (width < 12em) {
   .visit-receipt .btn { padding-inline: 6px; }
   .save-toast-content p:first-child svg { display: none; }

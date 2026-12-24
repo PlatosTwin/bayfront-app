@@ -4,16 +4,18 @@ import { browserVisit, trackAction } from "@/lib/browser-visit";
 import { reportClientIssue } from "@/lib/client-errors";
 import { Icon } from "./icons";
 
-export default function Feedback() {
-  const dialog = useRef<HTMLDialogElement>(null);
+export function FeedbackButton({ dialog, receipt = false }: {
+  dialog: RefObject<HTMLDialogElement | null>; receipt?: boolean;
+}) {
   return (
-    <>
-      <button type="button" className="feedback-open" aria-haspopup="dialog"
-        onClick={() => { trackAction("feedback_open"); dialog.current?.showModal(); }}>
-        <Icon name="message" size={16} /> Feedback
-      </button>
-      <FeedbackDialog dialog={dialog} />
-    </>
+    <button type="button" className={receipt ? "btn leave-feedback" : "feedback-open"} aria-haspopup="dialog"
+      onClick={event => {
+        trackAction("feedback_open");
+        event.currentTarget.focus({ preventScroll: true });
+        dialog.current?.showModal();
+      }}>
+      <Icon name="message" size={16} /> {receipt ? "Leave feedback" : "Feedback"}
+    </button>
   );
 }
 
