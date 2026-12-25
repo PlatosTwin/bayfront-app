@@ -1,10 +1,9 @@
 import type { Counts } from "./counter";
+import { isDate, isTime } from "./validate.ts";
 
 // An unfinished visit survives a reload in this browser tab. Photos, contact
 // details and coordinates are never stored here.
 const key = "bayfront-draft";
-const DATE = /^\d{4}-\d{2}-\d{2}$/;
-const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 export type Draft = {
   date: string; start: string; end: string; counts: Counts; notes: string;
@@ -18,7 +17,7 @@ export function readDraft(): Draft | null {
   try {
     const { date, start, end, counts, notes, photos, saveKey } = JSON.parse(sessionStorage.getItem(key) ?? "null");
     const { people, peopleWithDogs, dogs } = counts;
-    if (!DATE.test(date) || !TIME.test(start) || !TIME.test(end) || typeof notes !== "string") return null;
+    if (!isDate(date) || !isTime(start) || !isTime(end) || typeof notes !== "string") return null;
     if (![people, peopleWithDogs, dogs, photos].every(count)) return null;
     if (peopleWithDogs > people || (dogs && !peopleWithDogs)) return null;
     return {

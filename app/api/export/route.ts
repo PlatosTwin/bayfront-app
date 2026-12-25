@@ -2,6 +2,7 @@ import type { NextRequest } from "next/server";
 import { connection } from "next/server";
 import { db, FINAL_ENTRIES, IS_TEST_VISIT } from "@/lib/db";
 import { LIMITS, TEST_VISIT_MARKER } from "@/lib/park";
+import { isRecordId } from "@/lib/validate";
 import { privateJson, sameSecret, sessionSeconds } from "@/lib/organizer";
 
 // Full export for organizers, with contact details, location, and quality flags.
@@ -46,7 +47,7 @@ export async function GET(req: NextRequest) {
   if (params.has("entry") || params.has("photo")) {
     const id = params.get("entry") ?? "";
     const photo = params.get("photo") ?? "";
-    if (!/^[1-9]\d{0,17}$/.test(id) || !/^[1-9]\d*$/.test(photo) || Number(photo) > LIMITS.photos)
+    if (!isRecordId(id) || !/^[1-9]\d*$/.test(photo) || Number(photo) > LIMITS.photos)
       return Response.json({ error: "Specify an entry and photo number." }, { status: 400 });
 
     const [row] = await q(

@@ -22,3 +22,5 @@ export function fmtTime(value: string) {
   const { hour, minute, period } = clockParts(value);
   return `${hour}:${String(minute).padStart(2, "0")} ${period ? "PM" : "AM"}`;
 }
+
+export const fmtRange = (start: string, end: string) => `${fmtTime(start)} – ${fmtTime(end)}`;

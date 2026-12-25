@@ -3,11 +3,11 @@ import { checkBrowser } from "@/lib/bots";
 import { isClientCode } from "@/lib/diagnostics";
 import { writeDiagnostic } from "@/lib/monitor";
 import { sameOrigin } from "@/lib/organizer";
-import { boundedPayload } from "@/lib/submission";
+import { boundedPayload, isJson } from "@/lib/submission";
 
 export async function POST(req: NextRequest) {
   if (!sameOrigin(req)) return new Response(null, { status: 403 });
-  if (req.headers.get("content-type")?.split(";")[0] !== "application/json")
+  if (!isJson(req))
     return new Response(null, { status: 415 });
   const blocked = await checkBrowser(req);
   if (blocked) return blocked;

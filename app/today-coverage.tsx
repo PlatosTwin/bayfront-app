@@ -2,15 +2,14 @@ import { useEffect, useState } from "react";
 import { historyRefreshKey, trackAction } from "@/lib/browser-visit";
 import { reportClientIssue } from "@/lib/client-errors";
 import { COVERAGE_END, COVERAGE_GOAL, COVERAGE_START, coveragePrompt, hourLabel, type DailyCoverage } from "@/lib/coverage";
+import { fmtDate, plural } from "@/lib/format";
 import { parkClock } from "@/lib/park";
 import { fmtTime, minutes } from "@/lib/visit-time";
 import { Icon } from "./icons";
 
 type Slot = DailyCoverage["hours"][number];
 
-function reports(n: number) {
-  return n === 1 ? "1 report" : `${n} reports`;
-}
+const reports = (n: number) => plural(n, "report");
 
 function CoverageHint({ slot, minute }: { slot: Slot; minute: number }) {
   const covered = slot.minutes >= COVERAGE_GOAL;
@@ -56,15 +55,13 @@ function CoverageResults({ data }: { data: DailyCoverage }) {
   const hour = Math.floor(data.minute / 60);
   const completed = data.hours.filter(slot => slot.hour < hour);
   const covered = completed.filter(slot => slot.minutes >= COVERAGE_GOAL).length;
-  const date = new Date(data.today + "T12:00:00").toLocaleDateString("en-US", {
-    weekday: "long", month: "short", day: "numeric",
-  });
+  const date = fmtDate(data.today, { weekday: "long", month: "short", day: "numeric" });
   return <>
     <div className="coverage-date"><time dateTime={data.today}>{date}</time>
       <span>{fmtTime(`${hour}:${data.minute % 60}`)} PT</span>
     </div>
     {completed.length ? <>
-      <strong>{covered} of {completed.length} completed {completed.length === 1 ? "hour" : "hours"} covered</strong>
+      <strong>{covered} of {plural(completed.length, "completed hour")} covered</strong>
       <div className="coverage-progress" aria-hidden="true">
         {completed.map(slot => <span key={slot.hour} data-covered={slot.minutes >= COVERAGE_GOAL} />)}
       </div>

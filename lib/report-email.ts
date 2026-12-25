@@ -1,5 +1,6 @@
+import { fmtDate, plural } from "./format";
 import type { DayTotals } from "./insights";
-import { fmtTime } from "./visit-time";
+import { fmtRange } from "./visit-time";
 
 export type ReportSummary = {
   id: string; date: string; today: boolean; start: string; end: string; people: number; withDogs: number; dogs: number;
@@ -7,7 +8,6 @@ export type ReportSummary = {
   has: Record<"photos" | "notes" | "name" | "email" | "phone" | "location", boolean>; test: boolean;
 };
 
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const sans = "font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
 const serif = "font-family:Georgia,'Times New Roman',serif";
 
@@ -15,10 +15,9 @@ const serif = "font-family:Georgia,'Times New Roman',serif";
 // about 325px for the message, so keep the date and each label on one line at that width. Every value is a checked
 // number, date, or time. Never add a visitor's own text here without escaping it.
 export function reportEmail(r: ReportSummary, totals: DayTotals | null) {
-  const date = (weekday: "long" | "short") => new Date(`${r.date}T12:00:00Z`)
-    .toLocaleDateString("en-US", { weekday, month: "short", day: "numeric", timeZone: "UTC" });
+  const date = (weekday: "long" | "short") => fmtDate(r.date, { weekday, month: "short", day: "numeric" });
   const day = date("long");
-  const time = `${fmtTime(r.start)} – ${fmtTime(r.end)}`;
+  const time = fmtRange(r.start, r.end);
   const counts = `${plural(r.people, "person", "people")}, ${r.withDogs} with dogs, ${plural(r.dogs, "dog")}`;
   const title = `${r.test ? "Test report" : "New report"} #${r.id}`;
   const extras = [["Photos", r.has.photos], ["Notes", r.has.notes], ["Name", r.has.name],

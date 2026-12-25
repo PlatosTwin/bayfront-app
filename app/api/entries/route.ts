@@ -8,12 +8,10 @@ import { createHash, randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import { db, type Query } from "@/lib/db";
 import { LIMITS, PARK, TEST_VISIT_MARKER, VISIT_AGE_MESSAGE, countError, distanceM, parkToday, reviewFlags, visitCheck } from "@/lib/park";
+import { isDate, isEmail, isTime, isUuid } from "@/lib/validate";
 
-const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
-const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const MAX_REQUEST_BYTES = 4_000_000;
 const UNDO_MS = 10_000;
-const SAVE_KEY = /^[a-f\d]{8}-[a-f\d]{4}-4[a-f\d]{3}-[89ab][a-f\d]{3}-[a-f\d]{12}$/;
 type Rejection = "report_rejected" | "report_limit" | "upload_rejected" | "upload_size";
 
 async function savedUndoWindow(q: Query, undoHash: string | null) {
@@ -86,7 +84,7 @@ export async function POST(req: Request) {
   }
 
   // One random key per draft. It never appears in a URL, report, or export.
-  if (body.saveKey !== undefined && (typeof body.saveKey !== "string" || !SAVE_KEY.test(body.saveKey)))
+  if (body.saveKey !== undefined && !isUuid(body.saveKey))
     return bad("Invalid save key.");
   const undoHash = typeof body.saveKey === "string" ? createHash("sha256").update(body.saveKey).digest("hex") : null;
   if (body.undo === true) {
@@ -104,13 +102,9 @@ export async function POST(req: Request) {
     return Response.json({ ok: true });
   }
 
-  const date = typeof body.date === "string" ? body.date : "";
-  if (!DATE.test(date) || !Number.isFinite(Date.parse(date)) || new Date(date).toISOString().slice(0, 10) !== date)
-    return bad("Pick a date.");
-
-  const start = typeof body.start === "string" ? body.start : "";
-  const end = typeof body.end === "string" ? body.end : "";
-  if (!TIME.test(start) || !TIME.test(end)) return bad("Enter a start and end time.");
+  const { date, start, end } = body;
+  if (!isDate(date)) return bad("Pick a date.");
+  if (!isTime(start) || !isTime(end)) return bad("Enter a start and end time.");
   const check = visitCheck(date, start, end, new Date());
   if (check.error) {
     if (check.error === VISIT_AGE_MESSAGE && undoHash) {
@@ -133,12 +127,12 @@ export async function POST(req: Request) {
   // Never truncate a test marker and accidentally publish a visit.
   if (typeof body.notes === "string" && body.notes.includes(TEST_VISIT_MARKER) && !notes?.includes(TEST_VISIT_MARKER))
     return bad(`Keep the test marker within the first ${LIMITS.notes} characters of visit notes.`);
-  const name = text(body.name, 120);
-  const email = text(body.email, 200);
-  const phone = text(body.phone, 40);
+  const name = text(body.name, LIMITS.name);
+  const email = text(body.email, LIMITS.email);
+  const phone = text(body.phone, LIMITS.phone);
   if ([notes, name, email, phone].some(value => value?.includes("\0")))
     return bad("Check your notes and contact details.");
-  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
+  if (email && !isEmail(email))
     return bad("That email address doesn't look right.");
 
   // Optional location. The server works out the distance itself.

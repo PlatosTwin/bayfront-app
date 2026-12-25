@@ -116,7 +116,7 @@ export function FeedbackDialog({ dialog, report, onClose }: {
             </label>
             <label className="field">
               Email for a reply (optional)
-              <input type="email" name="email" autoComplete="email" maxLength={200} />
+              <input type="email" name="email" autoComplete="email" maxLength={LIMITS.email} />
             </label>
             {error && <p className="error" role="alert" id={errorId}>{error}</p>}
             <button className="btn primary" type="submit" aria-busy={sending}>

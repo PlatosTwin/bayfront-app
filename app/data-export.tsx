@@ -1,25 +1,11 @@
-import { useEffect, useState } from "react";
 import { Icon } from "./icons";
+import { useCopy } from "./use-copy";
 
 function CurlExample({ format, query, range }: { format: string; query: string; range: string }) {
-  const [status, setStatus] = useState("");
   const path = `/api/days?${query}`;
   const command = `curl -fsS '${location.origin}${path}'`;
 
-  useEffect(() => {
-    if (!status) return;
-    const timer = window.setTimeout(() => setStatus(""), 2500);
-    return () => window.clearTimeout(timer);
-  }, [status]);
-
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(command);
-      setStatus("Copied");
-    } catch {
-      setStatus("Select the command to copy it manually.");
-    }
-  }
+  const { status, copy } = useCopy(command, "Select the command to copy it manually.");
 
   return (
     <div className="curl-example">

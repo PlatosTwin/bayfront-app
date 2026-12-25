@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { plural } from "@/lib/format";
 import { LIMITS } from "@/lib/park";
 import { trackAction } from "@/lib/browser-visit";
 import { reportClientIssue } from "@/lib/client-errors";
@@ -65,7 +66,7 @@ export function PhotoPicker({ value, testVisit, onChange }: {
     const remaining = LIMITS.photos - files.length;
     if (selection.length > remaining) {
       trackAction("photo_limit");
-      setMessage(`Choose up to ${remaining} ${files.length ? "more " : ""}${remaining === 1 ? "photo" : "photos"}.`);
+      setMessage(`Choose up to ${plural(remaining, files.length ? "more photo" : "photo")}.`);
       return;
     }
 

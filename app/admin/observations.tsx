@@ -2,7 +2,9 @@ import { useState } from "react";
 import type { Overview, Coverage, Quality } from "@/lib/insights";
 import { addDays, trimLeadingEmptyDays } from "@/lib/park";
 import { Icon } from "../icons";
-import { Metrics, Pages, Trend, parkTimestamp, shortDate, time, useChartKeys } from "./charts";
+import { plural, shortDate } from "@/lib/format";
+import { fmtRange } from "@/lib/visit-time";
+import { Metrics, Pages, Trend, parkTimestamp, useChartKeys } from "./charts";
 
 type OpenReport = { open: (id: string) => void };
 
@@ -53,11 +55,11 @@ export function OverviewPanel({ summary, open, inbox, unread, pending }: OpenRep
           {latest ? <>
             <p className="fine-print">{parkTimestamp.format(new Date(latest.created_at))}</p>
             <div className="snapshot">
-              <span><Icon name="people" /> {latest.people} {latest.people === 1 ? "person" : "people"}</span>
+              <span><Icon name="people" /> {plural(latest.people, "person", "people")}</span>
               <span><Icon name="walker" /> {latest.people_with_dogs} with dogs</span>
-              <span><Icon name="paw" /> {latest.dogs} {latest.dogs === 1 ? "dog" : "dogs"}</span>
+              <span><Icon name="paw" /> {plural(latest.dogs, "dog")}</span>
             </div>
-            <p className="fine-print">Visit on {shortDate(latest.visit_date)} · {time(latest.start_time)} – {time(latest.end_time)}</p>
+            <p className="fine-print">Visit on {shortDate(latest.visit_date)} · {fmtRange(latest.start_time, latest.end_time)}</p>
             <button className="text-action" onClick={() => open(latest.id)}>View report #{latest.id} <span>→</span></button>
           </> : <p className="fine-print">Your first report will appear here.</p>}
         </article>
@@ -85,7 +87,7 @@ export function CoveragePanel({ summary, today }: { summary: Coverage; today: st
     <header className="pane-head">
       <div>
         <h2>Observation coverage</h2>
-        <p>{shortDate(addDays(today, -29))} – {shortDate(today)} · {summary.reports} {summary.reports === 1 ? "report" : "reports"} across {summary.daysCovered} of 30 days</p>
+        <p>{shortDate(addDays(today, -29))} – {shortDate(today)} · {plural(summary.reports, "report")} across {summary.daysCovered} of 30 days</p>
       </div>
       <select className="admin-select" aria-label="Hours shown" value={all ? "all" : "day"}
         onChange={e => { setAll(e.target.value === "all"); setDetail(""); keys.reset(); }}>
@@ -126,19 +128,19 @@ export function QualityPanel({ summary: q, open, page }: OpenReport & { summary:
     <Metrics items={[
       ["Reports checked", q.reports, "Last 30 days · Tests excluded"],
       ["Flagged reports", q.flagged, q.large + " large · " + q.odd + " at unusual times"],
-      ["Possible duplicates", q.duplicates, q.duplicateGroups + (q.duplicateGroups === 1 ? " matching group" : " matching groups")],
+      ["Possible duplicates", q.duplicates, plural(q.duplicateGroups, "matching group")],
       ["Within park radius", q.inside, q.outside + " outside · " + q.unknown + " without location"],
     ]} />
     <article className="card pane">
       <header className="pane-head">
-        <div><h2>Review queue</h2><p>{q.review} {q.review === 1 ? "report" : "reports"} to check · Last 30 days</p></div>
+        <div><h2>Review queue</h2><p>{plural(q.review, "report")} to check · Last 30 days</p></div>
       </header>
       {!!q.review && <div className="table-scroll" role="region" aria-label="Review queue" tabIndex={0}>
         <table className="admin-table" aria-label="Reports to review">
           <thead><tr><th>Report</th><th>Visit</th><th>People</th><th>Dogs</th><th>Distance</th><th>Reason to check</th></tr></thead>
           <tbody>{q.rows.map(r => <tr key={r.id}>
             <th scope="row"><button className="text-action" onClick={() => open(r.id)}><span className="sr-only">View report </span>#{r.id} <span aria-hidden="true">→</span></button></th>
-            <td>{shortDate(r.visit_date)} · {time(r.start_time)} – {time(r.end_time)}</td>
+            <td>{shortDate(r.visit_date)} · {fmtRange(r.start_time, r.end_time)}</td>
             <td>{r.people}</td><td>{r.dogs}</td><td>{r.distance_m === null ? "Not shared" : r.distance_m.toLocaleString() + " m"}</td>
             <td>{[...r.flags.map(f => flags[f] ?? "Flagged"), ...(r.matches > 1 ? [r.matches + " matching reports"] : [])].join(" · ")}</td>
           </tr>)}</tbody>

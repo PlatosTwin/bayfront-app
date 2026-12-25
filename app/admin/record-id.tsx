@@ -1,26 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import { Icon } from "../icons";
+import { useCopy } from "../use-copy";
 import type { RecordKind } from "@/lib/record-ref";
 
 export function RecordId({ kind, id }: { kind: RecordKind; id: string }) {
-  const [status, setStatus] = useState("");
-
-  useEffect(() => {
-    if (!status) return;
-    const timer = window.setTimeout(() => setStatus(""), 2500);
-    return () => window.clearTimeout(timer);
-  }, [status]);
-
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(`${kind} #${id}`);
-      setStatus("Copied");
-    } catch {
-      setStatus("Couldn’t copy. Select the ID instead.");
-    }
-  }
+  const { status, copy } = useCopy(`${kind} #${id}`, "Couldn’t copy. Select the ID instead.");
 
   return (
     <div className="record-id">

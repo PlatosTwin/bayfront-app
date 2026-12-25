@@ -10,6 +10,10 @@ export function ipHashFor(req: Request) {
   return createHash("sha256").update(salt + ip.split(",")[0].trim()).digest("hex").slice(0, 32);
 }
 
+export function isJson(req: Request) {
+  return req.headers.get("content-type")?.split(";")[0] === "application/json";
+}
+
 // Bound chunked requests as well as requests with a declared length.
 export function boundedPayload(req: Request, limit: number) {
   let received = 0;

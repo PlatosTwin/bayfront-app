@@ -2,12 +2,12 @@ import type { NextRequest } from "next/server";
 import { checkBrowser } from "@/lib/bots";
 import { db } from "@/lib/db";
 import { sameOrigin } from "@/lib/organizer";
-import { boundedPayload } from "@/lib/submission";
+import { boundedPayload, isJson } from "@/lib/submission";
 import { recordActions, recordVisit, visitActions, visitDetails, visitInfo } from "@/lib/traffic";
 
 export async function POST(req: NextRequest) {
   if (!sameOrigin(req)) return new Response(null, { status: 403 });
-  if (req.headers.get("content-type")?.split(";")[0] !== "application/json")
+  if (!isJson(req))
     return new Response(null, { status: 415 });
   const blocked = await checkBrowser(req);
   if (blocked) return blocked;
