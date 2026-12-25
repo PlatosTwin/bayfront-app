@@ -6,7 +6,7 @@ Neighbors count people and dogs at Bayfront Park in Mill Valley, California. No 
 
 ## Log a visit
 
-1. **Set the time.** The form suggests the last 30 minutes, starting no earlier than midnight. For today, tap **15 min**, **30 min** or **60 min** to set both times. Like **Now**, these shortcuts round the end down to the latest five-minute mark. At 2:09 PM, **15 min** selects 1:50–2:05 PM. The times stay put while you count. Tap **From** or **To** to edit either one.
+1. **Set the time.** The form suggests the last 30 minutes, starting no earlier than midnight. For today, tap **15 min**, **30 min** or **60 min** to set both times. Like **Now**, these shortcuts round the end down to the latest five-minute mark. At 2:09 PM, **15 min** selects 1:50–2:05 PM. The times stay put while you count. Tap **From** or **To** to edit either one. AM and PM change as you scroll the hour between 11 and 12.
 2. **Count everyone already there** *and everyone who passes through* during your visit. Include yourself in **Total people**. **People with dogs** is part of that total. Enter it before adding dogs. One person can bring several dogs. Tap a number to type or hold **+** or **−** to count faster.
 3. **Add optional details.** Tap **Visit notes** to start typing, or open **Contact & location**. On a phone, use **Take photo** or **Add photos** for up to 10 images. Photos start private.
 4. **Save count.** Check any warnings and confirm or choose **Keep editing**. The confirmation appears immediately. Use **Undo** within ten seconds to withdraw the report and return to your draft. You can dismiss the notification with **×**, a tap outside it or Escape. Undo stays on the confirmation for the remaining time.

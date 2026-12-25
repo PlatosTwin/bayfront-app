@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { VISIT_STEP_MINUTES, visitTimes } from "@/lib/park";
-import { changeTimePart, clockParts, fmtTime, type TimePart } from "@/lib/visit-time";
+import { changeTimePart, clockParts, fmtTime, turnHours, type TimePart } from "@/lib/visit-time";
 import { trackAction } from "@/lib/browser-visit";
 import { Icon } from "./icons";
 
@@ -15,17 +15,20 @@ function text(part: TimePart, value: number) {
   return part === "minute" ? String(value).padStart(2, "0") : String(value);
 }
 
-function Wheel({ part, value, change }: {
-  part: TimePart; value: number; change: (value: number) => void;
+function Wheel({ part, value, valueText, change }: {
+  part: TimePart; value: number; valueText: string;
+  // rows is how far the wheel turned, or 0 for a jump straight to a value.
+  change: (value: number, rows: number) => void;
 }) {
   const { label, first, step, count, copies } = wheels[part];
   const middle = Math.floor(copies / 2) * count;
-  const current = middle + (value - first) / step;
-  const selectedRow = useRef(current);
+  const selectedRow = useRef(middle + (value - first) / step);
   const rowHeight = useRef(0);
   const list = useRef<HTMLDivElement>(null);
   const settle = useRef<ReturnType<typeof setTimeout> | null>(null);
   const drag = useRef<{ y: number; top: number } | null>(null);
+  // True while this wheel scrolls itself to match a change made on another wheel.
+  const following = useRef(false);
   const clamp = (index: number) => Math.max(0, Math.min(count * copies - 1, index));
   const numberAt = (index: number) => first + (index % count) * step;
 
@@ -39,6 +42,7 @@ function Wheel({ part, value, change }: {
       const next = row.getBoundingClientRect().height;
       if (next && next !== rowHeight.current) {
         if (settle.current) clearTimeout(settle.current);
+        following.current = false;
         rowHeight.current = next;
         el.scrollTop = selectedRow.current * next;
       }
@@ -52,47 +56,96 @@ function Wheel({ part, value, change }: {
     };
   }, []);
 
-  function select(index: number) {
+  // The hour wheel can change AM or PM. Roll that wheel to match, and ignore the rows it
+  // passes on the way so they aren't read as a new choice.
+  useLayoutEffect(() => {
+    if (part !== "period" || selectedRow.current === value) return;
     const el = list.current!;
-    const row = clamp(index);
+    selectedRow.current = value;
+    following.current = true;
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    el.scrollTo({ top: value * rowHeight.current, behavior: still ? "auto" : "smooth" });
+    finishFollowing();
+  }, [part, value]);
+
+  function finishFollowing() {
+    if (settle.current) clearTimeout(settle.current);
+    settle.current = setTimeout(() => {
+      if (!following.current) return;
+      following.current = false;
+      list.current!.scrollTop = selectedRow.current * rowHeight.current;
+    }, 180);
+  }
+
+  // Count rows from the last position, so a fast flick past several hours still counts each one.
+  function moveTo(row: number) {
+    const rows = row - selectedRow.current;
     selectedRow.current = row;
-    el.scrollTop = row * rowHeight.current;
-    if (numberAt(row) !== value) change(numberAt(row));
+    if (rows) change(numberAt(row), rows);
+  }
+
+  function select(index: number) {
+    const row = clamp(index);
+    following.current = false;
+    moveTo(row);
+    list.current!.scrollTop = row * rowHeight.current;
+  }
+
+  // Start from the middle copy, so holding a key never reaches the end of the list.
+  function stepBy(rows: number) {
+    selectedRow.current = middle + selectedRow.current % count;
+    select(selectedRow.current + rows);
+  }
+
+  // Home and End name a value, so they leave AM and PM alone.
+  function jump(row: number) {
+    following.current = false;
+    selectedRow.current = row;
+    list.current!.scrollTop = row * rowHeight.current;
+    if (numberAt(row) !== value) change(numberAt(row), 0);
   }
 
   return (
     <div className="time-wheel" ref={list} role="spinbutton" tabIndex={0}
-      aria-label={label} aria-valuenow={value} aria-valuetext={text(part, value)}
+      aria-label={label} aria-valuenow={value} aria-valuetext={valueText}
       aria-valuemin={first} aria-valuemax={numberAt(count - 1)}
+      onWheel={() => { following.current = false; }}
       onScroll={e => {
         const el = e.currentTarget;
         const height = el.firstElementChild!.getBoundingClientRect().height;
         if (!height || height !== rowHeight.current) return;
+        if (following.current) {
+          finishFollowing();
+          return;
+        }
         const index = clamp(Math.round(el.scrollTop / height));
-        selectedRow.current = index;
-        if (numberAt(index) !== value) change(numberAt(index));
+        moveTo(index);
         // Recenter only after the wheel settles, so 55 → 00 and 12 → 1 keep rolling.
         if (settle.current) clearTimeout(settle.current);
         if (copies > 1 && (index < count || index >= (copies - 1) * count)) {
           settle.current = setTimeout(() => {
-            if (!drag.current) el.scrollTop = (middle + index % count) * height;
+            if (drag.current) return;
+            // Same time, different copy. Update the row first so the jump doesn't count as turning.
+            selectedRow.current = middle + selectedRow.current % count;
+            el.scrollTop = selectedRow.current * height;
           }, 180);
         }
       }}
       onKeyDown={e => {
         const page = part === "minute" ? 3 : 1;
         switch (e.key) {
-          case "ArrowUp": select(current + 1); break;
-          case "ArrowDown": select(current - 1); break;
-          case "PageUp": select(current + page); break;
-          case "PageDown": select(current - page); break;
-          case "Home": select(middle); break;
-          case "End": select(middle + count - 1); break;
+          case "ArrowUp": stepBy(1); break;
+          case "ArrowDown": stepBy(-1); break;
+          case "PageUp": stepBy(page); break;
+          case "PageDown": stepBy(-page); break;
+          case "Home": jump(middle); break;
+          case "End": jump(middle + count - 1); break;
           default: return;
         }
         e.preventDefault();
       }}
       onPointerDown={e => {
+        following.current = false;
         if (e.pointerType !== "mouse" || e.button !== 0) return;
         drag.current = { y: e.clientY, top: e.currentTarget.scrollTop };
       }}
@@ -230,7 +283,10 @@ export default function TimePicker({ name, label, date, value, invalid, onChange
           <div className="wheels">
             {(["hour", "minute", "period"] as const).map(part => (
               <Wheel key={part} part={part} value={parts[part]}
-                change={next => onChange(current => changeTimePart(current, part, next))} />
+                // Say AM or PM with the hour, because turning the hour can change it.
+                valueText={part === "hour" ? `${parts.hour} ${text("period", parts.period)}` : text(part, parts[part])}
+                change={(next, rows) => onChange(current => part === "hour" && rows
+                  ? turnHours(current, rows) : changeTimePart(current, part, next))} />
             ))}
           </div>
         </div>

@@ -64,8 +64,8 @@ function fakeLocation(answer) {
   } });
 }
 
-async function open(t, { size = phone, textSize = 17, location, shared = false, draft, iPhone = false, view = "" } = {}) {
-  const context = await browser.newContext({ viewport: size, hasTouch: true, isMobile: true, reducedMotion: "reduce" });
+async function open(t, { size = phone, textSize = 17, location, shared = false, draft, iPhone = false, view = "", motion = false } = {}) {
+  const context = await browser.newContext({ viewport: size, hasTouch: true, isMobile: true, reducedMotion: motion ? "no-preference" : "reduce" });
   t.after(() => context.close());
   const page = await context.newPage();
   page.setDefaultTimeout(10_000);
@@ -316,6 +316,115 @@ describe("the app in a browser", { concurrency: 4 }, () => {
     for (const { left, right } of space.buttons)
       assert.ok(Math.min(left, right) >= 12 && Math.abs(left - right) <= 2, `button text has ${left}px and ${right}px beside it`);
     assert.ok(Math.abs(space.above - space.below) <= 5, `the guide has ${space.above}px above and ${space.below}px below`);
+  });
+
+  // Open the From picker at a time. turn() scrolls a wheel by rows, as a finger would.
+  async function openWheels(t, start, options) {
+    const { page } = await open(t, { ...options, draft: {
+      date: today, start, end: "14:00", notes: "", photos: 0, saveKey: null, counts: { people: 2, peopleWithDogs: 0, dogs: 0 },
+    } });
+    const from = page.locator("button[name=start]");
+    await from.tap();
+    const wheel = name => page.getByRole("spinbutton", { name, exact: true });
+    await wheel("Hour").waitFor();
+    return {
+      page, wheel,
+      turn: (name, rows) => wheel(name).evaluate((element, rows) => {
+        element.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "touch", bubbles: true }));
+        element.scrollTop += rows * element.firstElementChild.getBoundingClientRect().height;
+      }, rows),
+      // The button, the bold rows and the rows resting in the middle must all agree.
+      shows: async time => {
+        await page.waitForFunction(time => {
+          const wheels = [...document.querySelectorAll(".time-wheel")];
+          const resting = wheels.map(element => element.children[
+            Math.round(element.scrollTop / element.firstElementChild.getBoundingClientRect().height)]);
+          const [hour, minute, period] = resting.map(row => row.textContent);
+          return document.querySelector("button[name=start]").innerText.includes(time)
+            && `${hour}:${minute} ${period}` === time && resting.every(row => row.className === "chosen");
+        }, time, { timeout: 3000 }).catch(async () => assert.fail(`expected ${time}, got ${(await from.innerText()).replace(/\s+/g, " ")}`));
+      },
+    };
+  }
+
+  test("AM and PM follow the hour wheel in both directions", async t => {
+    const { page, turn, shows } = await openWheels(t, "10:00");
+    for (const time of ["11:00 AM", "12:00 PM", "1:00 PM"]) { await turn("Hour", 1); await shows(time); }
+    for (const time of ["12:00 PM", "11:00 AM"]) { await turn("Hour", -1); await shows(time); }
+    // A fast flick can pass whole half days between two scroll events.
+    await turn("Hour", 12);
+    await shows("11:00 PM");
+    await turn("Hour", 1);
+    await shows("12:00 AM");
+    await turn("Hour", -1);
+    await shows("11:00 PM");
+    // Near the end of the list the wheel returns to its middle, which must not change the time.
+    await turn("Hour", 14);
+    await shows("1:00 PM");
+    await page.waitForTimeout(400);
+    await shows("1:00 PM");
+    await turn("Hour", -2);
+    await shows("11:00 AM");
+    // AM or PM can still be set by hand, and the hour carries on from there.
+    await turn("AM or PM", 1);
+    await shows("11:00 PM");
+    await turn("Hour", 1);
+    await shows("12:00 AM");
+  });
+
+  test("AM and PM follow the hour from the keyboard", async t => {
+    const { page, wheel, shows } = await openWheels(t, "10:00");
+    await page.keyboard.press("ArrowUp");
+    await page.keyboard.press("ArrowUp");
+    await shows("12:00 PM");
+    assert.equal(await wheel("Hour").getAttribute("aria-valuetext"), "12 PM");
+    await page.keyboard.press("ArrowDown");
+    await shows("11:00 AM");
+    for (let press = 0; press < 50; press++) await page.keyboard.press("ArrowUp");
+    await shows("1:00 PM");
+    // Home and End pick 1 and 12 without crossing into the other half of the day.
+    await page.keyboard.press("End");
+    await shows("12:00 PM");
+    await page.keyboard.press("Home");
+    await shows("1:00 PM");
+    await page.keyboard.press("Escape");
+    assert.match(await page.locator("button[name=start]").innerText(), /10:00 AM/);
+  });
+
+  test("the AM and PM wheel rolls over once without flickering", async t => {
+    const { page, wheel, turn, shows } = await openWheels(t, "11:00", { motion: true });
+    await page.evaluate(() => {
+      window.frames = [];
+      const wheel = document.querySelector(".time-wheel:last-child");
+      (function record() {
+        window.frames.push([document.querySelector("button[name=start]").innerText.match(/\d+:\d+ .M/)[0], wheel.scrollTop]);
+        requestAnimationFrame(record);
+      })();
+    });
+    await turn("Hour", 1);
+    await shows("12:00 PM");
+    await page.waitForTimeout(400);
+    const frames = await page.evaluate(() => window.frames);
+    assert.deepEqual([...new Set(frames.map(([time]) => time))], ["11:00 AM", "12:00 PM"]);
+    const tops = frames.map(([, top]) => top);
+    assert.ok(tops.every((top, index) => !index || top >= tops[index - 1]), `the wheel went back: ${tops}`);
+    const end = tops.at(-1);
+    assert.ok(tops.some(top => top > 0 && top < end), "the wheel should roll, not jump");
+    // Turning back partway through the roll must not leave the wheels disagreeing.
+    await turn("Hour", -1);
+    await page.waitForTimeout(60);
+    await turn("Hour", 1);
+    await page.waitForTimeout(60);
+    await turn("Hour", -1);
+    await shows("11:00 AM");
+    await page.waitForTimeout(400);
+    await shows("11:00 AM");
+    // Setting it by hand during the roll wins.
+    await turn("Hour", 1);
+    await page.waitForTimeout(60);
+    await wheel("AM or PM").getByText("AM", { exact: true }).dispatchEvent("click");
+    await page.waitForTimeout(400);
+    await shows("12:00 AM");
   });
 
   test("an open time picker follows a rotation but not the address bar", async t => {
