@@ -757,10 +757,8 @@ summary::-webkit-details-marker { display: none; }
 }
 .toast-close:hover { background: #ffffff20; }
 .save-toast-content p:first-child {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: var(--text-18);
+  font-size: var(--text-17);
+  line-height: 1.3;
   font-weight: 700;
 }
 .save-toast-content p + p {
@@ -782,6 +780,10 @@ summary::-webkit-details-marker { display: none; }
   .save-toast-content { grid-template-columns: minmax(0, 1fr) 44px; }
   .save-toast-content .btn { grid-column: 1 / -1; grid-row: 2; }
   .toast-close { grid-column: 2; grid-row: 1; }
+}
+/* Keep Undo close at the largest text sizes. Its countdown line still explains it. */
+@container visit (width < 12em) {
+  .save-toast-content p:has(+ p) { display: none; }
 }
 @media (max-height: 709px) {
   .message.visit-receipt { padding-block: 16px; }
@@ -1295,7 +1297,7 @@ summary::-webkit-details-marker { display: none; }
 }
 .time-scale {
   display: grid;
-  /* Center the three interior labels over the quarter-day ticks. */
+  /* Center the three interior labels over the quarter ticks. */
   grid-template-columns: 12.5% repeat(3, 25%) 12.5%;
   justify-items: center;
   white-space: nowrap;

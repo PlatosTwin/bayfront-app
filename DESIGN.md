@@ -41,7 +41,7 @@ Design for one-handed use outdoors. Keep the time, counters, and **Save count** 
 - Check loading, empty, and error states. Respect reduced motion. Distinguish a reported zero from a day with no reports.
 - Show **Submitted** for today’s visits and a check mark in the chart until midnight Pacific time. Keep their counts out of public chart scaling, previews, labels, and collapsed headings. Use the visit date for late reports.
 - Keep the same scale across past days’ bars. Hover or focus to preview a peak. Select a day to see its reports. Keep the chosen measure when returning to **All days**.
-- Align every timeline from midnight to midnight with ticks every six hours. Give the tracks a full row on phones. Mark reports with a location pin without revealing the location. Keep the photo and location indicators visible when a day is collapsed.
+- Run each day’s timelines from 6 AM to 10 PM with ticks every four hours. If a visit falls outside those hours, run that whole day from midnight to midnight with ticks every six hours. Give the tracks a full row on phones. Mark reports with a location pin without revealing the location. Keep the photo and location indicators visible when a day is collapsed.
 - Give every Admin dropdown the shared `.admin-select` style. Keep the arrow 12px from the right edge, and leave phones their own picker.
 - In Admin, label photo visibility and test visits in words. Keep **Export CSV** on Reports and Feedback.
 - In Activity, check all three periods on a narrow phone. Show the counts alongside the bars. Use the same scale for every stage and distinguish visits with a save from total reports.

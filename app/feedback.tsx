@@ -78,7 +78,7 @@ export function FeedbackDialog({ dialog, report, onClose }: {
     <dialog ref={dialog} className="card feedback" aria-labelledby={titleId}
       onClose={() => { if (status === "sent") setStatus("idle"); onClose?.(); }}>
       <div className="feedback-heading">
-        <h2 id={titleId}>{report ? "Report a data quality concern" : "Share feedback"}</h2>
+        <h2 id={titleId}>{report ? "Flag a data quality concern" : "Share feedback"}</h2>
         <button type="button" aria-label={report ? "Close review request" : "Close feedback"}
           onClick={() => dialog.current?.close()}>
           <Icon name="close" size={23} />

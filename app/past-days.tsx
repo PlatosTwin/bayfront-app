@@ -14,7 +14,9 @@ type Entry = { reportId: string; start: string; end: string; hasLocation: boolea
 type Day = { date: string; reports: number; peakPeople?: number; peakPeopleWithDogs?: number; peakDogs?: number; entries: Entry[] };
 export type DaysResponse = { today: string; from: string; days: Day[] };
 
-const DAY_MINUTES = 24 * 60;
+// Most visits fall in daylight. Show the whole day only when one falls outside these hours.
+const daylight = { from: 6 * 60, to: 22 * 60, labels: ["6 AM", "10 AM", "2 PM", "6 PM", "10 PM"] };
+const wholeDay = { from: 0, to: 24 * 60, labels: ["12 AM", "6 AM", "Noon", "6 PM", "12 AM"] };
 const metrics = {
   peakPeople: { label: "People", field: "people", icon: "people", action: "chart_people" },
   peakPeopleWithDogs: { label: "People with dogs", field: "peopleWithDogs", icon: "walker", action: "chart_people_with_dogs" },
@@ -279,7 +281,7 @@ function ReportHint({ tipId, review }: { tipId: string; review?: () => void }) {
     <span className={review ? "report-hint review-hint" : "report-hint flag-help"}
       onPointerEnter={event => { if (event.pointerType !== "touch") setOpen(true); }}
       onPointerLeave={event => { if (event.pointerType !== "touch") setOpen(false); }}>
-      <button type="button" className={review ? "report-review" : "quality-flag"} aria-label={review ? undefined : "Report flag"}
+      <button type="button" className={review ? "report-review" : "quality-flag"} aria-label={review ? undefined : "Flagged report"}
         aria-haspopup={review ? "dialog" : undefined} aria-describedby={tipId}
         onFocus={() => setOpen(true)} onBlur={() => setOpen(false)}
         onClick={event => {
@@ -287,10 +289,10 @@ function ReportHint({ tipId, review }: { tipId: string; review?: () => void }) {
           setOpen(!review);
           review?.();
         }}>
-        {review ? "Report" : <Icon name="flagFilled" size={16} />}
+        {review ? "Flag" : <Icon name="flagFilled" size={16} />}
       </button>
       <span role="tooltip" id={tipId} hidden={!open}>
-        {review ? "Reporting asks the organizers to review this entry for data quality."
+        {review ? "Flagging asks the organizers to review this entry for data quality."
           : "Flagged for questionable data quality."}
       </span>
     </span>
@@ -313,6 +315,9 @@ function DayCard({ day, today, metric, selected, openReview }: {
   const photoCount = day.entries.reduce((total, entry) => total + (entry.photos?.length ?? 0), 0);
   const locationCount = day.entries.filter(entry => entry.hasLocation).length;
   const peak = day[metric];
+  const scale = day.entries.every(entry => minutes(entry.start) >= daylight.from && minutes(entry.end) <= daylight.to)
+    ? daylight : wholeDay;
+  const percent = (span: number) => `${100 * span / (scale.to - scale.from)}%`;
   const title = day.date === today ? "Today" : day.date === addDays(today, -1) ? "Yesterday"
     : fmtDate(day.date, { weekday: "long" });
 
@@ -348,11 +353,7 @@ function DayCard({ day, today, metric, selected, openReview }: {
         <div className="timeline-head" aria-hidden="true">
           <span>Visit time</span>
           <div className="time-scale">
-            <span>12 AM</span>
-            <span>6 AM</span>
-            <span>Noon</span>
-            <span>6 PM</span>
-            <span>12 AM</span>
+            {scale.labels.map((label, i) => <span key={i}>{label}</span>)}
           </div>
           <span>Duration</span>
         </div>
@@ -376,7 +377,7 @@ function DayCard({ day, today, metric, selected, openReview }: {
                   </span>
                   <span className="duration"><span className="sr-only">Duration </span>{durationLabel(visitDuration(day.date, entry.start, entry.end))}</span>
                   <div className="track" aria-hidden="true">
-                    <div style={{ left: `${100 * start / DAY_MINUTES}%`, width: `${100 * span / DAY_MINUTES}%` }} />
+                    <div style={{ left: percent(start - scale.from), width: percent(span) }} />
                   </div>
                 </div>
                 <div className="row-summary">
