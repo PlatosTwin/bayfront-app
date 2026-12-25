@@ -1501,13 +1501,13 @@ test("the shared visit rules handle Pacific clock changes and warning thresholds
   assert.equal(visitCheck("2026-11-01", "01:15", "02:00", fall).duration, 105);
   assert.match(visitCheck("2026-11-01", "01:15", "02:16", fall).error, /2 hours/);
   assert.deepEqual(visitWarnings(60, 50, 50), []);
-  assert.match(visitWarnings(61, 50, 50)[0], /61 minutes/);
-  assert.match(visitWarnings(60, 51, 50)[0], /51 people/);
-  assert.match(visitWarnings(60, 50, 51)[0], /51 dogs/);
+  assert.match(visitWarnings(61, 50, 50)[0].message, /long visit \(61 minutes\)/);
+  assert.match(visitWarnings(60, 51, 50)[0].message, /51 people/);
+  assert.match(visitWarnings(60, 50, 51)[0].message, /51 dogs/);
   assert.equal(visitWarnings(120, 51, 52).length, 3);
-  const alone = "Are you sure you were the only person at the park from 2:00 PM to 2:30 PM?";
+  const alone = { icon: "user", message: "Are you sure you were the only person at the park from 2:00 PM to 2:30 PM?" };
   assert.deepEqual(visitWarnings(30, 1, 1, "from 2:00 PM to 2:30 PM"), [alone]);
-  assert.equal(visitWarnings(90, 1, 51, "from 2:00 PM to 2:30 PM").at(-1), alone);
+  assert.deepEqual(visitWarnings(90, 1, 51, "from 2:00 PM to 2:30 PM").map(warning => warning.icon), ["clock", "paw", "user"]);
   assert.deepEqual(visitWarnings(30, 2, 1), []);
 });
 

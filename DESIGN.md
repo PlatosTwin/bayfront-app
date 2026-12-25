@@ -24,13 +24,15 @@ Design for one-handed use outdoors. Keep the time, counters, and **Save count** 
 ### Log a visit
 
 - Check desktop and narrow phone layouts. Rotate the phone with a picker open. Keep tap targets at least 44px tall. Leave **Save count** in the page flow so it cannot cover a field.
+- On an iPhone, tap **Now** while the picker shows another time. It should set the time and close. Tapping **From** or **To** again should also close the picker.
 - Open each time picker. The highlighted row should match the displayed time after a tap, scroll, keyboard change, or rotation. Check that minutes wrap from 55 to 00 and back. **Now** belongs above the wheels for today only.
 - Type a count and hold **+** or **−**. Releasing or sliding off should stop it. Explain limits beside the counters and preserve the other values.
 - Try the camera and photo library. Make sure a tap to preview cannot remove a photo. Check that sharing starts off and resets after the last photo is removed.
 - Switch tabs, open feedback, and return to an unfinished visit. Keep the draft intact. A new visit should start with empty notes and photos. Name, email, and phone carry over from the last saved visit on that device.
 - Reload an unfinished visit. The date, times, counts and notes should return with a notice, and lost photos should be mentioned. Check that **Start over** clears it, a saved visit never returns, and saving again after an interrupted save adds one report.
 - Save a visit with one person. **Check your visit** should ask whether you were the only person there. **Keep editing** should keep the count and return focus to **Save count**. Two people should save without a prompt. At the largest text size, the screen should open at its heading, and Tab should bring each button into view.
-- Turn on location, save, and start another visit. Opening the page must not ask for access. The first tap on a count should attach a new location. **Forget** should clear the saved details, and turning location off should last into the next visit.
+- Save a 90-minute visit with one person and 51 dogs. The screen should say **Check 3 things** and give each its own icon and box.
+- Turn on location, save, and start another visit. Opening the page, changing the times and counting must not ask for access. **Save count** should ask, after any **Check your visit** screen, then save with the new location. Deny access or let it time out. The count should still save, and the receipt should say it has no location. **Forget** should clear the saved details, and turning location off should last into the next visit.
 
 ### Missing pages and errors
 

@@ -9,7 +9,7 @@ import { fmtDate, plural, shortDate } from "@/lib/format";
 import { locate, type LocationResult } from "@/lib/locate";
 import {
   addDays, LIMITS, oldestVisitDate, recentVisit, TEST_VISIT_MARKER, VISIT_AGE_MESSAGE,
-  visitCheck, visitTimes, visitWarnings,
+  visitCheck, visitTimes, visitWarnings, type VisitWarning,
 } from "@/lib/park";
 import { forget, recall, remember, type Contact } from "@/lib/remembered";
 import { isEmail } from "@/lib/validate";
@@ -23,7 +23,11 @@ import TodayCoverage from "./today-coverage";
 import { ReceiptImpact, SaveToast, type UndoWindow } from "./visit-receipt";
 import { PhotoPicker, type VisitPhotos } from "./visit-photos";
 
-type LocState = { kind: "off" | "asking" } | LocationResult;
+// "later" means the last visit shared a location, so this one asks when it is saved.
+type LocState = { kind: "off" | "later" | "asking" } | LocationResult;
+const rememberedLocation = (): LocState => ({ kind: recall().location ? "later" : "off" });
+// Don't hold up a save for long if the location prompt goes unanswered.
+const LOCATION_WAIT_MS = 15_000;
 const locationHelp = {
   blocked: "Location access is blocked. Allow location for this site in your browser, then try again.",
   timeout: "Your phone didn’t find a location in time. Try again with a better signal.",
@@ -68,6 +72,7 @@ export default function LogForm({ view, onNewVisit, draft, setDraft, feedback }:
   const [panel, setPanel] = useState<"notes" | "contact" | null>(null);
   const testVisit = notes.includes(TEST_VISIT_MARKER);
   const locationDisclosure = "The public CSV shows whether your location falls inside the park. Only organizers see your coordinates.";
+  const locationLater = "We’ll add your location when you save. " + (testVisit ? "Only organizers can see this test visit." : locationDisclosure);
   const [photos, setPhotos] = useState<VisitPhotos>({ files: [], shared: false, busy: false });
   const [last] = useState(recall);
   const [contact, setContact] = useState<Contact>({ name: last.name, email: last.email, phone: last.phone });
@@ -75,9 +80,7 @@ export default function LogForm({ view, onNewVisit, draft, setDraft, feedback }:
   const [cleared, setCleared] = useState(false);
   const contactButton = useRef<HTMLButtonElement>(null);
   const hasContact = !!(contact.name.trim() || contact.email.trim() || contact.phone.trim());
-  const [loc, setLoc] = useState<LocState>({ kind: "off" });
-  // Share again once per visit if the last visit did, until the person decides otherwise.
-  const shareAgain = useRef(last.location);
+  const [loc, setLoc] = useState<LocState>(rememberedLocation);
   const locationRequest = useRef<AbortController | null>(null);
   const locationNotice = useRef<HTMLDivElement>(null);
   const [status, setStatus] = useState<"idle" | "sending" | "saved" | "undoing" | "done">("idle");
@@ -86,7 +89,7 @@ export default function LogForm({ view, onNewVisit, draft, setDraft, feedback }:
   const saveButton = useRef<HTMLButtonElement>(null);
   const review = useRef<HTMLDialogElement>(null);
   const reviewHeading = useRef<HTMLHeadingElement>(null);
-  const [warnings, setWarnings] = useState<string[]>([]);
+  const [warnings, setWarnings] = useState<VisitWarning[]>([]);
   const saveKey = useRef(restored?.saveKey ?? null);
   const [undoWindow, setUndoWindow] = useState<UndoWindow | null>(null);
   const [undoError, setUndoError] = useState("");
@@ -134,8 +137,7 @@ export default function LogForm({ view, onNewVisit, draft, setDraft, feedback }:
         setEnd(current.end);
         // A tap can attach a location before any edit. Don't carry it into a new day.
         locationRequest.current?.abort();
-        setLoc({ kind: "off" });
-        shareAgain.current = recall().location;
+        setLoc(rememberedLocation());
       }
     }
     if (status === "done" && currentView() !== "log") {
@@ -202,18 +204,26 @@ export default function LogForm({ view, onNewVisit, draft, setDraft, feedback }:
       locationNotice.current?.scrollIntoView({ block: "nearest" });
   }, [loc]);
 
-  const requestLocation = () => {
+  const requestLocation = (done?: (result: LocationResult) => void) => {
     const request = new AbortController();
     locationRequest.current = request;
     setLoc({ kind: "asking" });
+    let settled = false;
     const finish = (result: LocationResult) => {
+      settled = true;
       setLoc(result);
       trackAction(result.kind === "on" ? "location_shared" : `location_${result.reason}`);
       if (result.kind === "error") reportClientIssue(`location_${result.reason}`);
       // Denying access is a choice not to share. A weak signal is not.
       if (result.kind === "on") setRemembered(remember({ location: true }));
       else if (result.reason === "blocked") setRemembered(remember({ location: false }));
+      done?.(result);
     };
+    if (done) window.setTimeout(() => {
+      if (settled || request.signal.aborted) return;
+      request.abort();
+      finish({ kind: "error", reason: "timeout" });
+    }, LOCATION_WAIT_MS);
     try {
       locate(navigator.geolocation, request.signal, finish);
     } catch {
@@ -222,12 +232,12 @@ export default function LogForm({ view, onNewVisit, draft, setDraft, feedback }:
     }
   };
 
+  const sharing = loc.kind === "on" || loc.kind === "later" || loc.kind === "asking";
   const toggleLocation = () => {
     saveKey.current = null;
     setDraft(true);
-    shareAgain.current = false;
     locationRequest.current?.abort();
-    if (loc.kind === "on" || loc.kind === "asking") {
+    if (sharing) {
       trackAction(loc.kind === "on" ? "location_off" : "location_canceled");
       setLoc({ kind: "off" });
       setRemembered(remember({ location: false }));
@@ -237,22 +247,9 @@ export default function LogForm({ view, onNewVisit, draft, setDraft, feedback }:
     }
   };
 
-  // Wait for the first tap or typed change, so opening the page never asks for access.
-  // Clicks end a press, so the browser's prompt can't interrupt a held count button.
-  const resumeLocation = (e: React.SyntheticEvent) => {
-    // Don't cover the camera or a phone's date picker with the browser's prompt.
-    const skip = e.type === "click" ? ".photo-actions, [type=submit], [aria-disabled=true], select" : ".photo-actions";
-    if (!shareAgain.current || (e.target as HTMLElement).closest(skip)) return;
-    shareAgain.current = false;
-    if (!recall().location) return; // Another tab may have turned it off.
-    trackAction("location_remembered");
-    requestLocation();
-  };
-
   const forgetDetails = () => {
     saveKey.current = null;
     trackAction("details_forgotten");
-    shareAgain.current = false;
     locationRequest.current?.abort();
     forget();
     setRemembered(false);
@@ -304,13 +301,21 @@ export default function LogForm({ view, onNewVisit, draft, setDraft, feedback }:
     setUndoError("");
     locationRequest.current?.abort();
     if (loc.kind === "asking") setLoc({ kind: "off" });
+    let place = loc;
+    if (loc.kind === "later") {
+      if (recall().location) {
+        trackAction("location_remembered");
+        // Save without a location if this fails. The receipt says so.
+        place = await new Promise<LocationResult>(resolve => requestLocation(resolve));
+      } else setLoc({ kind: "off" }); // Another tab turned it off.
+    }
     try {
       saveKey.current ??= crypto.randomUUID();
       const entry = JSON.stringify({
         saveKey: saveKey.current,
         date, start, end, people, peopleWithDogs: withDogs, dogs, confirmed,
         name: contact.name, email, phone: contact.phone,
-        location: loc.kind === "on" ? loc.loc : null,
+        location: place.kind === "on" ? place.loc : null,
         sharePhotos: photos.shared && !testVisit, notes, visit: browserVisit("save"),
       });
       const payload = new FormData();
@@ -389,6 +394,8 @@ export default function LogForm({ view, onNewVisit, draft, setDraft, feedback }:
           {status === "done" && undoError && <p role="alert">{undoError}</p>}
           <p>{fmtDate(date, { month: "long", day: "numeric" })} · {fmtRange(start, end)}</p>
           <p className="receipt">{plural(people, "person", "people")} · {withDogs} with dogs · {plural(dogs, "dog")}</p>
+          {loc.kind === "on" && <p>Location attached</p>}
+          {loc.kind === "error" && <p>We saved your count without your location.</p>}
           {testVisit && <p>Only organizers can see this visit. It won’t appear in Past Days.</p>}
           {photos.files.length > 0 && (
             <p>{plural(photos.files.length, "photo")} {photos.shared && !testVisit ? "shared in Past Days" : "saved for organizers only"}</p>
@@ -436,11 +443,11 @@ export default function LogForm({ view, onNewVisit, draft, setDraft, feedback }:
   };
   const problem = <p className="error" role="alert" id="error">{error?.message}</p>;
 
-  const saveLabel = photos.busy ? "Preparing photos…" : sending ? "Saving…"
+  const saveLabel = photos.busy ? "Preparing photos…" : sending ? (loc.kind === "asking" ? "Getting your location…" : "Saving…")
     : loc.kind === "asking" ? "Save without location" : testVisit ? "Save test visit" : "Save count";
   const form = (
-    <form id="log-form" hidden={!visible} onSubmit={submit} onClick={resumeLocation} onChange={e => { edit(); resumeLocation(e); }} noValidate>
-      <span className="sr-only" role="status">{sending ? "Saving count…" : ""}</span>
+    <form id="log-form" hidden={!visible} onSubmit={submit} onChange={edit} noValidate>
+      <span className="sr-only" role="status">{sending ? (loc.kind === "asking" ? "Getting your location…" : "Saving count…") : ""}</span>
       <fieldset disabled={sending} className="stack">
         <div className="card visit">
           <section className="when" aria-label="Visit date and time">
@@ -522,7 +529,7 @@ export default function LogForm({ view, onNewVisit, draft, setDraft, feedback }:
           </button>
           <button type="button" ref={contactButton} className="extra-button" aria-controls="contact-info" aria-expanded={panel === "contact"}
             onClick={() => togglePanel("contact")}>
-            <Icon name={loc.kind === "on" ? "pin" : "user"} size={19} />
+            <Icon name={loc.kind === "on" || loc.kind === "later" ? "pin" : "user"} size={19} />
             {panel === "contact" ? "Contact & location" : loc.kind === "on" ? "Location attached"
               : loc.kind === "asking" ? "Finding location…" : loc.kind === "error" ? "Location failed" : "Contact & location"}
             {hasContact && panel !== "contact" && <span className="sr-only">, contact details added</span>}
@@ -563,12 +570,13 @@ export default function LogForm({ view, onNewVisit, draft, setDraft, feedback }:
               value={contact.phone} onChange={e => setContact({ ...contact, phone: e.target.value })} /></label>
             <div className="switch-row">
               <span><Icon name="pin" /> Share current location</span>
-              <button type="button" role="switch" aria-checked={loc.kind === "on" || loc.kind === "asking"}
+              <button type="button" role="switch" aria-checked={sharing}
                 aria-label="Share current location" aria-describedby="location-status" onClick={toggleLocation} />
             </div>
             <div ref={locationNotice} className={loc.kind === "error" ? "location-notice" : "location-status"}>
               <p role="status" id="location-status" className="hint">
-                {loc.kind === "asking" ? "Finding your location… Allow access if prompted." :
+                {loc.kind === "later" ? locationLater :
+                  loc.kind === "asking" ? "Finding your location… Allow access if prompted." :
                   loc.kind === "on" ? (testVisit ? "Location attached to this private test visit."
                     : "Location attached. " + locationDisclosure) :
                   loc.kind === "error" ? locationHelp[loc.reason] :
@@ -589,8 +597,8 @@ export default function LogForm({ view, onNewVisit, draft, setDraft, feedback }:
               {remembered && <button type="button" onClick={forgetDetails}>Forget<span className="sr-only"> saved contact and location preferences</span></button>}
             </div>
           </div>
-          {panel !== "contact" && loc.kind === "on" && !testVisit && (
-            <div className="contact"><p className="hint">{locationDisclosure}</p></div>
+          {panel !== "contact" && (loc.kind === "later" || loc.kind === "on" && !testVisit) && (
+            <div className="contact"><p className="hint">{loc.kind === "later" ? locationLater : locationDisclosure}</p></div>
           )}
         </section>
         {error && !error.field && problem}
@@ -617,13 +625,25 @@ export default function LogForm({ view, onNewVisit, draft, setDraft, feedback }:
       <dialog className="card feedback" ref={review} onClose={() => setWarnings([])}
         aria-labelledby="review-title" aria-describedby="review-reasons">
         <div className="stack">
-          <h2 id="review-title" ref={reviewHeading} tabIndex={-1}>Check your visit</h2>
+          <h2 id="review-title" ref={reviewHeading} tabIndex={-1}>
+            {warnings.length > 1 ? `Check ${warnings.length} things` : "Check your visit"}
+          </h2>
           <div className="stack" id="review-reasons">
             <p>{shortDate(date)} · {fmtRange(start, end)}</p>
-            {warnings.map(message => <p key={message}>{message}</p>)}
-            {people === 1 && (
-              <p>As a reminder, please count everyone who is at the park when you arrive, <em>and everyone who passes through while you’re there</em>.</p>
-            )}
+            <ul className="visit-warnings" role="list">
+              {warnings.map(({ icon, message, detail }) => (
+                <li key={icon}>
+                  <span><Icon name={icon} size={22} /></span>
+                  <div>
+                    <p><strong>{message}</strong></p>
+                    {detail && <p>{detail}</p>}
+                    {icon === "user" && (
+                      <p>As a reminder, please count everyone who is at the park when you arrive, <em>and everyone who passes through while you’re there</em>.</p>
+                    )}
+                  </div>
+                </li>
+              ))}
+            </ul>
           </div>
           <button type="button" className="btn" onClick={() => review.current?.close()}>Keep editing</button>
           <button type="submit" form="log-form" className="btn primary">
