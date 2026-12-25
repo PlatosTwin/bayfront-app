@@ -673,14 +673,17 @@ test("organizers can search, filter, export and update records together", async 
 });
 
 test("Admin and the public CSV agree on which locations are inside the park", async t => {
-  const { PARK_BOUNDARY, metersToBoundary } = await import("../lib/boundary.ts");
+  const { PARK_AREAS, metersToBoundary } = await import("../lib/boundary.ts");
   const login = await auth("POST", password);
   const cookie = login.headers.get("set-cookie").split(";")[0];
   const q = await globalThis.__bayfrontDb;
-  const [edgeLng, edgeLat] = PARK_BOUNDARY[0];
+  const [edgeLng, edgeLat] = PARK_AREAS[0][0];
+  // Both county pieces have this vertex, partway along the edge they share.
+  const [sharedLng, sharedLat] = PARK_AREAS[1].find(([x, y]) => x === -122.5251762 && y === 37.8941501);
   // The old check measured 500 m from a point that is itself outside the boundary.
-  const places = { inside: [37.89615, -122.52545], edge: [edgeLat, edgeLng], near: [37.8931, -122.5207], far: [37.95, -122.6], none: [null, null] };
-  const expected = { inside: true, edge: true, near: false, far: false, none: null };
+  const places = { inside: [37.89615, -122.52545], dogs: [37.8930, -122.5249], shared: [sharedLat, sharedLng], hauke: [37.8975, -122.5232],
+    edge: [edgeLat, edgeLng], near: [37.8931, -122.5207], far: [37.95, -122.6], none: [null, null] };
+  const expected = { inside: true, dogs: true, shared: true, hauke: false, edge: true, near: false, far: false, none: null };
   const ids = {};
   for (const [name, [lat, lng]] of Object.entries(places)) {
     // Stored flags can disagree with the boundary in older reports.
@@ -699,7 +702,7 @@ test("Admin and the public CSV agree on which locations are inside the park", as
   const cells = line => line.split(",").map(cell => cell.replaceAll('"', ""));
   const [columns, ...lines] = (await (await fetch(origin + "/api/days?format=csv")).text()).trim().split("\n").map(cells);
   const published = lines.filter(line => line[columns.indexOf("start_time")] === "10:07");
-  assert.equal(published.length, 5);
+  assert.equal(published.length, Object.keys(places).length);
   const rows = await reports("");
   for (const [name, within] of Object.entries(expected)) {
     const row = rows.find(item => item.id === ids[name]);
@@ -709,16 +712,16 @@ test("Admin and the public CSV agree on which locations are inside the park", as
     const line = published[Object.keys(ids).indexOf(name)];
     assert.equal(line[columns.indexOf("within_park")], within === null ? "" : String(within), name);
   }
-  assert.deepEqual(names(await reports("&location=inside")), ["edge", "inside"]);
-  assert.deepEqual(names(await reports("&location=outside")), ["far", "near"]);
-  assert.deepEqual(names(await reports("&reportFlag=outside_park")), ["far", "near"]);
+  assert.deepEqual(names(await reports("&location=inside")), ["dogs", "edge", "inside", "shared"]);
+  assert.deepEqual(names(await reports("&location=outside")), ["far", "hauke", "near"]);
+  assert.deepEqual(names(await reports("&reportFlag=outside_park")), ["far", "hauke", "near"]);
   assert.deepEqual(names(await reports("&location=none")), ["none"]);
   const [head, ...exported] = (await (await get("/api/export?filtered=1&location=outside")).text()).trim().split("\n").map(cells);
-  assert.deepEqual(exported.map(line => [line[head.indexOf("flags")], line[head.indexOf("within_park")]]), Array(2).fill(["outside_park", "false"]));
+  assert.deepEqual(exported.map(line => [line[head.indexOf("flags")], line[head.indexOf("within_park")]]), Array(3).fill(["outside_park", "false"]));
   const quality = async page => (await (await get("/api/admin?view=quality&page=" + page)).json()).summary;
   const { pages } = await quality(1);
   const queue = (await Promise.all(Array.from({ length: pages }, (_, i) => quality(i + 1)))).flatMap(summary => names(summary.rows));
-  assert.deepEqual(queue.filter(Boolean).sort(), ["far", "near"]);
+  assert.deepEqual(queue.filter(Boolean).sort(), ["far", "hauke", "near"]);
   assert.ok(metersToBoundary(edgeLat, edgeLng) < 0.01);
   const near = metersToBoundary(37.8931, -122.5207);
   assert.ok(near > 50 && near < 300, `${near} m`);
