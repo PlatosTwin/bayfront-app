@@ -12,8 +12,11 @@ export type Editable = Record<EditField, string | number | null> & { id: string;
 
 const EDITOR_KEY = "organizer-editor-name";
 
-function savedName() {
+export function savedName() {
   try { return localStorage.getItem(EDITOR_KEY) ?? ""; } catch { return ""; }
+}
+export function saveName(name: string) {
+  try { localStorage.setItem(EDITOR_KEY, name.trim()); } catch { /* Storage disabled. */ }
 }
 
 // Read the form itself, so typing doesn't re-render the list around it.
@@ -53,7 +56,7 @@ export function ReportEditor({ report, feedback, onClose, onSaved, onConflict }:
         editor: text("editor"), reason: text("reason"), feedback: text("feedback"),
       });
       if (res.ok) {
-        try { localStorage.setItem(EDITOR_KEY, text("editor").trim()); } catch { /* Storage disabled. */ }
+        saveName(text("editor"));
         return onSaved();
       }
       if (res.status === 401) setProblem("Sign in again to edit this report.");

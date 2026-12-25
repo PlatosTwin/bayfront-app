@@ -123,22 +123,26 @@ export function CoveragePanel({ summary, today }: { summary: Coverage; today: st
   </section>;
 }
 
-export function QualityPanel({ summary: q, page, children }: {
-  summary: Quality; page: (n: number) => void; children: ReactNode;
+export function QualityPanel({ summary: q, queue, change, page, children }: {
+  summary: Quality; queue: string; change: (queue: string) => void; page: (n: number) => void; children: ReactNode;
 }) {
   return <section className="admin-stack" aria-label="Data quality">
     <Metrics items={[
-      ["Reports checked", q.reports, "Last 30 days · Tests excluded"],
+      ["All reports", q.reports, "Last 30 days · Tests excluded"],
       ["Automatic flags", q.flagged, q.large + " large · " + q.odd + " at unusual times"],
       ["Possible duplicates", q.duplicates, plural(q.duplicateGroups, "matching group")],
       ["Within park radius", q.inside, q.outside + " outside · " + q.unknown + " without location"],
     ]} />
     <header className="pane-head">
-      <div><h2>Review queue</h2><p>{plural(q.review, "report")} to check · Last 30 days</p></div>
+      <div><h2>Review queue</h2><p role="status">{plural(q.review, "report")} to check · {q.checked} checked · Last 30 days</p></div>
+      <select className="admin-select" aria-label="Queue" value={queue} onChange={e => change(e.target.value)}>
+        <option value="open">To check</option><option value="checked">Checked</option>
+      </select>
     </header>
-    {children}
+    {q.rows.length ? children : <p className="card fine-print">
+      {queue === "checked" ? "Reports you mark as checked appear here." : "Nothing left to check."}</p>}
     <Pages page={q.page} pages={q.pages} change={page} />
     <p className="fine-print">Possible duplicates have identical dates, times, and all three counts. The distance uses the shared device location at submission.
-      Flags leave the original reports intact.</p>
+      Checking or flagging a report leaves its counts intact. Editing a checked report puts it back in the queue.</p>
   </section>;
 }

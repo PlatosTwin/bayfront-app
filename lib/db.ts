@@ -68,6 +68,9 @@ const SCHEMA = [
   `alter table feedback add column if not exists archived boolean not null default false`,
   // Organizer corrections. The revision stops one edit from silently replacing another.
   `alter table entries add column if not exists revision integer not null default 0`,
+  // An organizer looked at this report, so it leaves the review queue until an edit.
+  `alter table entries add column if not exists checked_by text,
+      add column if not exists checked_at timestamptz`,
   `create table if not exists entry_edits (
     id bigserial primary key,
     entry_id bigint not null references entries(id) on delete cascade,

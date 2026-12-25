@@ -94,7 +94,7 @@ Sign in to [Admin](https://bayfront-app.vercel.app/admin) to review counts and s
 | Overview | Today’s reports, weekly comparisons, highest counts, and the latest submission. Switch the 14-day chart between reports, people, people with dogs, and dogs. Select a day to list its reports. |
 | Reports | All reports, including labeled tests and private photos. [Search and filter](#work-through-reports-and-messages) them, and open a row to see its details. [Edit a report](#correct-a-report) to fix a mistake. |
 | Coverage | The last 30 days by weekday and hour. Each cell counts dates with any observation during that hour, even under 15 minutes. A dash means no observation. Switch from 6 AM–10 PM to **All 24 hours**. |
-| Data quality | Location and count flags, plus possible duplicates with the same visit date, times, and counts. Each row says why it’s there and which report it matches. Open it to check, flag or edit it. Flags leave reports intact. |
+| Data quality | Location and count flags, plus possible duplicates with the same visit date, times, and counts. Each row says why it’s there and which report it matches. Open it to check, flag or edit it. **Mark checked** clears it from the queue for every organizer. Choose **Checked** to see those reports or put one back. Editing a checked report puts it back too. Checks and flags leave counts intact. |
 | Activity | Visits, starts, completions, and trends by source, device type, and operating system. It also shows how often people used the main controls, except the count buttons. A visit with multiple saves counts as one completion. |
 | Feedback | Search, or filter by category or status. Mark messages read or unread, resolve them, or reopen them. Select an email address to reply from your own mail app. Archive a message to move it out of the inbox and its counts. Find it under **Archived** to restore it. Status is shared across organizers. Resolving or archiving also marks a message read. |
 | System health | Check database response time and review issues by category, browser, and operating system. The dot turns amber for server errors recorded in the last hour. |
@@ -120,7 +120,7 @@ Choose **Edit report** in Reports, or open a report from a feedback message firs
 
 Edits follow the same count and time rules as new visits, except the 48-hour limit. Only changed values are checked. Editing updates the location, time and count review flags but keeps your quality flag. It can't turn a real visit into a test visit or the reverse, and it can't change photos or location.
 
-Each save records the time, name, reason, and old and new values. Read them under **Edit history**. The app offers no way to change or delete this history. Names are typed by the editor because organizers share one password. The history appears only in Admin, not in CSV exports.
+Each save records the time, name, reason, and old and new values. Read them under **Edit history**. The app offers no way to change or delete this history. Names are typed by the editor because organizers share one password. The history appears only in Admin, not in CSV exports. **Mark checked** stores the name typed on that browser and the time. Putting a report back in the queue or editing it erases both. They also appear only in Admin.
 
 **Export all CSV** in Reports and Feedback includes every page regardless of filters. Keep downloads private. Observation summaries exclude test reports and use the visit date. Site activity excludes test-only visits and uses the date the browser tab first opened.
 

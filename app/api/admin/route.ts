@@ -10,7 +10,7 @@ import { boundedPayload, isJson } from "@/lib/submission";
 import { checkBrowser } from "@/lib/bots";
 import { overview, coverage, quality } from "@/lib/insights";
 import { hasRecentErrors, readHealth } from "@/lib/monitor";
-import { editReport } from "@/lib/report-edit";
+import { checkReport, editReport } from "@/lib/report-edit";
 import { isRecordId } from "@/lib/validate";
 import { countRows, feedbackFilter, readReports, reportFilter, reportsById, searchText } from "@/lib/records";
 
@@ -46,7 +46,7 @@ export async function GET(req: NextRequest) {
   if (view === "overview") return result({ summary: await overview(q, today) });
   if (view === "coverage") return result({ summary: await coverage(q, today) });
   if (view === "quality") {
-    const summary = await quality(q, today, requested);
+    const summary = await quality(q, today, requested, params.get("queue") === "checked");
     return result({ summary, rows: await reportsById(q, summary.rows.map(row => row.id)) });
   }
   if (view === "activity") {
@@ -104,6 +104,10 @@ export async function PATCH(req: NextRequest) {
   }
   if (body?.action === "edit_report") {
     const { status, error } = await editReport(await db(), body);
+    return privateJson(error ? { error } : { ok: true }, status);
+  }
+  if (body?.action === "set_checked") {
+    const { status, error } = await checkReport(await db(), body);
     return privateJson(error ? { error } : { ok: true }, status);
   }
   if (body?.action === "set_quality_flag") {

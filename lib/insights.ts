@@ -78,18 +78,18 @@ export async function coverage(q: Query, today: string): Promise<Coverage> {
 type ReviewRow = Submission & { flags: string[]; distance_m: number | null; matches: number; matching: string[] };
 export type Quality = {
   reports: number; flagged: number; inside: number; outside: number; unknown: number;
-  large: number; odd: number; duplicateGroups: number; duplicates: number; review: number;
+  large: number; odd: number; duplicateGroups: number; duplicates: number; review: number; checked: number;
   page: number; pages: number; rows: ReviewRow[];
 };
 
-export async function quality(q: Query, today: string, requestedPage = 1): Promise<Quality> {
+export async function quality(q: Query, today: string, requestedPage = 1, checked = false): Promise<Quality> {
   const pageSize = 20;
   const requested = Math.max(1, Math.floor(requestedPage) || 1);
   // Use the review flags saved at submission, even if the park radius changes.
   // A possible duplicate can also be flagged. Return it only once for review.
   const [summary] = await q(`with grouped as (
       select id, created_at, visit_date, start_time, end_time, people, people_with_dogs, dogs,
-        flags, distance_m, cardinality(flags) > 0 as flagged, 'outside_park' = any(flags) as outside,
+        flags, distance_m, checked_at is not null as checked, cardinality(flags) > 0 as flagged, 'outside_park' = any(flags) as outside,
         count(*) over same_count as matches, min(id) over same_count as first_id,
         array_agg(id::text) over same_count as same_ids
       from ${FINAL_ENTRIES} where ${inPeriod}
@@ -104,18 +104,19 @@ export async function quality(q: Query, today: string, requestedPage = 1): Promi
         count(*) filter (where 'odd_hour' = any(flags))::int as odd,
         count(*) filter (where matches > 1 and id = first_id)::int as "duplicateGroups",
         count(*) filter (where matches > 1)::int as duplicates,
-        count(*) filter (where flagged or matches > 1)::int as review
+        count(*) filter (where (flagged or matches > 1) and not checked)::int as review,
+        count(*) filter (where (flagged or matches > 1) and checked)::int as checked
       from grouped
     ), review_page as (
       select ${visitFields}, flags, distance_m, matches,
         array_remove(same_ids, grouped.id::text) as matching
-      from grouped where flagged or matches > 1
+      from grouped where (flagged or matches > 1) and checked = $6::boolean
       order by visit_date desc, start_time desc, end_time desc, first_id desc, grouped.id desc
-      limit $4 offset (select least($5::int - 1, greatest(0, review - 1) / $4::int) * $4 from totals)
+      limit $4 offset (select least($5::int - 1, greatest(0, case when $6::boolean then totals.checked else review end - 1) / $4::int) * $4 from totals)
     )
     select totals.*, coalesce((select json_agg(review_page) from review_page), '[]') as rows from totals`,
-  [TEST_VISIT_MARKER, addDays(today, -29), today, pageSize, Math.min(requested, 2147483647)]) as
+  [TEST_VISIT_MARKER, addDays(today, -29), today, pageSize, Math.min(requested, 2147483647), checked]) as
     Omit<Quality, "page" | "pages">[];
-  const pages = Math.max(1, Math.ceil(summary.review / pageSize));
+  const pages = Math.max(1, Math.ceil((checked ? summary.checked : summary.review) / pageSize));
   return { ...summary, page: Math.min(requested, pages), pages };
 }

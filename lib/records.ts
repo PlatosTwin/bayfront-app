@@ -92,7 +92,7 @@ export function readReports(q: Query, { where, values }: Filter, order: string, 
     (select count(*)::int from entry_photos where entry_id = entries.id) as photos,
     case when ${IS_TEST_VISIT} then 0 else
       (select count(public_id)::int from entry_photos where entry_id = entries.id) end as shared,
-    ${IS_TEST_VISIT} as is_test, revision,
+    ${IS_TEST_VISIT} as is_test, revision, checked_by, checked_at,
     coalesce((select json_agg(json_build_object('at', edited_at, 'editor', editor, 'reason', reason,
       'changes', changes, 'feedback', feedback_id::text) order by entry_edits.id desc) from entry_edits where entry_id = entries.id), '[]') as edits
     ${where} order by ${order} limit $${n + 1} offset $${n + 2}`, [...values, limit, offset]);
