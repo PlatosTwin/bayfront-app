@@ -9,6 +9,7 @@ Design for one-handed use outdoors. Keep the time, counters, and **Save count** 
 - Set the title and section headings in Georgia. Use system type for controls, tabular figures for counts and times, and at least 16px for text inputs.
 - Keep Mount Tamalpais recognizable in the [shared header](app/park-header.tsx). Preserve the narrow summit, the step down to the right shoulder, and the steep descent. In both the [phone](public/bayfront-park-small.webp) and [wide](public/bayfront-park.webp) crops, keep the ridge below the title and both dogs above the tabs.
 - The browser icon comes from [Save Bayfront Dog Park](https://www.savebayfrontdogpark.org/). Center the dog counter’s paw in a white circle with a fine sage outline on the [QR sign](app/poster/page.tsx). Keep the surrounding squares intact and the four-square outer margin clear. Omit the paw if it would hide an alignment pattern.
+- The [link preview](app/opengraph-image.jpg) is 1200 × 630. Keep the title in the sky, the summit clear and both dogs in view. Its title is part of the image, so replace the file if the name changes. The home screen icons ([192](public/icon-192.png) and [512](public/icon-512.png) pixels) use the same paw as the browser icon. Keep the paw inside the central circle, 80% of the width, because Android crops the corners.
 
 ## Check the interface
 
@@ -27,10 +28,16 @@ Design for one-handed use outdoors. Keep the time, counters, and **Save count** 
 - Type a count and hold **+** or **−**. Releasing or sliding off should stop it. Explain limits beside the counters and preserve the other values.
 - Try the camera and photo library. Make sure a tap to preview cannot remove a photo. Check that sharing starts off and resets after the last photo is removed.
 - Switch tabs, open feedback, and return to an unfinished visit. Keep the draft intact. A new visit should start with empty notes and photos. Name, email, and phone carry over from the last saved visit on that device.
+- Reload an unfinished visit. The date, times, counts and notes should return with a notice, and lost photos should be mentioned. Check that **Start over** clears it, a saved visit never returns, and saving again after an interrupted save adds one report.
 - Turn on location, save, and start another visit. Opening the page must not ask for access. The first tap on a count should attach a new location. **Forget** should clear the saved details, and turning location off should last into the next visit.
+
+### Missing pages and errors
+
+- Open a mistyped address and force a rendering error. Both pages should keep the park header and offer a way back to the form. Reloading after an error should bring back an unfinished visit.
 
 ### Past Days and Admin
 
+- Delay `/api/coverage` between 8 AM and 5 PM Pacific. The placeholder should match the coverage card’s height, so the form doesn’t move when the card loads.
 - Check loading, empty, and error states. Respect reduced motion. Distinguish a reported zero from a day with no reports.
 - Show **Submitted** for today’s visits and a check mark in the chart until midnight Pacific time. Keep their counts out of public chart scaling, previews, labels, and collapsed headings. Use the visit date for late reports.
 - Keep the same scale across past days’ bars. Hover or focus to preview a peak. Select a day to see its reports. Keep the chosen measure when returning to **All days**.

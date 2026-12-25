@@ -2,7 +2,7 @@ import "server-only";
 import { FINAL_ENTRIES, IS_TEST_VISIT, type Query } from "./db";
 import { addDays, TEST_VISIT_MARKER } from "./park";
 
-export type Submission = {
+type Submission = {
   id: string; created_at: string; visit_date: string; start_time: string; end_time: string;
   people: number; people_with_dogs: number; dogs: number;
 };
@@ -75,7 +75,7 @@ export async function coverage(q: Query, today: string): Promise<Coverage> {
   return { weekdays, daysCovered: days.length, reports };
 }
 
-export type ReviewRow = Submission & { flags: string[]; distance_m: number | null; matches: number };
+type ReviewRow = Submission & { flags: string[]; distance_m: number | null; matches: number };
 export type Quality = {
   reports: number; flagged: number; inside: number; outside: number; unknown: number;
   large: number; odd: number; duplicateGroups: number; duplicates: number; review: number;

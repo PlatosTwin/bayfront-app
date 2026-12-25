@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { ACTIONS, type Action, type ActionRow } from "@/lib/actions";
 import { addDays, trimLeadingEmptyDays } from "@/lib/park";
-import { Metrics, Period, Trend, pct, shortDate } from "./charts";
+import { plural, shortDate } from "@/lib/format";
+import { Metrics, Period, Trend, pct } from "./charts";
 
 export type Traffic = {
   day: string; qr: boolean; device: "phone" | "tablet" | "mobile" | "desktop" | "unknown"; os: string;
@@ -79,7 +80,7 @@ export function Activity({ rows, actions, today }: { rows: Traffic[]; actions: A
     <Metrics items={[
       ["Unique visits", visits, (visits - completed) + " without a saved count"],
       ["Started a count", started, (started - completed) + " started without saving"],
-      ["Saved a count", completed, reports + (reports === 1 ? " report saved" : " reports saved")],
+      ["Saved a count", completed, plural(reports, "report") + " saved"],
       ["Completion rate", pct(completed, visits), "Visits with at least one save"],
     ]} />
     {days > 1 && <article className="card pane">

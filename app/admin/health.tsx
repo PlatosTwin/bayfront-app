@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { DIAGNOSTICS, type HealthRow } from "@/lib/diagnostics";
 import { addDays } from "@/lib/park";
-import { Metrics, Period, parkTimestamp } from "./charts";
+import { Metrics, Period, parkFormat, parkTimestamp } from "./charts";
 
 export type Health = {
   view: "health"; rows: HealthRow[]; checkedAt: string; latency: number;
@@ -21,9 +21,7 @@ function groupRows(rows: HealthRow[], key: (row: HealthRow) => string) {
   return Array.from(groups.entries()).sort((a, b) => b[1].count - a[1].count || b[1].last.localeCompare(a[1].last));
 }
 const groups = [...new Set(Object.values(DIAGNOSTICS).map(d => d.group))].sort();
-const dateTime = new Intl.DateTimeFormat("en-US", {
-  month: "short", day: "numeric", hour: "numeric", minute: "2-digit", second: "2-digit", timeZone: "America/Los_Angeles",
-});
+const dateTime = parkFormat({ month: "short", day: "numeric", hour: "numeric", minute: "2-digit", second: "2-digit" });
 
 export function HealthPanel({ data, refresh }: { data: Health & { today: string }; refresh: () => void }) {
   const [days, setDays] = useState(7);

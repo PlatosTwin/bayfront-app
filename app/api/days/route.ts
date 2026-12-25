@@ -47,14 +47,7 @@ export async function GET(req: Request) {
     [TEST_VISIT_MARKER, from, today, exporting ? parkBoundary : null],
   )) as Row[];
 
-  const byDate = new Map<string, Row[]>();
-  for (const r of rows) {
-    const list = byDate.get(r.date) ?? [];
-    list.push(r);
-    byDate.set(r.date, list);
-  }
-
-  const result = [...byDate.entries()].map(([date, list]) => {
+  const result = [...Map.groupBy(rows, row => row.date)].map(([date, list]) => {
     // Only publish counts once the visit day has ended in Mill Valley.
     const showCounts = date < today;
     return {

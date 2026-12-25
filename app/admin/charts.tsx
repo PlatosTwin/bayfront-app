@@ -1,16 +1,11 @@
 import { useState, type KeyboardEvent, type ReactNode } from "react";
+import { shortDate } from "@/lib/format";
+import { PARK } from "@/lib/park";
 
-const format = (options: Intl.DateTimeFormatOptions) =>
-  new Intl.DateTimeFormat("en-US", { ...options, timeZone: "America/Los_Angeles" });
-const monthDay = format({ month: "short", day: "numeric" });
-const weekday = format({ weekday: "short" });
-export const parkTimestamp = format({ month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" });
-export const parkDate = format({ month: "short", day: "numeric", year: "numeric" });
-export function shortDate(date: string) { return monthDay.format(new Date(date + "T12:00:00Z")); }
-export function time(value: string) {
-  const hour = Number(value.slice(0, 2));
-  return `${hour % 12 || 12}:${value.slice(3, 5)} ${hour < 12 ? "AM" : "PM"}`;
-}
+export const parkFormat = (options: Intl.DateTimeFormatOptions) =>
+  new Intl.DateTimeFormat("en-US", { ...options, timeZone: PARK.timeZone });
+const weekday = parkFormat({ weekday: "short" });
+export const parkTimestamp = parkFormat({ month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" });
 export function pct(n: number, total: number) { return total ? Math.round(100 * n / total) + "%" : "—"; }
 
 export function Period({ days, change, name }: { days: number; change: (n: number) => void; name: string }) {

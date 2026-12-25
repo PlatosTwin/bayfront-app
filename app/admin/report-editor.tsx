@@ -3,8 +3,10 @@
 import { useEffect, useRef, useState } from "react";
 import { LIMITS } from "@/lib/park";
 import { EDIT_FIELDS, FIELD_LABELS, type EditField, type ReportEdit } from "@/lib/report-fields";
+import { fullDate } from "@/lib/format";
 import { fmtTime } from "@/lib/visit-time";
-import { parkDate, parkTimestamp } from "./charts";
+import { parkTimestamp } from "./charts";
+import { sendAdmin } from "./send";
 
 export type Editable = Record<EditField, string | number | null> & { id: string; revision: number };
 
@@ -34,12 +36,9 @@ export function ReportEditor({ report, feedback, onClose, onSaved, onConflict }:
     setBusy(true);
     setProblem("");
     try {
-      const res = await fetch("/api/admin", {
-        method: "PATCH", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "edit_report", id: initial.id, revision: initial.revision, fields,
-          editor: text("editor"), reason: text("reason"), feedback: text("feedback"),
-        }),
+      const res = await sendAdmin("PATCH", {
+        action: "edit_report", id: initial.id, revision: initial.revision, fields,
+        editor: text("editor"), reason: text("reason"), feedback: text("feedback"),
       });
       if (res.ok) {
         try { localStorage.setItem(EDITOR_KEY, text("editor").trim()); } catch { /* Storage disabled. */ }
@@ -77,12 +76,12 @@ export function ReportEditor({ report, feedback, onClose, onSaved, onConflict }:
         <textarea name="notes" rows={3} maxLength={LIMITS.notes} defaultValue={initial.notes ?? ""} />
       </label>
       <div className="editor-row">
-        {input("name", { maxLength: 120, autoComplete: "off" })}
-        {input("email", { type: "email", maxLength: 200, autoComplete: "off" })}
-        {input("phone", { type: "tel", maxLength: 40, autoComplete: "off" })}
+        {input("name", { maxLength: LIMITS.name, autoComplete: "off" })}
+        {input("email", { type: "email", maxLength: LIMITS.email, autoComplete: "off" })}
+        {input("phone", { type: "tel", maxLength: LIMITS.phone, autoComplete: "off" })}
       </div>
       <label className="field">Your name
-        <input name="editor" required maxLength={120} autoComplete="name" defaultValue={savedName()} />
+        <input name="editor" required maxLength={LIMITS.name} autoComplete="name" defaultValue={savedName()} />
       </label>
       <label className="field">Reason for change
         <input name="reason" required maxLength={500} autoComplete="off" />
@@ -102,7 +101,7 @@ export function ReportEditor({ report, feedback, onClose, onSaved, onConflict }:
 
 function shown(key: EditField, value: string | number | null) {
   if (value === null || value === "") return "empty";
-  if (key === "visit_date") return parkDate.format(new Date(`${value}T12:00:00Z`));
+  if (key === "visit_date") return fullDate(String(value));
   if (key === "start_time" || key === "end_time") return fmtTime(String(value));
   return String(value);
 }

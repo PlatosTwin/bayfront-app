@@ -1,4 +1,5 @@
 import "server-only";
+import { createHash } from "node:crypto";
 import { MONITOR_SCHEMA } from "./monitor-schema";
 
 // One small query function. In production it talks to Postgres through
@@ -19,6 +20,7 @@ export const ENTRY_IS_FINAL = "(undo_until is null or undo_until <= now())";
 export const FINAL_ENTRIES = `(select * from entries where ${ENTRY_IS_FINAL}) as entries`;
 
 const SCHEMA = [
+  `create table if not exists schema_versions (version text primary key)`,
   `create table if not exists entries (
     id bigserial primary key,
     created_at timestamptz not null default now(),
@@ -143,12 +145,17 @@ async function connect(): Promise<Query> {
       // Vercel's pooled URL uses sslmode=require. Also verify the Neon certificate and hostname.
       ssl: process.env.VERCEL ? "verify-full" : undefined,
     });
+    // Even an unchanged setup needs locks that wait for open queries, so skip a version already applied.
+    const version = createHash("sha256").update(SCHEMA.join(";")).digest("hex");
+    const applied = await sql`select 1 from schema_versions where version = ${version}`
+      .catch(() => []); // The first start has no such table. The setup below reports any other failure.
     // IF NOT EXISTS can still race on PostgreSQL's catalogs when two functions
     // start together. Hold a transaction-scoped lock on one pooled connection.
-    await sql.begin(async tx => {
+    if (!applied.length) await sql.begin(async tx => {
       await tx.unsafe("select pg_advisory_xact_lock(782338, 1)");
       // Only static schema statements belong in this batch.
       await tx.unsafe(SCHEMA.join(";\n")).simple();
+      await tx`insert into schema_versions (version) values (${version}) on conflict do nothing`;
     });
     q = async (text, params = []) =>
       (await sql.unsafe(text, params as never[])) as unknown as Row[];

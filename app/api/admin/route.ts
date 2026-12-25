@@ -6,12 +6,12 @@ import {
   allowAttempt, credentials, endSession, passwordHash, privateJson, sameOrigin, sameSecret,
   sessionSeconds, startSession,
 } from "@/lib/organizer";
-import { boundedPayload } from "@/lib/submission";
+import { boundedPayload, isJson } from "@/lib/submission";
 import { checkBrowser } from "@/lib/bots";
-
 import { overview, coverage, quality } from "@/lib/insights";
 import { hasRecentErrors, readHealth } from "@/lib/monitor";
 import { editReport } from "@/lib/report-edit";
+import { isRecordId } from "@/lib/validate";
 
 const PAGE_SIZE = 20;
 const newestVisit = "visit_date desc, start_time desc, entries.id desc";
@@ -31,14 +31,15 @@ export async function GET(req: NextRequest) {
   const view = params.get("view");
   const requested = Math.max(1, Math.floor(Number(params.get("page"))) || 1);
   const today = parkToday();
-  const [totals] = await q(`select
+  const [[totals], recentErrors] = await Promise.all([q(`select
     count(*) filter (where not (${IS_TEST_VISIT}))::int as reports,
     count(*) filter (where ${IS_TEST_VISIT})::int as tests,
     (select count(*)::int from feedback where not archived) as feedback,
     (select count(*)::int from feedback where archived) as archived,
     (select count(*)::int from feedback where not is_read and not archived) as unread,
-    (select count(*)::int from feedback where not resolved and not archived) as unresolved from ${FINAL_ENTRIES}`, [TEST_VISIT_MARKER]);
-  const base = { access: "granted", seconds, totals, today, recentErrors: await hasRecentErrors(q) };
+    (select count(*)::int from feedback where not resolved and not archived) as unresolved from ${FINAL_ENTRIES}`, [TEST_VISIT_MARKER]),
+    hasRecentErrors(q)]);
+  const base = { access: "granted", seconds, totals, today, recentErrors };
   const result = (value: object) => privateJson({ ...base, view, ...value });
 
   if (view === "overview") return result({ summary: await overview(q, today) });
@@ -63,7 +64,7 @@ export async function GET(req: NextRequest) {
   const id = params.get("id");
   if (view === "feedback") {
     // Opening one message by ID ignores the filters, so archived messages open too.
-    if (id !== null && !/^[1-9]\d{0,17}$/.test(id)) return privateJson({ error: "Invalid message." }, 400);
+    if (id !== null && !isRecordId(id)) return privateJson({ error: "Invalid message." }, 400);
     const status = params.get("status") || "all";
     const category = params.get("category") || "";
     const filters: Record<string, string> = {
@@ -83,7 +84,7 @@ export async function GET(req: NextRequest) {
     return result({ rows, id, status, category, page, pages, matches: n });
   }
 
-  if (id !== null && !/^[1-9]\d{0,17}$/.test(id)) return privateJson({ error: "Invalid report." }, 400);
+  if (id !== null && !isRecordId(id)) return privateJson({ error: "Invalid report." }, 400);
   const reportType = params.get("reportType") ?? "all";
   const reportFlag = params.get("reportFlag") ?? "all";
   const sort = params.get("sort") ?? "newest";
@@ -117,7 +118,7 @@ export async function GET(req: NextRequest) {
 export async function PATCH(req: NextRequest) {
   if (!sameOrigin(req)) return privateJson({ error: "Invalid origin." }, 403);
   if (!await sessionSeconds(req)) return privateJson({ error: "Sign in again." }, 401);
-  if (req.headers.get("content-type")?.split(";")[0] !== "application/json")
+  if (!isJson(req))
     return privateJson({ error: "Expected JSON." }, 415);
   let body;
   try {
@@ -131,7 +132,7 @@ export async function PATCH(req: NextRequest) {
     return privateJson(error ? { error } : { ok: true }, status);
   }
   if (body?.action === "set_quality_flag") {
-    if (typeof body.id !== "string" || !/^[1-9]\d{0,17}$/.test(body.id) || typeof body.flagged !== "boolean")
+    if (!isRecordId(body.id) || typeof body.flagged !== "boolean")
       return privateJson({ error: "Invalid report flag." }, 400);
     const q = await db();
     const [row] = await q(
@@ -145,8 +146,7 @@ export async function PATCH(req: NextRequest) {
     resolve: "resolved = true, is_read = true", reopen: "resolved = false",
     archive: "archived = true, is_read = true", unarchive: "archived = false",
   };
-  if (typeof body?.id !== "string" || !/^[1-9]\d{0,17}$/.test(body.id) ||
-    typeof body.action !== "string" || !Object.hasOwn(changes, body.action))
+  if (!isRecordId(body?.id) || typeof body.action !== "string" || !Object.hasOwn(changes, body.action))
     return privateJson({ error: "Invalid feedback action." }, 400);
   const q = await db();
   const [row] = await q(`update feedback set ${changes[body.action]} where id = $1 returning is_read, resolved, archived`, [body.id]);
@@ -155,7 +155,7 @@ export async function PATCH(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   if (!sameOrigin(req)) return privateJson({ error: "Open this page on the park website." }, 403);
-  if (req.headers.get("content-type")?.split(";")[0] !== "application/json")
+  if (!isJson(req))
     return privateJson({ error: "Invalid request." }, 415);
   const blocked = await checkBrowser(req);
   if (blocked) return blocked;

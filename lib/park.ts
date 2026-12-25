@@ -18,6 +18,9 @@ export const LIMITS = {
   maxMinutes: 120,
   largeCount: 150, // above this, flag "large_count"
   perIpPerHour: 20, // simple spam limit
+  name: 120,
+  email: 200,
+  phone: 40,
   notes: 1000,
   feedback: 1500,
   // Leave room for the form and multipart headers in a single Vercel request.
@@ -35,7 +38,6 @@ export const TEST_VISIT_MARKER = "##314##";
 const DAY_MS = 24 * 60 * 60_000;
 const VISIT_AGE_MS = 2 * DAY_MS;
 export const VISIT_AGE_MESSAGE = "You can log visits that started within the past 48 hours only.";
-export const INVALID_START_MESSAGE = "That start time doesn’t exist on this date in Pacific time.";
 
 /** Distance in meters between two points (haversine). */
 export function distanceM(lat1: number, lng1: number, lat2: number, lng2: number) {
@@ -100,7 +102,8 @@ export function visitCheck(date: string, start: string, end: string, now: Date, 
   if (date > parkToday(now)) return { duration: 0, field: "date", error: "The date can’t be in the future." };
   if (recentOnly && date < oldestVisitDate(now)) return { duration: 0, field: "date", error: VISIT_AGE_MESSAGE };
   const from = parkTimestamp(date, start);
-  if (!Number.isFinite(from)) return { duration: 0, field: "start", error: INVALID_START_MESSAGE };
+  if (!Number.isFinite(from)) 
+    return { duration: 0, field: "start", error: "That start time doesn’t exist on this date in Pacific time." };
   if (recentOnly && from < now.getTime() - VISIT_AGE_MS) return { duration: 0, field: "start", error: VISIT_AGE_MESSAGE };
   if (from > now.getTime()) return { duration: 0, field: "start", error: "The start time can’t be in the future." };
   const to = parkTimestamp(date, end);

@@ -3,13 +3,10 @@ import { ENTRY_IS_FINAL, type Query } from "./db";
 import { countError, LIMITS, reviewFlags, TEST_VISIT_MARKER, visitCheck } from "./park";
 import { parseRef } from "./record-ref";
 import { EDIT_FIELDS, type EditField } from "./report-fields";
+import { isDate, isEmail, isRecordId, isTime } from "./validate";
 
 type Values = Record<EditField, string | number | null>;
 type Result = { status: number; error?: string };
-
-const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
-const DATE = /^\d{4}-\d{2}-\d{2}$/;
-const TEXT_LIMITS = { notes: LIMITS.notes, name: 120, email: 200, phone: 40 };
 
 const bad = (error: string, status = 400) => ({ status, error });
 
@@ -17,11 +14,11 @@ const bad = (error: string, status = 400) => ({ status, error });
 // deletes audit records. They leave only with their report.
 export async function editReport(q: Query, body: Record<string, unknown>): Promise<Result> {
   const { id, revision } = body;
-  if (typeof id !== "string" || !/^[1-9]\d{0,17}$/.test(id) || !Number.isInteger(revision))
+  if (!isRecordId(id) || !Number.isInteger(revision))
     return bad("Invalid report edit.");
   const editor = typeof body.editor === "string" ? body.editor.trim() : "";
   const reason = typeof body.reason === "string" ? body.reason.trim() : "";
-  if (!editor || editor.length > 120 || editor.includes("\0")) return bad("Enter your name.");
+  if (!editor || editor.length > LIMITS.name || editor.includes("\0")) return bad("Enter your name.");
   if (!reason || reason.length > 500 || reason.includes("\0")) return bad("Enter a reason for this change.");
 
   const cited = typeof body.feedback === "string" ? body.feedback.trim() : "";
@@ -29,16 +26,10 @@ export async function editReport(q: Query, body: Record<string, unknown>): Promi
   if (cited && source?.kind !== "Feedback") return bad("Enter a feedback ID, such as Feedback #17.");
 
   const input = (body.fields ?? {}) as Record<string, unknown>;
-  const next = {} as Values;
-  for (const key of ["visit_date", "start_time", "end_time"] as const) {
-    const value = input[key];
-    if (typeof value !== "string" || !(key === "visit_date" ? DATE : TIME).test(value))
-      return bad("Enter a date, start time and end time.");
-    next[key] = value;
-  }
-  const date = String(next.visit_date);
-  if (!Number.isFinite(Date.parse(date)) || new Date(date).toISOString().slice(0, 10) !== date)
-    return bad("Enter a valid date.");
+  const { visit_date: date, start_time: start, end_time: end } = input;
+  if (!date || !isTime(start) || !isTime(end)) return bad("Enter a date, start time and end time.");
+  if (!isDate(date)) return bad("Enter a valid date.");
+  const next = { visit_date: date, start_time: start, end_time: end } as Values;
   for (const key of ["people", "people_with_dogs", "dogs"] as const) {
     const value = input[key];
     next[key] = typeof value === "number" ? value : NaN;
@@ -47,7 +38,7 @@ export async function editReport(q: Query, body: Record<string, unknown>): Promi
     const value = input[key];
     if (typeof value !== "string" || value.includes("\0")) return bad("Check the notes and contact details.");
     const text = value.replace(/\r\n?/g, "\n").trim();
-    if (text.length > TEXT_LIMITS[key]) return bad(`Keep ${key} within ${TEXT_LIMITS[key]} characters.`);
+    if (text.length > LIMITS[key]) return bad(`Keep ${key} within ${LIMITS[key]} characters.`);
     next[key] = text || null;
   }
 
@@ -66,14 +57,14 @@ export async function editReport(q: Query, body: Record<string, unknown>): Promi
 
   // Check only what changed, so an older report can still have other fields corrected.
   if (touched("visit_date", "start_time", "end_time")) {
-    const check = visitCheck(date, String(next.start_time), String(next.end_time), new Date(), false);
+    const check = visitCheck(date, start, end, new Date(), false);
     if (check.error) return bad(check.error);
   }
   if (touched("people", "people_with_dogs", "dogs")) {
     const error = countError(Number(next.people), Number(next.people_with_dogs), Number(next.dogs));
     if (error) return bad(error);
   }
-  if (touched("email") && next.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(next.email)))
+  if (touched("email") && next.email && !isEmail(next.email))
     return bad("That email address doesn't look right.");
   // The marker controls what the public can see. An edit must not publish or hide a visit.
   const isTest = (notes: Values["notes"]) => String(notes ?? "").includes(TEST_VISIT_MARKER);
@@ -84,7 +75,7 @@ export async function editReport(q: Query, body: Record<string, unknown>): Promi
     return bad(`Feedback #${source.id} doesn't exist.`);
 
   const flags = reviewFlags({
-    start: String(next.start_time), end: String(next.end_time), people: Number(next.people),
+    start, end, people: Number(next.people),
     dogs: Number(next.dogs), distance: row.distance_m as number | null,
   });
   const changes = Object.fromEntries(changed.map(key => [key, [before[key], next[key]]]));

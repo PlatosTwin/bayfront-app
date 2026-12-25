@@ -11,6 +11,8 @@ Neighbors count people and dogs at Bayfront Park in Mill Valley, California. No 
 3. **Add optional details.** Tap **Visit notes** to start typing, or open **Contact & location**. On a phone, use **Take photo** or **Add photos** for up to 10 images. Photos start private.
 4. **Save count.** Check any warnings and confirm or choose **Keep editing**. The confirmation appears immediately. Use **Undo** within ten seconds to withdraw the report and return to your draft. You can dismiss the notification with **×**, a tap outside it or Escape. Undo stays on the confirmation for the remaining time.
 
+**If the page reloads before you save,** the date, times, counts and notes come back. Add any photos again. Contact details you typed for the first time and an attached location aren’t kept. Choose **Start over** to clear the count.
+
 Visits must start within the past 48 hours and fit on one Pacific calendar date. Both times must be at or before now. A shortcut is unavailable if the full interval cannot be entered on that date. Visits over one hour need confirmation and the maximum is two hours. The app asks you to check counts over 50 people or 50 dogs. Each field allows up to 500.
 
 ## Find a time to help
@@ -55,7 +57,13 @@ The CSV field `within_park` is `true` for a point inside or on the mapped bounda
 
 **Your device remembers your contact details.** After you save a visit, the browser keeps your name, email, and phone number for the next one. It keeps your choice to share location as soon as you make it, but never the location itself. If you shared last time, your first tap or edit on the form requests a fresh location. Opening the page alone never asks for access. Tap **Forget** under **Contact & location** to clear all of this.
 
+**An unfinished visit stays in its browser tab.** The date, times, counts and notes are kept there until you save, choose **Start over** or close the tab. Some browsers bring them back when they reopen a closed tab.
+
 Send **Feedback** from any tab without losing your draft.
+
+## Add it to your home screen
+
+If you count often, add the site to your phone’s home screen. On iPhone, tap **Share**, then **Add to Home Screen**. In Chrome on Android, open the menu and tap **Add to Home screen**. It opens full screen and still needs a connection.
 
 ## Public API
 

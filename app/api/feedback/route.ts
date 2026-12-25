@@ -4,10 +4,9 @@ import { db, FINAL_ENTRIES, IS_TEST_VISIT } from "@/lib/db";
 import { checkBrowser } from "@/lib/bots";
 import { recordAfter } from "@/lib/monitor";
 import { FEEDBACK_TYPES, LIMITS, parkToday, REVIEW_REQUEST, TEST_VISIT_MARKER } from "@/lib/park";
-import { boundedPayload, ipHashFor } from "@/lib/submission";
+import { boundedPayload, ipHashFor, isJson } from "@/lib/submission";
 import { visitInfo } from "@/lib/traffic";
-
-const REPORT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+import { isEmail, isUuid } from "@/lib/validate";
 
 export async function POST(req: Request) {
   function bad(error: string, status = 400) {
@@ -16,7 +15,7 @@ export async function POST(req: Request) {
   }
 
   if (req.headers.get("sec-fetch-site") === "cross-site") return bad("Open the feedback form to send a message.", 403);
-  if (req.headers.get("content-type")?.split(";")[0] !== "application/json")
+  if (!isJson(req))
     return bad("Send feedback as JSON.", 415);
   const blocked = await checkBrowser(req);
   if (blocked) return blocked;
@@ -28,7 +27,7 @@ export async function POST(req: Request) {
   }
   const reportId = body?.reportId;
   const reviewing = reportId !== undefined;
-  if (reviewing && (typeof reportId !== "string" || !REPORT_ID.test(reportId)))
+  if (reviewing && !isUuid(reportId))
     return bad("Choose a public report to ask for a review.");
   const category = reviewing ? REVIEW_REQUEST : body?.category;
   const message = typeof body?.message === "string" ? body.message.trim() : "";
@@ -36,7 +35,7 @@ export async function POST(req: Request) {
   if (!reviewing && !FEEDBACK_TYPES.includes(category)) return bad("Choose a type of feedback.");
   if (!message || message.length > LIMITS.feedback || message.includes("\0"))
     return bad(`Enter a message up to ${LIMITS.feedback} characters long.`);
-  if (email && (email.length > 200 || email.includes("\0") || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)))
+  if (email && (email.length > LIMITS.email || email.includes("\0") || !isEmail(email)))
     return bad("Check your email address or leave it blank.");
 
   const q = await db();

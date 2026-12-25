@@ -6,7 +6,10 @@ import { Icon } from "../icons";
 import { PhotoGrid } from "../visit-photos";
 import { INBOX_CATEGORIES } from "@/lib/park";
 import type { Coverage, Overview, Quality } from "@/lib/insights";
-import { Pages, parkDate, parkTimestamp, time } from "./charts";
+import { fullDate, plural } from "@/lib/format";
+import { fmtRange } from "@/lib/visit-time";
+import { Pages, parkTimestamp } from "./charts";
+import { sendAdmin } from "./send";
 import { OverviewPanel, CoveragePanel, QualityPanel } from "./observations";
 import type { ActionRow } from "@/lib/actions";
 import { Activity, type Traffic } from "./activity";
@@ -62,10 +65,7 @@ function SignIn({ onLogin }: { onLogin: () => void }) {
     setBusy(true);
     setError("");
     try {
-      const res = await fetch("/api/admin", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ password }),
-      });
+      const res = await sendAdmin("POST", { password });
       if (res.ok) return onLogin();
       setError((await res.json()).error ?? "Please try again.");
     } catch {
@@ -126,10 +126,7 @@ function ReportCard({ report: r, feedback, open, onFlagChange, refresh }: {
     setBusy(true);
     setProblem("");
     try {
-      const res = await fetch("/api/admin", {
-        method: "PATCH", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: r.id, action: "set_quality_flag", flagged: !flagged }),
-      });
+      const res = await sendAdmin("PATCH", { id: r.id, action: "set_quality_flag", flagged: !flagged });
       if (res.status === 401) {
         setProblem("Sign in again to update this report.");
         return;
@@ -147,17 +144,17 @@ function ReportCard({ report: r, feedback, open, onFlagChange, refresh }: {
   return (
     <article className="card record">
       <header>
-        <h2>{parkDate.format(new Date(`${r.visit_date}T12:00:00Z`))}
+        <h2>{fullDate(r.visit_date)}
           {r.is_test && <span className="test-label">Test data</span>}
           {r.edits.length > 0 && <span className="edited-label">Edited</span>}
         </h2>
-        <span>{time(r.start_time)} – {time(r.end_time)}</span>
+        <span>{fmtRange(r.start_time, r.end_time)}</span>
       </header>
       <RecordId kind="Report" id={r.id} />
       <div className="record-counts">
-        <span><Icon name="people" size={18}/>{r.people} {r.people === 1 ? "person" : "people"}</span>
+        <span><Icon name="people" size={18}/>{plural(r.people, "person", "people")}</span>
         <span><Icon name="walker" size={19}/>{r.people_with_dogs} with dogs</span>
-        <span><Icon name="paw" size={17}/>{r.dogs} {r.dogs === 1 ? "dog" : "dogs"}</span>
+        <span><Icon name="paw" size={17}/>{plural(r.dogs, "dog")}</span>
         {r.distance_m !== null && <span><Icon name="pin" size={17}/>Location attached</span>}
       </div>
       {r.notes && <div className="record-note">
@@ -166,7 +163,7 @@ function ReportCard({ report: r, feedback, open, onFlagChange, refresh }: {
       </div>}
       {r.photos > 0 && <section className="record-photos">
         <strong><Icon name="camera" size={17} />
-          {r.photos} {r.photos === 1 ? "photo" : "photos"}
+          {plural(r.photos, "photo")}
           <span className="privacy">{r.shared === r.photos ? "Public" : r.shared ? `${r.shared} public` : "Private"}</span>
         </strong>
         <PhotoGrid context={`Report #${r.id}`} photos={Array.from({ length: r.photos }, (_, i) => ({ entry: r.id, position: i + 1 }))} />
@@ -210,10 +207,7 @@ function FeedbackCard({ message: m, refresh, open }: { message: Message; refresh
     setBusy(true);
     setProblem("");
     try {
-      const res = await fetch("/api/admin", {
-        method: "PATCH", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: m.id, action }),
-      });
+      const res = await sendAdmin("PATCH", { id: m.id, action });
       if (!res.ok && res.status !== 401) throw Error();
       refresh();
     } catch {
@@ -367,7 +361,7 @@ function Dashboard({ data, load, request, loading, onFlagChange }: {
   return <>
     <header className="admin-title">
       <h1>Organizer dashboard</h1>
-      <p>{parkDate.format(new Date(today + "T12:00:00Z"))} · Pacific time</p>
+      <p>{fullDate(today)} · Pacific time</p>
     </header>
     <nav className="admin-nav" aria-label="Organizer sections">
       {(Object.keys(views) as View[]).map(tab => (

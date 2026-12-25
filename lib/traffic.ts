@@ -4,6 +4,7 @@ import { ACTION_BATCH, isAction, type Action, type ActionRow } from "./actions";
 import type { Query } from "./db";
 import { platform } from "./monitor";
 import { addDays, parkToday } from "./park";
+import { isUuid } from "./validate";
 
 // Keep visits for two years. Admin shows only the last 30 days.
 const KEEP_DAYS = 730;
@@ -14,9 +15,7 @@ type Stage = "open" | "start" | "save" | "test" | "actions";
 export function visitInfo(value: unknown): Visit | null {
   if (!value || typeof value !== "object") return null;
   const { id, qr } = value as Partial<Visit>;
-  if (typeof id !== "string" || typeof qr !== "boolean" ||
-    !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) return null;
-  return { id, qr };
+  return isUuid(id) && typeof qr === "boolean" ? { id, qr } : null;
 }
 
 // Browser-supplied details. Keep only these keys and drop anything malformed,
