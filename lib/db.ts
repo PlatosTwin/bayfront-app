@@ -75,6 +75,8 @@ const SCHEMA = [
     changes jsonb not null
   )`,
   `create index if not exists entry_edits_entry on entry_edits (entry_id, id)`,
+  // The message that prompted a correction, when there was one.
+  `alter table entry_edits add column if not exists feedback_id bigint references feedback(id) on delete set null`,
   `create index if not exists entries_ip_created on entries (ip_hash, created_at)`,
   `create table if not exists site_visits (
     id uuid primary key,

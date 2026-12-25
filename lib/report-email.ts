@@ -2,7 +2,7 @@ import type { DayTotals } from "./insights";
 import { fmtTime } from "./visit-time";
 
 export type ReportSummary = {
-  date: string; today: boolean; start: string; end: string; people: number; withDogs: number; dogs: number;
+  id: string; date: string; today: boolean; start: string; end: string; people: number; withDogs: number; dogs: number;
   // Whether each optional part was filled in, never what it says.
   has: Record<"photos" | "notes" | "name" | "email" | "phone" | "location", boolean>; test: boolean;
 };
@@ -20,7 +20,7 @@ export function reportEmail(r: ReportSummary, totals: DayTotals | null) {
   const day = date("long");
   const time = `${fmtTime(r.start)} – ${fmtTime(r.end)}`;
   const counts = `${plural(r.people, "person", "people")}, ${r.withDogs} with dogs, ${plural(r.dogs, "dog")}`;
-  const title = r.test ? "Test report" : "New report";
+  const title = `${r.test ? "Test report" : "New report"} #${r.id}`;
   const extras = [["Photos", r.has.photos], ["Notes", r.has.notes], ["Name", r.has.name],
     ["Email", r.has.email], ["Phone", r.has.phone], ["Location", r.has.location]] as const;
   const yesNo = (value: boolean) => value ? "Yes" : "No";
@@ -75,7 +75,7 @@ ${stats([
 </td></tr>
 <tr><td style="padding:0 16px 12px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">${rows}</table>
-${admin ? `<p style="margin:10px 0 4px"><a href="${admin}" style="${sans};display:block;padding:13px 0;background:#185844;border-radius:10px;text-align:center;font-size:16px;line-height:22px;font-weight:600;color:#ffffff;text-decoration:none">Open Admin</a></p>` : ""}
+${admin ? `<p style="margin:10px 0 4px"><a href="${admin}" style="${sans};display:block;padding:13px 0;background:#185844;border-radius:10px;text-align:center;font-size:16px;line-height:22px;font-weight:600;color:#ffffff;text-decoration:none">Open report #${r.id}</a></p>` : ""}
 </td></tr></table>
 </td></tr></table>
 </td></tr></table></body></html>`;

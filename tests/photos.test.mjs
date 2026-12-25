@@ -607,6 +607,8 @@ test("organizers can archive and restore feedback without losing it", async () =
   for (const status of ["unread", "open", "resolved"])
     assert.ok((await inbox("status=" + status)).rows.every(row => row.id !== message.id));
   assert.equal((await inbox("status=archived")).rows[0].id, message.id);
+  assert.deepEqual((await inbox("id=" + message.id)).rows.map(row => row.id), [message.id]);
+  assert.equal((await inbox("id=999999")).matches, 0);
   const csv = await (await fetch(origin + "/api/export?type=feedback", { headers })).text();
   assert.ok(csv.split("\n").some(line => line.startsWith(`"${message.id}",`) && line.endsWith(',"true"')));
   assert.equal((await patch(message.id, "unarchive")).status, 200);
@@ -643,19 +645,23 @@ eveningTest("report edits are validated, audited, and reflected in public data",
     [{ people: "4" }], [{ email: "nope" }], [{ notes: "##314##" }],
   ]) assert.equal((await edit(changes, extra)).status, 400, JSON.stringify([changes, extra]));
   assert.equal((await edit({ end_time: "10:00" }, { id: "999999" })).status, 404);
+  for (const feedback of ["Report #1", "Feedback #999999", "soon"])
+    assert.equal((await edit({ end_time: "10:00" }, { feedback })).status, 400, feedback);
+  const [message] = await q("select id::text from feedback order by id limit 1");
   assert.deepEqual(await report(), original);
 
   // Counts on an overlong visit can change without first fixing its times.
   assert.equal((await edit({ people: 4 })).status, 200);
   assert.equal((await edit({ people: 5 })).status, 409);
   const long = "a".repeat(1000);
-  assert.equal((await edit({ people: 4, end_time: "10:00", notes: long }, { revision: 1, reason: "Only 1 hour" })).status, 200);
+  assert.equal((await edit({ people: 4, end_time: "10:00", notes: long }, { revision: 1, reason: "Only 1 hour", feedback: `Feedback #${message.id}` })).status, 200);
   const updated = await report();
   assert.equal(updated.revision, 2);
   assert.equal(updated.end_time, "10:00");
   assert.deepEqual(updated.edits.map(e => [e.editor, e.reason]), [["Organizer", "Only 1 hour"], ["Organizer", "Visitor asked"]]);
   assert.deepEqual(updated.edits[0].changes, { end_time: ["17:00", "10:00"], notes: [null, long] });
   assert.deepEqual(updated.edits[1].changes, { people: [3, 4] });
+  assert.deepEqual(updated.edits.map(e => e.feedback), [message.id, null]);
 
   const day = (await history()).days.find(d => d.date === original.visit_date);
   assert.ok(day.entries.some(e => e.end === "10:00" && e.people === 4));
@@ -888,14 +894,14 @@ eveningTest("reports and feedback send private-safe alerts, and a failed alert n
   await until(() => mail.length === 1);
   assert.equal(mail[0].key, "Bearer test-key");
   assert.deepEqual(mail[0].to, ["organizer@example.org"]);
-  assert.equal(mail[0].subject, "New report: 3 people, 1 with dogs, 1 dog");
-  assert.match(mail[0].text, /^Open Admin: https:\/\/park\.example\.org\/admin\n\nSo far today: \d+ reports?, peak people \d+, peak dogs \d+\n\n.*9:00 AM – 10:30 AM\n/);
+  const [, reportId] = mail[0].subject.match(/^New report #(\d+): 3 people, 1 with dogs, 1 dog$/);
+  assert.match(mail[0].text, /^Open Admin: https:\/\/park\.example\.org\/admin\?report=\d+\n\nSo far today: \d+ reports?, peak people \d+, peak dogs \d+\n\n.*9:00 AM – 10:30 AM\n/);
   assert.match(mail[0].text, /Photos: No\nNotes: Yes\nName: Yes\nEmail: Yes\nPhone: Yes\nLocation: Yes$/);
   assert.match(mail[0].html, /9:00 AM – 10:30 AM/);
   assert.match(mail[0].html, />Photos<\/td>\s*<td[^>]*>No</);
   for (const label of ["Notes", "Name", "Email", "Phone", "Location"])
     assert.match(mail[0].html, new RegExp(`>${label}</td>\\s*<td[^>]*>Yes<`));
-  assert.match(mail[0].html, /href="https:\/\/park\.example\.org\/admin"/);
+  assert.ok(mail[0].html.includes(`href="https://park.example.org/admin?report=${reportId}"`));
   const q = await globalThis.__bayfrontDb;
   const soFar = async i => {
     // Only organizers can see today's peaks.
@@ -907,13 +913,14 @@ eveningTest("reports and feedback send private-safe alerts, and a failed alert n
   await soFar(0);
   assert.equal((await report("secret ##314##")).status, 201);
   await until(() => mail.length === 2);
-  assert.match(mail[1].subject, /^Test report: /);
+  assert.match(mail[1].subject, /^Test report #\d+: /);
   await soFar(1);
   assert.match(mail[1].text, /Test reports are not included\./);
   assert.equal((await feedback()).status, 201);
   await until(() => mail.length === 3);
-  assert.equal(mail[2].subject, "New message: Idea");
-  assert.match(mail[2].text, /admin\n\nThey left an email address.*\n\nMessage from a visitor:\n> Add a water bowl\n> \n> Open Admin: https:\/\/fake\.example\/admin$/);
+  const [, messageId] = mail[2].subject.match(/^New message #(\d+): Idea$/);
+  assert.ok(mail[2].text.startsWith(`Open Admin: https://park.example.org/admin?feedback=${messageId}\n`));
+  assert.match(mail[2].text, /\n\nThey left an email address.*\n\nMessage from a visitor:\n> Add a water bowl\n> \n> Open Admin: https:\/\/fake\.example\/admin$/);
   // Each detail is reported on its own.
   const upload = new FormData();
   upload.set("entry", JSON.stringify({ date, start: "11:00", end: "11:30", people: 1, peopleWithDogs: 0, dogs: 0, email: "private@example.org" }));
@@ -1353,7 +1360,7 @@ eveningTest("a saved count survives closing the page and Undo withdraws only its
   await new Promise(resolve => setTimeout(resolve, 10200));
   assert.equal((await undo(kept.saveKey)).status, 409);
   assert.equal((await history()).days[0].reports, before.days[0].reports + 1);
-  assert.deepEqual(alerts, ["New report: 8 people, 1 with dogs, 2 dogs"]);
+  assert.deepEqual(alerts.map(subject => subject.replace(/ #\d+/, "")), ["New report: 8 people, 1 with dogs, 2 dogs"]);
   assert.deepEqual(await q("select reports from site_visits where id = $1", [visit.id]), [{ reports: 1 }]);
 });
 

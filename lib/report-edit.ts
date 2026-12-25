@@ -1,6 +1,7 @@
 import "server-only";
 import { ENTRY_IS_FINAL, type Query } from "./db";
 import { countError, LIMITS, reviewFlags, TEST_VISIT_MARKER, visitCheck } from "./park";
+import { parseRef } from "./record-ref";
 import { EDIT_FIELDS, type EditField } from "./report-fields";
 
 type Values = Record<EditField, string | number | null>;
@@ -22,6 +23,10 @@ export async function editReport(q: Query, body: Record<string, unknown>): Promi
   const reason = typeof body.reason === "string" ? body.reason.trim() : "";
   if (!editor || editor.length > 120 || editor.includes("\0")) return bad("Enter your name.");
   if (!reason || reason.length > 500 || reason.includes("\0")) return bad("Enter a reason for this change.");
+
+  const cited = typeof body.feedback === "string" ? body.feedback.trim() : "";
+  const source = cited ? parseRef(cited, "Feedback") : null;
+  if (cited && source?.kind !== "Feedback") return bad("Enter a feedback ID, such as Feedback #17.");
 
   const input = (body.fields ?? {}) as Record<string, unknown>;
   const next = {} as Values;
@@ -75,6 +80,9 @@ export async function editReport(q: Query, body: Record<string, unknown>): Promi
   if (isTest(before.notes) !== isTest(next.notes))
     return bad(`Editing can't add or remove the ${TEST_VISIT_MARKER} test marker.`);
 
+  if (source && !(await q("select 1 from feedback where id = $1", [source.id])).length)
+    return bad(`Feedback #${source.id} doesn't exist.`);
+
   const flags = reviewFlags({
     start: String(next.start_time), end: String(next.end_time), people: Number(next.people),
     dogs: Number(next.dogs), distance: row.distance_m as number | null,
@@ -86,8 +94,8 @@ export async function editReport(q: Query, body: Record<string, unknown>): Promi
         flags = $13, revision = revision + 1
       where id = $1 and revision = $2 returning id
     )
-    insert into entry_edits (entry_id, editor, reason, changes)
-    select id, $14, $15, $16::text::jsonb from saved returning entry_id`,
-  [id, revision, ...EDIT_FIELDS.map(key => next[key]), flags, editor, reason, JSON.stringify(changes)]);
+    insert into entry_edits (entry_id, editor, reason, changes, feedback_id)
+    select id, $14, $15, $16::text::jsonb, $17::bigint from saved returning entry_id`,
+  [id, revision, ...EDIT_FIELDS.map(key => next[key]), flags, editor, reason, JSON.stringify(changes), source?.id ?? null]);
   return saved ? { status: 200 } : stale;
 }

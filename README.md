@@ -91,9 +91,13 @@ Sign in to [Admin](https://bayfront-app.vercel.app/admin) to review counts and s
 | Feedback | Filter by category or status. Mark messages read or unread, resolve them, or reopen them. Archive a message to move it out of the inbox and its counts. Find it under **Archived** to restore it. Status is shared across organizers. Resolving or archiving also marks a message read. |
 | System health | Check database response time and review issues by category, browser, and operating system. The dot turns amber for server errors recorded in the last hour. |
 
+### Find a record
+
+Each report and message has an ID, such as **Report #42** or **Feedback #17**, with a button to copy it. Paste an ID into the box under the section tabs and choose **Open**. Archived messages open too. Alert emails show the ID and link to that record after sign-in. IDs never appear on public pages.
+
 ### Correct a report
 
-Choose **Edit report** in Reports, or open a report from a feedback message first. You can change the date, times, counts, notes and contact details. Enter your name and a reason, then **Save changes**. Public pages and downloads show the new values right away. Today’s counts stay hidden until midnight.
+Choose **Edit report** in Reports, or open a report from a feedback message first. You can change the date, times, counts, notes and contact details. Enter your name and a reason, then **Save changes**. To record which message asked for the change, enter its ID under **Feedback ID**. It’s filled in when you open the report from that message, and **Edit history** links back to it. Public pages and downloads show the new values right away. Today’s counts stay hidden until midnight.
 
 Edits follow the same count and time rules as new visits, except the 48-hour limit. Only changed values are checked. Editing updates the location, time and count review flags but keeps your quality flag. It can't turn a real visit into a test visit or the reverse, and it can't change photos or location.
 

@@ -6,11 +6,11 @@ import { reportEmail, type ReportSummary } from "./report-email";
 
 // Email the organizer through Resend. Leave out names, contact details, visit
 // notes, and location. Those stay in Admin.
-async function sendAlert(subject: string, lines: string[], html?: (admin?: string) => string) {
+async function sendAlert(subject: string, record: string, lines: string[], html?: (admin?: string) => string) {
   const key = process.env.RESEND_API_KEY, to = process.env.ALERT_EMAIL;
   if (!key || !to) return;
   const host = process.env.VERCEL_PROJECT_PRODUCTION_URL;
-  const admin = host && `https://${host}/admin`;
+  const admin = host && `https://${host}/admin?${record}`;
   try {
     const response = await fetch("https://api.resend.com/emails", {
       method: "POST",
@@ -34,11 +34,11 @@ export async function alertReport(q: Query, report: ReportSummary) {
   // The report is already saved, so the day's totals include it. Send without them if this fails.
   const totals = await dayTotals(q, report.date).catch(() => null);
   const { subject, lines, html } = reportEmail(report, totals);
-  return sendAlert(subject, lines, html);
+  return sendAlert(subject, `report=${report.id}`, lines, html);
 }
 
-export function alertFeedback(category: string, message: string, reply: boolean) {
-  return sendAlert(`New message: ${category}`, [
+export function alertFeedback(id: string, category: string, message: string, reply: boolean) {
+  return sendAlert(`New message #${id}: ${category}`, `feedback=${id}`, [
     ...(reply ? ["They left an email address for a reply. Find it in Admin.", ""] : []),
     // Quote every line so a message cannot pass for the alert's own text or link.
     "Message from a visitor:",

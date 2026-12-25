@@ -10,6 +10,6 @@ export const FIELD_LABELS: Record<EditField, string> = {
 };
 
 export type ReportEdit = {
-  at: string; editor: string; reason: string;
+  at: string; editor: string; reason: string; feedback: string | null;
   changes: Partial<Record<EditField, [string | number | null, string | number | null]>>;
 };

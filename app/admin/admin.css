@@ -270,6 +270,15 @@
 .editor-actions .text-action, .record-actions .text-action { min-height: 44px; }
 .edit-status { color: var(--green); font-size: var(--text-14); font-weight: 600; }
 .edit-status:empty { position: absolute; }
+.record .record-id { display: flex; align-items: center; flex-wrap: wrap; column-gap: 4px; margin-block: -12px; color: var(--muted); font-size: var(--text-14); }
+.record-id button { display: grid; flex: none; place-items: center; width: 44px; height: 44px; background: none; border-radius: 8px; }
+.record-id button:hover { background: var(--tint); }
+.record-id [role=status] { color: var(--green); font-weight: 600; }
+.open-by-id { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: -8px 0 18px; }
+.open-by-id input { flex: 0 1 18em; width: 100%; height: max(44px, 1.8em); padding: 0 12px; border: 1px solid var(--control-edge); border-radius: 10px; background: var(--card); }
+.open-by-id .text-action { min-height: 44px; min-width: 44px; }
+.open-by-id .error { flex-basis: 100%; }
+.edit-history .text-action { min-height: 44px; }
 .feedback-card[data-unread=true] { border-left: 4px solid var(--green); }
 .feedback-card mark { background: var(--tint); color: var(--green); font-size: var(--text-12); padding: 3px 8px; border-radius: 10px; margin-left: 9px; letter-spacing: 0; }
 .feedback-card mark.resolved { color: var(--muted); background: var(--ground); }

@@ -12,13 +12,18 @@ import type { ActionRow } from "@/lib/actions";
 import { Activity, type Traffic } from "./activity";
 import { HealthPanel, type Health } from "./health";
 import { EditHistory, ReportEditor } from "./report-editor";
+import { RecordId } from "./record-id";
+import { parseRef, type RecordKind } from "@/lib/record-ref";
 import type { ReportEdit } from "@/lib/report-fields";
 
 const views = { overview: "Overview", reports: "Reports", coverage: "Coverage", quality: "Data quality",
   activity: "Activity", feedback: "Feedback", health: "System health" };
 type View = keyof typeof views;
 type ReportFilters = { reportType: string; reportFlag: string; sort: string };
-type Target = { view: View; page?: number; status?: string; category?: string; id?: string } & Partial<ReportFilters>;
+type Target = { view: View; page?: number; status?: string; category?: string; id?: string;
+  // Kept in the browser: where Back returns, and the message that led to a report.
+  back?: Target; feedback?: string } & Partial<ReportFilters>;
+type Open = (kind: RecordKind, id: string, feedback?: string) => void;
 type Load = (target: Target, preserveScroll?: boolean) => void;
 type Report = {
   id: string; created_at: string; visit_date: string; start_time: string; end_time: string;
@@ -41,7 +46,7 @@ type Records = {
   | { view: "activity"; rows: Traffic[]; actions: ActionRow[] }
   | Health
   | ({ view: "reports"; rows: Report[]; page: number; pages: number; id: string | null; matches: number } & ReportFilters)
-  | { view: "feedback"; rows: Message[]; page: number; pages: number; status: string; category: string; matches: number }
+  | { view: "feedback"; rows: Message[]; id: string | null; page: number; pages: number; status: string; category: string; matches: number }
 );
 type Access = Records | { access: "login" | "unavailable" };
 
@@ -92,8 +97,8 @@ function SignIn({ onLogin }: { onLogin: () => void }) {
   );
 }
 
-function ReportCard({ report: r, onFlagChange, refresh }: {
-  report: Report; onFlagChange: () => void; refresh: () => void;
+function ReportCard({ report: r, feedback, open, onFlagChange, refresh }: {
+  report: Report; feedback?: string; open: Open; onFlagChange: () => void; refresh: () => void;
 }) {
   const [flagged, setFlagged] = useState(r.quality_flagged);
   const [editing, setEditing] = useState(false);
@@ -148,6 +153,7 @@ function ReportCard({ report: r, onFlagChange, refresh }: {
         </h2>
         <span>{time(r.start_time)} – {time(r.end_time)}</span>
       </header>
+      <RecordId kind="Report" id={r.id} />
       <div className="record-counts">
         <span><Icon name="people" size={18}/>{r.people} {r.people === 1 ? "person" : "people"}</span>
         <span><Icon name="walker" size={19}/>{r.people_with_dogs} with dogs</span>
@@ -168,15 +174,15 @@ function ReportCard({ report: r, onFlagChange, refresh }: {
       <details>
         <summary>{contact.length ? "Contact & report details" : "Report details"}<Icon name="down" size={17} /></summary>
         {contact.length > 0 && <p>{contact.join(" · ")}</p>}
-        <p>Report #{r.id} · Submitted {parkTimestamp.format(new Date(r.created_at))}</p>
+        <p>Submitted {parkTimestamp.format(new Date(r.created_at))}</p>
         {r.distance_m !== null && <p>{r.distance_m.toLocaleString("en-US")} m from park center</p>}
         {r.flags.length > 0 && <p>Review · {r.flags.map(f => f.replaceAll("_", " ")).join(", ")}</p>}
       </details>
       {r.edits.length > 0 && <details>
         <summary>Edit history ({r.edits.length})<Icon name="down" size={17} /></summary>
-        <EditHistory edits={r.edits} />
+        <EditHistory edits={r.edits} open={id => open("Feedback", id)} />
       </details>}
-      {editing && <ReportEditor report={r} onClose={() => closeEditor()} onConflict={refresh}
+      {editing && <ReportEditor report={r} feedback={feedback} onClose={() => closeEditor()} onConflict={refresh}
         onSaved={() => { closeEditor("Changes saved"); refresh(); }} />}
       <div className="record-actions">
         {!editing && <button type="button" className="text-action" ref={editButton}
@@ -195,7 +201,7 @@ function ReportCard({ report: r, onFlagChange, refresh }: {
   );
 }
 
-function FeedbackCard({ message: m, refresh, open }: { message: Message; refresh: () => void; open: (id: string) => void }) {
+function FeedbackCard({ message: m, refresh, open }: { message: Message; refresh: () => void; open: Open }) {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
   const reportId = m.report_entry_id;
@@ -225,10 +231,11 @@ function FeedbackCard({ message: m, refresh, open }: { message: Message; refresh
         </h2>
         <span>{parkTimestamp.format(new Date(m.created_at))}</span>
       </header>
+      <RecordId kind="Feedback" id={m.id} />
       <p>{m.message}</p>
       {m.email && <p className="record-email">{m.email}</p>}
       <div className="record-actions">
-        {reportId && <button className="text-action" onClick={() => open(reportId)}>
+        {reportId && <button className="text-action" onClick={() => open("Report", reportId, m.id)}>
           View report #{reportId} →
         </button>}
         <button className="text-action" aria-disabled={busy} onClick={() => change(m.is_read ? "unread" : "read")}>
@@ -246,9 +253,9 @@ function FeedbackCard({ message: m, refresh, open }: { message: Message; refresh
   );
 }
 
-function RecordsList({ data, load, back, request, onFlagChange, open }: {
-  data: Extract<Records, { view: "reports" | "feedback" }>; load: Load; back: Target; request: Target;
-  onFlagChange: () => void; open: (id: string) => void;
+function RecordsList({ data, load, request, onFlagChange, open }: {
+  data: Extract<Records, { view: "reports" | "feedback" }>; load: Load; request: Target;
+  onFlagChange: () => void; open: Open;
 }) {
   const { view, totals, page, pages } = data;
   const reports = view === "reports";
@@ -257,12 +264,13 @@ function RecordsList({ data, load, back, request, onFlagChange, open }: {
     sort: request.sort ?? data.sort,
   }
     : { view, category: data.category, status: data.status };
+  const back = request.back ?? { view };
   const reportTotal = totals.reports + totals.tests;
   return <>
     <div className="record-tools">
-      {reports ? data.id
+      {data.id
         ? <button className="text-action" onClick={() => load(back)}>← Back to {views[back.view]}</button>
-        : <div className="filters">
+        : reports ? <div className="filters">
           <select aria-label="Report type" className="admin-select" value={target.reportType}
             onChange={e => load({ ...target, reportType: e.target.value }, true)}>
             <option value="all">All report types</option>
@@ -306,15 +314,17 @@ function RecordsList({ data, load, back, request, onFlagChange, open }: {
       </a>
     </div>
     <div className="stack">
-      {reports ? data.rows.map(r => <ReportCard report={r} key={r.id} onFlagChange={onFlagChange}
-        refresh={() => load(data.id ? { view, id: data.id } : { ...target, page }, true)} />)
-        : data.rows.map(m => <FeedbackCard message={m} key={m.id} open={open} refresh={() => load({ ...target, page }, true)} />)}
+      {reports ? data.rows.map(r => <ReportCard report={r} key={r.id} onFlagChange={onFlagChange} open={open}
+        feedback={request.feedback} refresh={() => load(data.id ? request : { ...target, page }, true)} />)
+        : data.rows.map(m => <FeedbackCard message={m} key={m.id} open={open}
+          refresh={() => load(data.id ? request : { ...target, page }, true)} />)}
       {data.rows.length === 0 && (
         <div className="card record-empty">
           <Icon name={reports ? "log" : "message"} size={28} />
-          <h2>{reports ? data.id ? "Report unavailable" : reportTotal ? "No matching reports" : "No reports yet" : "No messages here"}</h2>
-          <p className="hint">{reports ? data.id ? "This report could not be found."
-            : reportTotal ? "Try changing the report filters." : "Visits will appear here when someone saves a count."
+          <h2>{data.id ? `${reports ? "Report" : "Message"} unavailable`
+            : reports ? reportTotal ? "No matching reports" : "No reports yet" : "No messages here"}</h2>
+          <p className="hint">{data.id ? `${reports ? "Report" : "Feedback"} #${data.id} could not be found.`
+            : reports ? reportTotal ? "Try changing the report filters." : "Visits will appear here when someone saves a count."
             : data.status === "archived" ? "Archived messages appear here."
             : totals.feedback ? "Choose another status or category."
             : totals.archived ? "Choose Archived to see older messages." : "New messages will appear here."}</p>
@@ -325,14 +335,34 @@ function RecordsList({ data, load, back, request, onFlagChange, open }: {
   </>;
 }
 
+function OpenById({ open }: { open: Open }) {
+  const [value, setValue] = useState("");
+  const [problem, setProblem] = useState("");
+  function submit(event: React.FormEvent) {
+    event.preventDefault();
+    const ref = parseRef(value);
+    if (!ref) return setProblem("Enter an ID such as Report #42 or Feedback #17.");
+    setValue("");
+    setProblem("");
+    open(ref.kind, ref.id);
+  }
+  return (
+    <form className="open-by-id" onSubmit={submit}>
+      <input aria-label="Report or feedback ID" placeholder="Report #42 or Feedback #17" value={value} maxLength={40}
+        autoComplete="off" aria-describedby={problem ? "open-problem" : undefined}
+        onChange={e => { setValue(e.target.value); setProblem(""); }} />
+      <button className="text-action">Open</button>
+      {problem && <p role="alert" className="error" id="open-problem">{problem}</p>}
+    </form>
+  );
+}
+
 function Dashboard({ data, load, request, loading, onFlagChange }: {
   data: Records; load: Load; request: Target; loading: string; onFlagChange: () => void;
 }) {
-  const [back, setBack] = useState<Target>({ view: "reports" });
-  const open = (id: string) => {
-    setBack(request);
-    load({ view: "reports", id });
-  };
+  const open: Open = (kind, id, feedback) =>
+    load({ view: kind === "Report" ? "reports" : "feedback", id, feedback, back: request });
+  const openReport = (id: string) => open("Report", id);
   const { totals, today } = data;
   return <>
     <header className="admin-title">
@@ -350,25 +380,39 @@ function Dashboard({ data, load, request, loading, onFlagChange }: {
         </button>
       ))}
     </nav>
+    <OpenById open={open} />
     <div className="sr-only" role="status" aria-atomic="true">
       {loading || `${views[data.view]}${"page" in data ? `, page ${data.page}` : ""}`}
     </div>
     {loading ? <p className="card loading-label"><span className="spinner" aria-hidden="true" />{loading}</p>
-      : data.view === "overview" ? <OverviewPanel summary={data.summary} open={open} unread={totals.unread}
+      : data.view === "overview" ? <OverviewPanel summary={data.summary} open={openReport} unread={totals.unread}
         pending={totals.unresolved} inbox={() => load({ view: "feedback" })} />
       : data.view === "coverage" ? <CoveragePanel summary={data.summary} today={today} />
-      : data.view === "quality" ? <QualityPanel summary={data.summary} open={open} page={page => load({ view: "quality", page })} />
+      : data.view === "quality" ? <QualityPanel summary={data.summary} open={openReport} page={page => load({ view: "quality", page })} />
       : data.view === "activity" ? <Activity rows={data.rows} actions={data.actions} today={today} />
       : data.view === "health" ? <HealthPanel data={data} refresh={() => load(request, true)} />
-      : <RecordsList data={data} load={load} back={back} request={request} onFlagChange={onFlagChange} open={open} />}
+      : <RecordsList key={`${data.view}-${data.id}`} data={data} load={load} request={request} onFlagChange={onFlagChange} open={open} />}
   </>;
+}
+
+// Alert emails link to one record, such as /admin?report=42.
+function linkedRecord(): Target | null {
+  if (typeof window === "undefined") return null;
+  const params = new URLSearchParams(window.location.search);
+  for (const kind of ["report", "feedback"] as const) {
+    const ref = parseRef(params.get(kind) ?? "", kind === "report" ? "Report" : "Feedback");
+    if (ref) return { view: kind === "report" ? "reports" : "feedback", id: ref.id };
+  }
+  return null;
 }
 
 export default function Organizer() {
   const [data, setData] = useState<Access | null>(null);
   const [problem, setProblem] = useState("");
   const [loading, setLoading] = useState("Checking organizer access…");
-  const [request, setRequest] = useState<Target>({ view: "overview" });
+  const [linked] = useState(linkedRecord);
+  const pendingLink = useRef(linked);
+  const [request, setRequest] = useState<Target>(linked ?? { view: "overview" });
   const active = useRef<AbortController | null>(null);
   const failedLogout = useRef(false);
   const restoreFocus = useRef(false);
@@ -401,14 +445,23 @@ export default function Organizer() {
     active.current = next;
     const params = new URLSearchParams({ view: request.view });
     for (const [key, value] of Object.entries(request)) {
-      if (value !== undefined) params.set(key, String(value));
+      if (value !== undefined && key !== "back" && key !== "feedback") params.set(key, String(value));
     }
     fetch("/api/admin?" + params, { cache: "no-store", signal: next.signal })
       .then(res => {
         if (!res.ok) throw Error();
         return res.json();
       })
-      .then(result => { if (!next.signal.aborted) { setLoading(""); setData(result); } })
+      .then(result => {
+        if (next.signal.aborted) return;
+        // The link has done its job once its record loads. A reload then starts at Overview.
+        if (result.access === "granted" && pendingLink.current) {
+          pendingLink.current = null;
+          window.history.replaceState(null, "", "/admin");
+        }
+        setLoading("");
+        setData(result);
+      })
       .catch(() => { if (!next.signal.aborted) setProblem("Couldn’t reach the dashboard. Check your connection and retry. If this continues, check the database and Vercel logs."); });
     return () => next.abort();
   }, [request]);
@@ -468,7 +521,7 @@ export default function Organizer() {
         : data.access === "unavailable" ? <p className="card">Organizer access hasn’t been configured yet.</p>
         : data.access === "granted" ? <Dashboard data={data} load={load} request={request} loading={loading}
           onFlagChange={refreshFlagFilter} />
-        : <SignIn onLogin={() => { setData(null); load({ view: "overview" }); }} />}
+        : <SignIn onLogin={() => { setData(null); load(pendingLink.current ?? { view: "overview" }); }} />}
     </main>
   );
 }

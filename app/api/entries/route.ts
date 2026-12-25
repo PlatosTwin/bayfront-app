@@ -229,7 +229,7 @@ export async function POST(req: Request) {
     await Promise.all([
       visit && recordVisit(q, visit, stage, req),
       alertReport(q, {
-        date, today: date === parkToday(), start, end, people, withDogs, dogs, test: stage === "test",
+        id: String(saved.id), date, today: date === parkToday(), start, end, people, withDogs, dogs, test: stage === "test",
         has: { photos: photos.length > 0, notes: !!notes, name: !!name, email: !!email, phone: !!phone, location: lat !== null },
       }),
     ]);

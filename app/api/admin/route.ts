@@ -60,7 +60,10 @@ export async function GET(req: NextRequest) {
     const page = Math.min(pages, requested);
     return { pages, page, offset: (page - 1) * PAGE_SIZE };
   };
+  const id = params.get("id");
   if (view === "feedback") {
+    // Opening one message by ID ignores the filters, so archived messages open too.
+    if (id !== null && !/^[1-9]\d{0,17}$/.test(id)) return privateJson({ error: "Invalid message." }, 400);
     const status = params.get("status") || "all";
     const category = params.get("category") || "";
     const filters: Record<string, string> = {
@@ -69,15 +72,17 @@ export async function GET(req: NextRequest) {
     };
     if (!Object.hasOwn(filters, status) || (category && !INBOX_CATEGORIES.includes(category)))
       return privateJson({ error: "Choose a valid filter." }, 400);
-    const where = `from feedback where ${filters[status]} and ($1::text = '' or category = $1)`;
-    const [{ n }] = await q(`select count(*)::int as n ${where}`, [category]);
+    const where = id
+      ? "from feedback where id = $1::bigint"
+      : `from feedback where ${filters[status]} and ($1::text = '' or category = $1)`;
+    const first = id ?? category;
+    const [{ n }] = await q(`select count(*)::int as n ${where}`, [first]);
     const { page, pages, offset } = paginate(Number(n));
     const rows = await q(`select id::text, created_at, category, message, email, is_read, resolved, archived, report_entry_id::text
-      ${where} order by created_at desc, feedback.id desc limit $2 offset $3`, [category, PAGE_SIZE, offset]);
-    return result({ rows, status, category, page, pages, matches: n });
+      ${where} order by created_at desc, feedback.id desc limit $2 offset $3`, [first, PAGE_SIZE, offset]);
+    return result({ rows, id, status, category, page, pages, matches: n });
   }
 
-  const id = params.get("id");
   if (id !== null && !/^[1-9]\d{0,17}$/.test(id)) return privateJson({ error: "Invalid report." }, 400);
   const reportType = params.get("reportType") ?? "all";
   const reportFlag = params.get("reportFlag") ?? "all";
@@ -101,7 +106,7 @@ export async function GET(req: NextRequest) {
       (select count(public_id)::int from entry_photos where entry_id = entries.id) end as shared,
     ${IS_TEST_VISIT} as is_test, revision,
     coalesce((select json_agg(json_build_object('at', edited_at, 'editor', editor, 'reason', reason,
-      'changes', changes) order by entry_edits.id desc) from entry_edits where entry_id = entries.id), '[]') as edits
+      'changes', changes, 'feedback', feedback_id::text) order by entry_edits.id desc) from entry_edits where entry_id = entries.id), '[]') as edits
     ${where} order by ${reportOrder[sort]} limit $5 offset $6`,
     [...filters, PAGE_SIZE, offset]);
   return result({ view: "reports", rows, page, pages, id, reportType, reportFlag, sort, matches: id ? rows.length : matches });

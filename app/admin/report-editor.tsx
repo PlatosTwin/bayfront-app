@@ -14,8 +14,8 @@ function savedName() {
   try { return localStorage.getItem(EDITOR_KEY) ?? ""; } catch { return ""; }
 }
 
-export function ReportEditor({ report, onClose, onSaved, onConflict }: {
-  report: Editable; onClose: () => void; onSaved: () => void; onConflict: () => void;
+export function ReportEditor({ report, feedback, onClose, onSaved, onConflict }: {
+  report: Editable; feedback?: string; onClose: () => void; onSaved: () => void; onConflict: () => void;
 }) {
   // Keep the revision the form started from, even if the card refreshes behind it.
   const [initial] = useState(report);
@@ -38,7 +38,7 @@ export function ReportEditor({ report, onClose, onSaved, onConflict }: {
         method: "PATCH", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action: "edit_report", id: initial.id, revision: initial.revision, fields,
-          editor: text("editor"), reason: text("reason"),
+          editor: text("editor"), reason: text("reason"), feedback: text("feedback"),
         }),
       });
       if (res.ok) {
@@ -87,6 +87,10 @@ export function ReportEditor({ report, onClose, onSaved, onConflict }: {
       <label className="field">Reason for change
         <input name="reason" required maxLength={500} autoComplete="off" />
       </label>
+      <label className="field">Feedback ID (optional)
+        <input name="feedback" maxLength={40} autoComplete="off" placeholder="Feedback #17"
+          defaultValue={feedback ? `Feedback #${feedback}` : ""} />
+      </label>
       {problem && <p role="alert" className="error">{problem}</p>}
       <div className="editor-actions">
         <button className="btn primary" aria-disabled={busy} aria-busy={busy}>{busy ? "Saving…" : "Save changes"}</button>
@@ -103,12 +107,15 @@ function shown(key: EditField, value: string | number | null) {
   return String(value);
 }
 
-export function EditHistory({ edits }: { edits: ReportEdit[] }) {
+export function EditHistory({ edits, open }: { edits: ReportEdit[]; open: (feedback: string) => void }) {
   return (
     <ol className="edit-history">
       {edits.map((edit, i) => <li key={edits.length - i}>
         <p><b>{edit.editor}</b> · {parkTimestamp.format(new Date(edit.at))}</p>
         <p>Reason: {edit.reason}</p>
+        {edit.feedback && <button type="button" className="text-action" onClick={() => open(edit.feedback!)}>
+          View Feedback #{edit.feedback} →
+        </button>}
         <ul>
           {EDIT_FIELDS.map(key => {
             const change = edit.changes[key];

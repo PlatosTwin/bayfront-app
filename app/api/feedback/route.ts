@@ -53,12 +53,12 @@ export async function POST(req: Request) {
            where ip_hash = $5 and created_at > now() - interval '1 hour') < 10)
        returning id
      )
-     select exists (select 1 from target) as found, exists (select 1 from saved) as saved`,
+     select exists (select 1 from target) as found, (select id::text from saved) as saved`,
     [TEST_VISIT_MARKER, category, message, email || null, hash, visitInfo(body.visit)?.id ?? null,
       reportId ?? null, parkToday()],
   );
   if (reviewing && !result.found) return bad("This report is no longer available.", 404);
   if (!result.saved) return bad("Too many messages in the past hour. Please try again later.", 429);
-  after(() => alertFeedback(category, message, !!email));
+  after(() => alertFeedback(String(result.saved), category, message, !!email));
   return Response.json({ ok: true }, { status: 201 });
 }
