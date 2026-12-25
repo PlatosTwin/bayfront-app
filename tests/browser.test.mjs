@@ -1,6 +1,7 @@
-// Run after npm run build. Opens the built app in Chromium at phone sizes.
+// Run after npm run build. Opens the built app in Chromium, at phone sizes unless noted.
 // Saves are answered here, so these tests never add a report.
 import assert from "node:assert/strict";
+import { scryptSync } from "node:crypto";
 import { once } from "node:events";
 import { mkdtemp, rm } from "node:fs/promises";
 import { createServer } from "node:http";
@@ -23,7 +24,10 @@ let app, server, dir, origin, browser;
 
 before(async () => {
   dir = await mkdtemp(join(tmpdir(), "bayfront-browser-test-"));
-  Object.assign(process.env, { DATABASE_URL: "", PGLITE_DIR: dir, RESEND_API_KEY: "", ALERT_EMAIL: "" });
+  const salt = "0".repeat(32);
+  const hash = scryptSync("organizer", salt, 64, { N: 32768, r: 8, p: 3, maxmem: 64 * 1024 * 1024 }).toString("hex");
+  Object.assign(process.env, { DATABASE_URL: "", PGLITE_DIR: dir, RESEND_API_KEY: "", ALERT_EMAIL: "",
+    ORGANIZER_PASSWORD_HASH: `${salt}:${hash}` });
   app = next({ dev: false, hostname: "127.0.0.1" });
   await app.prepare();
   server = createServer(app.getRequestHandler()).listen(0, "127.0.0.1");
@@ -680,5 +684,137 @@ describe("the app in a browser", { concurrency: 4 }, () => {
     await page.locator(".feedback-open").click();
     await page.getByRole("dialog", { name: "Share feedback" }).waitFor();
     assert.equal(await left(), before);
+  });
+});
+
+// These use the real API and this run's temporary database.
+describe("Admin on a desktop", () => {
+  before(async () => {
+    await fetch(origin + "/api/days?days=1");
+    const q = await globalThis.__bayfrontDb;
+    for (let i = 1; i <= 30; i++) await q(`insert into entries (visit_date, start_time, end_time, people, people_with_dogs, dogs, name, email, notes, flags)
+      values ((now() at time zone 'America/Los_Angeles')::date - 1, '09:00', '09:30', $1, 1, 1, $2, $3, $4, $5)`,
+    [i, i === 7 ? "Dana Ortiz" : null, i === 7 ? "dana@example.org" : null, i === 3 ? "Foggy morning" : null, i > 28 ? ["odd_hour"] : []]);
+    for (let i = 1; i <= 5; i++) await q("insert into feedback (category, message) values ('Idea', $1)", [`Message ${i}`]);
+  });
+
+  async function admin(t, path = "") {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" });
+    t.after(() => context.close());
+    const page = await context.newPage();
+    page.setDefaultTimeout(10_000);
+    await page.goto(`${origin}/admin${path}`);
+    await page.getByLabel("Password").fill("organizer");
+    await page.keyboard.press("Enter");
+    await page.locator(".admin-nav").waitFor();
+    const section = name => page.locator(".admin-nav button", { hasText: name }).click();
+    const matches = text => page.locator(".filters [role=status]", { hasText: text }).waitFor();
+    const row = id => page.locator(`.record-row[data-id="${id}"]`);
+    return { page, section, matches, row };
+  }
+
+  test("a search stays out of the address and survives a reload", async t => {
+    const { page, section, matches } = await admin(t);
+    await section("Reports");
+    await matches("30 of 30");
+    await page.getByRole("searchbox").fill("dana@example.org");
+    await matches("1 of 30");
+    assert.equal(new URL(page.url()).search, "?view=reports");
+    const download = page.waitForEvent("download");
+    await page.getByRole("button", { name: "Export 1 shown" }).click();
+    const file = await (await download).createReadStream();
+    const csv = Buffer.concat(await file.toArray()).toString();
+    assert.equal(csv.trim().split("\n").length, 2);
+    assert.match(csv, /Dana Ortiz/);
+    await page.reload();
+    await matches("1 of 30");
+    assert.equal(await page.getByRole("searchbox").inputValue(), "dana@example.org");
+  });
+
+  test("the flag filter finds the reports Data quality counts", async t => {
+    const { page, section, matches } = await admin(t);
+    await section("Data quality");
+    assert.equal(await page.locator(".admin-metrics div", { hasText: "Automatic flags" }).locator("dd").evaluate(e => e.firstChild.data), "2");
+    await section("Reports");
+    await page.getByRole("combobox", { name: "Flags" }).selectOption("automatic");
+    await matches("2 of 30");
+  });
+
+  test("Back returns to the same row and scroll position", async t => {
+    const { page, section, row } = await admin(t);
+    const q = await globalThis.__bayfrontDb;
+    await q("update feedback set report_entry_id = 5 where id = 1");
+    await page.setViewportSize({ width: 1440, height: 420 });
+    await section("Feedback");
+    await row(1).locator(".record-line").click();
+    await row(1).getByRole("button", { name: /View report #5/ }).click();
+    await page.getByRole("button", { name: "Edit report #5" }).waitFor();
+    const scrolled = await page.evaluate(() => window.history.length);
+    await page.goBack();
+    await row(1).locator("[aria-expanded=true]").waitFor();
+    await page.waitForFunction(() => scrollY > 0 && document.activeElement.closest(".record-row")?.dataset.id === "1");
+    assert.equal(page.url(), `${origin}/admin?view=feedback`);
+    await page.goForward();
+    await page.getByRole("button", { name: "← Back to Feedback" }).click();
+    await row(1).locator("[aria-expanded=true]").waitFor();
+    assert.equal(await page.evaluate(() => window.history.length), scrolled);
+  });
+
+  test("unsaved edits need confirmation and survive a narrower window", async t => {
+    const { page, section, row } = await admin(t, "?view=reports");
+    let accept = false;
+    const asked = [];
+    page.on("dialog", dialog => {
+      asked.push(dialog.message());
+      return accept ? dialog.accept() : dialog.dismiss();
+    });
+    await row(30).locator(".record-line").click();
+    await row(30).getByRole("button", { name: "Edit report #30" }).click();
+    const people = page.getByLabel("Total people");
+    await people.fill("12");
+    await page.keyboard.press("Escape");
+    await section("Feedback");
+    assert.equal(asked.length, 2);
+    await page.setViewportSize({ width: 600, height: 800 });
+    assert.equal(await people.inputValue(), "12");
+    accept = true;
+    await section("Feedback");
+    await row(5).waitFor({ state: "attached" });
+    assert.equal(asked.length, 3);
+  });
+
+  test("messages can be handled in a row by keyboard or together", async t => {
+    const { page, section, matches, row } = await admin(t);
+    await section("Feedback");
+    await page.getByRole("combobox", { name: "Message status" }).selectOption("unread");
+    await matches("5 of 5");
+    await row(5).locator(".record-line").focus();
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
+    await row(4).getByRole("button", { name: "Mark read" }).focus();
+    await page.keyboard.press("Enter");
+    await matches("4 of 5");
+    // The message left the list, so focus moves to the one that took its place.
+    await page.waitForFunction(() => document.activeElement.closest(".record-row")?.dataset.id === "3");
+    await page.getByRole("checkbox", { name: "Select feedback #3" }).check();
+    await page.getByRole("checkbox", { name: "Select feedback #2" }).check();
+    await page.locator(".bulk-actions").getByRole("button", { name: "Archive" }).click();
+    await matches("2 of 3");
+    await page.locator(".bulk-actions [role=status]", { hasText: "2 messages archived" }).waitFor({ state: "attached" });
+  });
+
+  test("record lists fit narrow windows and large text", async t => {
+    const { page, section, row } = await admin(t);
+    for (const [width, textSize, lines] of [[1100, 17, true], [720, 17, false], [320, 17, false], [320, 53, false], [1440, 53, false]]) {
+      await page.setViewportSize({ width, height: 800 });
+      await page.addStyleTag({ content: `:root { --type-unit: ${textSize / 17}px !important; }` });
+      for (const [name, id] of [["Reports", 30], ["Feedback", 5]]) {
+        await section(name);
+        await row(id).waitFor();
+        assert.equal(await row(id).locator(".record-line").isVisible(), lines, `${name} at ${width}px`);
+        const extra = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+        assert.ok(extra <= 0, `${name} is ${extra}px too wide at ${width}px with ${textSize}pt text`);
+      }
+    }
   });
 });

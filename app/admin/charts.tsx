@@ -61,7 +61,7 @@ export function useChartKeys(columns: number) {
 
 // A shared scale keeps every day comparable. The darker segment is a subset of the total.
 type Point = { day: string; value: number | null; subset?: number };
-export function Trend({ points, unit }: { points: Point[]; unit: string }) {
+export function Trend({ points, unit, open }: { points: Point[]; unit: string; open?: (day: string) => void }) {
   const [focus, setFocus] = useState<string>();
   const keys = useChartKeys(points.length);
   const stop = keys.stop < points.length ? keys.stop : 0;
@@ -81,8 +81,8 @@ export function Trend({ points, unit }: { points: Point[]; unit: string }) {
           const date = new Date(p.day + "T12:00:00Z");
           return <button type="button" key={p.day} data-current={current === p} tabIndex={index === stop ? 0 : -1}
             onFocus={e => { keys.focusCell(e.currentTarget, index); setFocus(p.day); }} onBlur={() => setFocus(undefined)}
-            onMouseEnter={() => setFocus(p.day)} onClick={() => setFocus(p.day)}>
-            <span className="sr-only">{weekday.format(date)}, {describe(p)}</span>
+            onMouseEnter={() => setFocus(p.day)} onClick={() => open && p.value ? open(p.day) : setFocus(p.day)}>
+            <span className="sr-only">{weekday.format(date)}, {describe(p)}{open && p.value ? ". Open reports" : ""}</span>
             <span className="column" aria-hidden="true">
               <b>{p.value ?? "–"}</b>
               <span className={p.subset === undefined ? "plot-bar" : "plot-bar with-subset"}

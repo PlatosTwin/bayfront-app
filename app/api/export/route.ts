@@ -2,6 +2,7 @@ import type { NextRequest } from "next/server";
 import { connection } from "next/server";
 import { db, FINAL_ENTRIES, IS_TEST_VISIT } from "@/lib/db";
 import { LIMITS, TEST_VISIT_MARKER } from "@/lib/park";
+import { feedbackFilter, reportFilter, searchText } from "@/lib/records";
 import { isRecordId } from "@/lib/validate";
 import { privateJson, sameSecret, sessionSeconds } from "@/lib/organizer";
 
@@ -39,10 +40,16 @@ export async function GET(req: NextRequest) {
 
   const q = await db();
   const params = new URL(req.url).searchParams;
+  // Without this flag, an export always includes every row.
+  const filtered = params.has("filtered");
+  const search = searchText(req);
+  const invalid = () => privateJson({ error: "Choose a valid filter." }, 400);
   if (params.get("type") === "feedback") {
+    const filter = filtered ? feedbackFilter(params, search) : { where: "from feedback", values: [] };
+    if (!filter) return invalid();
     const rows = await q(`select id::text, created_at, category, message, email, is_read, resolved, report_entry_id::text, archived
-      from feedback order by created_at desc`);
-    return csv("feedback", ["id", "created_at", "category", "message", "email", "is_read", "resolved", "report_entry_id", "archived"], rows);
+      ${filter.where} order by created_at desc`, filter.values);
+    return csv(filtered ? "feedback-filtered" : "feedback", ["id", "created_at", "category", "message", "email", "is_read", "resolved", "report_entry_id", "archived"], rows);
   }
   if (params.has("entry") || params.has("photo")) {
     const id = params.get("entry") ?? "";
@@ -68,6 +75,8 @@ export async function GET(req: NextRequest) {
     });
   }
 
+  const filter = filtered ? reportFilter(params, search) : { where: `from ${FINAL_ENTRIES}`, values: [TEST_VISIT_MARKER] };
+  if (!filter) return invalid();
   const rows = await q(
     `select id::text, created_at, visit_date::text as visit_date, start_time, end_time,
             people, people_with_dogs, dogs, name, email, phone, notes,
@@ -76,8 +85,8 @@ export async function GET(req: NextRequest) {
             case when ${IS_TEST_VISIT} then 0 else
               (select count(public_id) from entry_photos where entry_id = entries.id) end as public_photo_count,
             ${IS_TEST_VISIT} as is_test, quality_flagged
-     from ${FINAL_ENTRIES} order by visit_date desc, start_time asc`,
-    [TEST_VISIT_MARKER],
+     ${filter.where} order by visit_date desc, start_time asc`,
+    filter.values,
   );
 
   const cols = [
@@ -86,5 +95,5 @@ export async function GET(req: NextRequest) {
     "accuracy_m", "distance_m", "ip_hash", "user_agent", "flags", "photo_count", "public_photo_count", "is_test",
     "quality_flagged",
   ];
-  return csv("entries", cols, rows);
+  return csv(filtered ? "entries-filtered" : "entries", cols, rows);
 }

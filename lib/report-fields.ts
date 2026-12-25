@@ -13,3 +13,8 @@ export type ReportEdit = {
   at: string; editor: string; reason: string; feedback: string | null;
   changes: Partial<Record<EditField, [string | number | null, string | number | null]>>;
 };
+
+// The automatic review flags, in the organizers' words.
+export const FLAG_LABELS: Record<string, string> = {
+  outside_park: "Outside radius", odd_hour: "Unusual time", large_count: "Large count",
+};

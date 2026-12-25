@@ -340,6 +340,8 @@ eveningTest("report pages stay bounded and contain every report", async () => {
   assert.equal((await get("sort=constructor")).status, 400);
   assert.equal((await get("reportType=unknown")).status, 400);
   assert.equal((await get("reportFlag=unknown")).status, 400);
+  assert.equal((await get("has=constructor")).status, 400);
+  assert.equal((await get("from=2026-02-30")).status, 400);
   await auth("DELETE", null, cookie);
 });
 
@@ -548,6 +550,7 @@ eveningTest("organizer summaries separate observation dates, overlaps, test data
   const matching = reviewed.filter(r => r.people === 175);
   assert.equal(matching.length, 2);
   assert.equal(matching[0].matches, 2);
+  assert.deepEqual(matching[0].matching, [matching[1].id]);
   const detail = await get("reports&id=" + matching[0].id);
   assert.equal(detail.rows.length, 1);
   assert.equal(detail.rows[0].id, matching[0].id);
@@ -614,6 +617,58 @@ test("organizers can archive and restore feedback without losing it", async () =
   assert.equal((await patch(message.id, "unarchive")).status, 200);
   assert.equal((await inbox("status=all")).matches, before.matches);
   await auth("DELETE", null, cookie);
+});
+
+test("organizers can search, filter, export and update records together", async t => {
+  const login = await auth("POST", password);
+  const cookie = login.headers.get("set-cookie").split(";")[0];
+  const q = await globalThis.__bayfrontDb;
+  const ids = [];
+  for (const [day, name, phone, notes, flags] of [
+    ["2020-03-01", "Search 100% Person", "(415) 555-0123", "Quiet_morning", ["large_count"]],
+    ["2020-03-02", "Search other person", null, null, []],
+  ]) ids.push((await q(`insert into entries (visit_date, start_time, end_time, people, people_with_dogs, dogs, name, phone, notes, flags)
+    values ($1, '09:00', '09:30', 3, 1, 1, $2, $3, $4, $5) returning id::text`, [day, name, phone, notes, flags]))[0].id);
+  const messages = (await q(`insert into feedback (category, message, email) values
+    ('Idea', 'Searchable one', 'reader@example.org'), ('Idea', 'Searchable two', null) returning id::text`)).map(row => row.id);
+  t.after(async () => {
+    await q("delete from entries where id = any($1::bigint[])", [ids]);
+    await q("delete from feedback where id = any($1::bigint[])", [messages]);
+    await auth("DELETE", null, cookie);
+  });
+  const get = (path, search = "") => fetch(origin + path, { headers: { cookie, "x-search": encodeURIComponent(search) } });
+  const found = async (query, search) => (await (await get("/api/admin?" + query, search)).json()).rows.map(row => row.id);
+  const [first, second] = ids;
+
+  assert.deepEqual(await found("view=reports", "SEARCH"), [second, first]);
+  // Punctuation is literal, never a wildcard.
+  assert.deepEqual(await found("view=reports", "h 100% p"), [first]);
+  assert.deepEqual(await found("view=reports", "quiet%morning"), []);
+  assert.deepEqual(await found("view=reports", "415.555.0123"), [first]);
+  assert.deepEqual(await found("view=reports", "Report #" + second), [second]);
+  assert.deepEqual(await found("view=reports&from=2020-03-01&to=2020-03-01"), [first]);
+  const range = "view=reports&from=2020-03-01&to=2020-03-02";
+  for (const filter of ["reportFlag=automatic", "reportFlag=large_count", "has=notes"])
+    assert.deepEqual(await found(`${range}&${filter}`), [first], filter);
+  assert.deepEqual(await found(`${range}&reportFlag=odd_hour`), []);
+  assert.deepEqual(await found(`${range}&has=contact`), [second, first]);
+  assert.deepEqual(await found("view=feedback", "reader@"), [messages[0]]);
+  assert.equal((await fetch(origin + "/api/admin?view=reports", { headers: { cookie, "x-search": "%E0" } })).status, 400);
+
+  const rows = async (path, search) => (await (await get(path, search)).text()).trim().split("\n").length - 1;
+  assert.equal(await rows("/api/export?filtered=1&from=2020-03-01&to=2020-03-02", "100%"), 1);
+  assert.equal(await rows("/api/export?type=feedback&filtered=1", "searchable"), 2);
+  assert.equal((await get("/api/export?filtered=1&reportFlag=unknown")).status, 400);
+  // The full export keeps ignoring filters.
+  assert.equal(await rows("/api/export?from=2020-03-01&to=2020-03-01"), await rows("/api/export"));
+
+  const patch = body => fetch(origin + "/api/admin", {
+    method: "PATCH", headers: { cookie, origin, "content-type": "application/json" }, body: JSON.stringify(body),
+  });
+  assert.deepEqual(await (await patch({ ids: messages, action: "resolve" })).json(), { updated: 2 });
+  assert.deepEqual(await found("view=feedback&status=resolved", "searchable"), messages.toReversed());
+  for (const bad of [[], [messages[0], "x"], Array(21).fill(messages[0])])
+    assert.equal((await patch({ ids: bad, action: "archive" })).status, 400);
 });
 
 eveningTest("report edits are validated, audited, and reflected in public data", async () => {

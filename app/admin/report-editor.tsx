@@ -16,6 +16,15 @@ function savedName() {
   try { return localStorage.getItem(EDITOR_KEY) ?? ""; } catch { return ""; }
 }
 
+// Read the form itself, so typing doesn't re-render the list around it.
+function edited(form: Element) {
+  return [...form.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("input:not([name=editor]), textarea")]
+    .some(field => field.value !== field.defaultValue);
+}
+
+export const hasUnsavedEdits = () => [...document.querySelectorAll(".report-editor")].some(edited);
+export const confirmLeaving = () => !hasUnsavedEdits() || window.confirm("Leave without saving your changes to this report?");
+
 export function ReportEditor({ report, feedback, onClose, onSaved, onConflict }: {
   report: Editable; feedback?: string; onClose: () => void; onSaved: () => void; onConflict: () => void;
 }) {
@@ -24,7 +33,10 @@ export function ReportEditor({ report, feedback, onClose, onSaved, onConflict }:
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
   const first = useRef<HTMLInputElement>(null);
-  useEffect(() => first.current?.focus(), []);
+  useEffect(() => {
+    first.current?.focus();
+    first.current?.form?.scrollIntoView({ block: "nearest" });
+  }, []);
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -61,7 +73,8 @@ export function ReportEditor({ report, feedback, onClose, onSaved, onConflict }:
 
   return (
     <form className="report-editor" aria-label={`Edit report #${initial.id}`} onSubmit={submit}
-      onKeyDown={e => { if (e.key === "Escape" && !e.defaultPrevented && !busy) onClose(); }}>
+      onKeyDown={e => { if (e.key === "Escape" && !e.defaultPrevented && !busy &&
+        (!edited(e.currentTarget) || window.confirm("Discard your changes to this report?"))) onClose(); }}>
       <div className="editor-row">
         {input("visit_date", { type: "date", required: true, ref: first } as React.InputHTMLAttributes<HTMLInputElement>)}
         {input("start_time", { type: "time", required: true })}
@@ -80,16 +93,18 @@ export function ReportEditor({ report, feedback, onClose, onSaved, onConflict }:
         {input("email", { type: "email", maxLength: LIMITS.email, autoComplete: "off" })}
         {input("phone", { type: "tel", maxLength: LIMITS.phone, autoComplete: "off" })}
       </div>
-      <label className="field">Your name
-        <input name="editor" required maxLength={LIMITS.name} autoComplete="name" defaultValue={savedName()} />
-      </label>
-      <label className="field">Reason for change
-        <input name="reason" required maxLength={500} autoComplete="off" />
-      </label>
-      <label className="field">Feedback ID (optional)
-        <input name="feedback" maxLength={40} autoComplete="off" placeholder="Feedback #17"
-          defaultValue={feedback ? `Feedback #${feedback}` : ""} />
-      </label>
+      <div className="editor-row">
+        <label className="field">Your name
+          <input name="editor" required maxLength={LIMITS.name} autoComplete="name" defaultValue={savedName()} />
+        </label>
+        <label className="field">Reason for change
+          <input name="reason" required maxLength={500} autoComplete="off" />
+        </label>
+        <label className="field">Feedback ID (optional)
+          <input name="feedback" maxLength={40} autoComplete="off" placeholder="Feedback #17"
+            defaultValue={feedback ? `Feedback #${feedback}` : ""} />
+        </label>
+      </div>
       {problem && <p role="alert" className="error">{problem}</p>}
       <div className="editor-actions">
         <button className="btn primary" aria-disabled={busy} aria-busy={busy}>{busy ? "Saving…" : "Save changes"}</button>
