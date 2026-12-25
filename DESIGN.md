@@ -29,6 +29,7 @@ Design for one-handed use outdoors. Keep the time, counters, and **Save count** 
 - Try the camera and photo library. Make sure a tap to preview cannot remove a photo. Check that sharing starts off and resets after the last photo is removed.
 - Switch tabs, open feedback, and return to an unfinished visit. Keep the draft intact. A new visit should start with empty notes and photos. Name, email, and phone carry over from the last saved visit on that device.
 - Reload an unfinished visit. The date, times, counts and notes should return with a notice, and lost photos should be mentioned. Check that **Start over** clears it, a saved visit never returns, and saving again after an interrupted save adds one report.
+- Save a visit with one person. **Check your visit** should ask whether you were the only person there. **Keep editing** should keep the count and return focus to **Save count**. Two people should save without a prompt.
 - Turn on location, save, and start another visit. Opening the page must not ask for access. The first tap on a count should attach a new location. **Forget** should clear the saved details, and turning location off should last into the next visit.
 
 ### Missing pages and errors
