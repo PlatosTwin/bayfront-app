@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "node --test tests/photos.test.mjs"
+    "test": "node --test tests/photos.test.mjs",
+    "test:browser": "node --test tests/browser.test.mjs"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.6.3",
@@ -28,6 +29,7 @@
     "@types/react-dom": "^19",
     "eslint": "^10",
     "eslint-config-next": "16.5.3",
+    "playwright": "1.63.0",
     "typescript": "^5"
   }
 }

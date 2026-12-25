@@ -1,0 +1,337 @@
+// Run after npm run build. Opens the built app in Chromium at phone sizes.
+// Saves are answered here, so these tests never add a report.
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import { mkdtemp, rm } from "node:fs/promises";
+import { createServer } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, before, describe, test } from "node:test";
+import next from "next";
+import { chromium } from "playwright";
+import { dailyCoverage } from "../lib/coverage.ts";
+
+const today = "2026-06-15";
+const afternoon = new Date("2026-06-15T21:03:00Z"); // 2:03 PM Pacific
+const yesterday = {
+  date: "2026-06-14", reports: 1, peakPeople: 12, peakPeopleWithDogs: 3, peakDogs: 4,
+  entries: [{ reportId: "1", start: "16:00", end: "16:30", hasLocation: false, qualityFlagged: false, photos: [],
+    people: 12, peopleWithDogs: 3, dogs: 4 }],
+};
+const phone = { width: 390, height: 664 };
+let app, server, dir, origin, browser;
+
+before(async () => {
+  dir = await mkdtemp(join(tmpdir(), "bayfront-browser-test-"));
+  Object.assign(process.env, { DATABASE_URL: "", PGLITE_DIR: dir, RESEND_API_KEY: "", ALERT_EMAIL: "" });
+  app = next({ dev: false, hostname: "127.0.0.1" });
+  await app.prepare();
+  server = createServer(app.getRequestHandler()).listen(0, "127.0.0.1");
+  await once(server, "listening");
+  origin = `http://127.0.0.1:${server.address().port}`;
+  browser = await chromium.launch();
+});
+
+after(async () => {
+  await browser?.close();
+  if (server) {
+    server.closeAllConnections();
+    await new Promise(resolve => server.close(resolve));
+  }
+  await app?.close();
+  if (dir) await rm(dir, { recursive: true, force: true });
+});
+
+// iPhone browsers don't focus a tapped button. The nearest focusable area around it gets focus.
+function focusLikeIPhone() {
+  document.addEventListener("mousedown", event => {
+    const button = event.target.closest("button");
+    if (!button) return;
+    event.preventDefault();
+    button.parentElement.closest("[tabindex], main")?.focus({ preventScroll: true });
+  }, true);
+}
+
+// Answer "allow" or "deny", or leave the prompt open with "ignore".
+function fakeLocation(answer) {
+  window.locationRequests = 0;
+  Object.defineProperty(navigator, "geolocation", { value: {
+    getCurrentPosition(found, failed) {
+      window.locationRequests++;
+      if (answer === "allow") found({ coords: { latitude: 37.8931, longitude: -122.5207, accuracy: 9 } });
+      if (answer === "deny") failed({ code: 1 });
+    },
+  } });
+}
+
+async function open(t, { size = phone, textSize = 17, location, shared = false, draft, iPhone = false, view = "" } = {}) {
+  const context = await browser.newContext({ viewport: size, hasTouch: true, isMobile: true, reducedMotion: "reduce" });
+  t.after(() => context.close());
+  const page = await context.newPage();
+  page.setDefaultTimeout(10_000);
+  await page.clock.install({ time: afternoon });
+  if (iPhone) await page.addInitScript(focusLikeIPhone);
+  if (location) await page.addInitScript(fakeLocation, location);
+  await page.addInitScript(([shared, draft]) => {
+    if (shared) localStorage.setItem("bayfront-details", JSON.stringify({ location: true }));
+    if (draft) sessionStorage.setItem("bayfront-draft", JSON.stringify(draft));
+  }, [shared, draft]);
+  await page.route("**/api/coverage", route => route.fulfill({ json: dailyCoverage(today, 14 * 60 + 3, []) }));
+  await page.route("**/api/days?*", route => route.fulfill({ json: { today, from: "2026-05-17", days: [yesterday] } }));
+  const saves = [];
+  await page.route("**/api/entries", route => {
+    saves.push(route.request().postDataJSON());
+    return route.fulfill({ status: 201, json: { undoMs: 10_000 } });
+  });
+  await page.goto(`${origin}/${view}`);
+  await page.locator(view ? "main .card:visible" : "#people").first().waitFor();
+  // iOS sets this unit from the phone's text size.
+  await page.addStyleTag({ content: `:root { --type-unit: ${textSize / 17}px !important; }` });
+  return { page, saves, dialog: page.getByRole("dialog", { name: /^Check/ }), save: page.locator("button.save") };
+}
+
+async function count(page, people) {
+  await page.locator("#people").fill(String(people));
+  await page.locator("#people").blur();
+}
+
+const focused = page => page.evaluate(() => {
+  const element = document.activeElement;
+  return { name: element.id || element.className || element.localName, ring: getComputedStyle(element).outlineStyle !== "none" };
+});
+const savedHeading = page => page.getByRole("heading", { name: "Count saved" });
+const locationRequests = page => page.evaluate(() => window.locationRequests);
+
+describe("the app in a browser", { concurrency: 4 }, () => {
+  test("one person needs confirmation and two people don't", async t => {
+    const { page, saves, dialog, save } = await open(t);
+    await count(page, 1);
+    await save.focus();
+    await page.keyboard.press("Enter");
+    await dialog.getByText("Are you sure you were the only person at the park from 1:30 PM to 2:00 PM?").waitFor();
+    assert.equal(await dialog.locator("em").innerText(), "and everyone who passes through while you’re there");
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "hidden" });
+    assert.equal(await page.locator("#people").inputValue(), "1");
+    assert.equal((await focused(page)).name, "btn primary save");
+    assert.equal(saves.length, 0);
+
+    await count(page, 2);
+    await save.click();
+    await savedHeading(page).waitFor();
+    assert.equal(saves.length, 1);
+  });
+
+  const threeIssues = {
+    date: "2026-06-14", start: "14:00", end: "15:30", notes: "", photos: 0, saveKey: null,
+    counts: { people: 1, peopleWithDogs: 1, dogs: 51 },
+  };
+  for (const [size, textSize] of [
+    [phone, 17], [{ width: 320, height: 568 }, 17], [{ width: 320, height: 740 }, 34],
+    [{ width: 320, height: 740 }, 53], [{ width: 195, height: 370 }, 17], // The last is a phone at 200% zoom.
+  ]) {
+    test(`the check screen fits ${size.width}px with ${textSize}pt text and starts at its heading`, async t => {
+      const { page, saves, dialog, save } = await open(t, { size, textSize, draft: threeIssues });
+      await save.click();
+      await dialog.getByRole("heading", { name: "Check 3 things" }).waitFor();
+      assert.equal(await dialog.locator("li svg").count(), 3);
+      await dialog.getByText("That was a long visit (90 minutes).").waitFor();
+      await dialog.getByText("Are you sure you were at the park that long?").waitFor();
+      const layout = await dialog.evaluate(element => ({
+        scrolled: element.scrollTop,
+        overflow: [element, ...element.querySelectorAll("li, li div, li p")].some(part => part.scrollWidth > part.clientWidth),
+        page: document.documentElement.scrollWidth - innerWidth,
+      }));
+      assert.deepEqual(layout, { scrolled: 0, overflow: false, page: 0 });
+
+      for (const name of ["Keep editing", "Confirm and save"]) {
+        await page.keyboard.press("Tab");
+        const button = await dialog.getByRole("button", { name }).evaluate(element => {
+          const { top, bottom, height } = element.getBoundingClientRect();
+          return { focused: element === document.activeElement, visible: top >= 0 && bottom <= innerHeight, tall: height >= 44 };
+        });
+        assert.deepEqual(button, { focused: true, visible: true, tall: true }, name);
+      }
+      await page.keyboard.press("Enter");
+      await savedHeading(page).waitFor();
+      assert.equal(saves[0].confirmed, true);
+    });
+  }
+
+  test("only controls show a focus ring", async t => {
+    const { page, dialog, save } = await open(t);
+    await count(page, 1);
+    // Keyboard use makes the browser show rings. Then leave focus where an iPhone tap would.
+    await page.keyboard.press("Tab");
+    await page.evaluate(() => {
+      document.querySelector("main").focus();
+      document.querySelector("button.save").click();
+    });
+    await dialog.waitFor();
+    assert.deepEqual(await focused(page), { name: "review-title", ring: false });
+    await dialog.getByRole("button", { name: "Keep editing" }).evaluate(button => button.click());
+    await dialog.waitFor({ state: "hidden" });
+    assert.deepEqual(await focused(page), { name: "main", ring: false });
+    await save.focus();
+    assert.deepEqual(await focused(page), { name: "btn primary save", ring: true });
+  });
+
+  for (const iPhone of [true, false]) {
+    test(`Now sets the time and the picker closes ${iPhone ? "on an iPhone" : "in other browsers"}`, async t => {
+      const { page } = await open(t, { iPhone });
+      const from = page.locator("button[name=start]");
+      const picker = page.getByRole("dialog", { name: "From time" });
+      assert.match(await from.innerText(), /1:30 PM/);
+      await from.tap();
+      await picker.getByRole("button", { name: /^Now/ }).tap();
+      await picker.waitFor({ state: "detached" });
+      assert.match(await from.innerText(), /2:00 PM/);
+
+      await from.tap();
+      await picker.waitFor();
+      await from.tap();
+      await picker.waitFor({ state: "detached" });
+
+      await from.tap();
+      await picker.waitFor();
+      await page.getByText("Mill Valley, California").tap();
+      await picker.waitFor({ state: "detached" });
+    });
+  }
+
+  test("a remembered location waits for the save", async t => {
+    const { page, saves, dialog, save } = await open(t, { location: "allow", shared: true });
+    await page.locator(".contact:not([hidden])", { hasText: "We’ll add your location when you save." }).waitFor();
+    await page.locator("button[name=start]").tap();
+    await page.getByRole("button", { name: /^Now/ }).tap();
+    await page.getByRole("button", { name: "Last 15 minutes" }).tap();
+    await page.getByRole("button", { name: "One more: Total people" }).tap();
+    await save.tap();
+    await dialog.waitFor();
+    assert.equal(await locationRequests(page), 0);
+    await dialog.getByRole("button", { name: "Confirm and save" }).tap();
+    await savedHeading(page).waitFor();
+    assert.equal(await locationRequests(page), 1);
+    assert.equal(saves.length, 1);
+    assert.deepEqual(saves[0].location, { lat: 37.8931, lng: -122.5207, accuracy: 9 });
+    await page.getByText("Location attached").waitFor();
+  });
+
+  for (const answer of ["deny", "ignore"]) {
+    test(`a count still saves when the location prompt gets the answer "${answer}"`, async t => {
+      const { page, saves, save } = await open(t, { location: answer, shared: true });
+      await count(page, 3);
+      await save.click();
+      if (answer === "ignore") {
+        await page.getByRole("button", { name: "Getting your location…" }).waitFor();
+        assert.equal(saves.length, 0);
+        await page.clock.fastForward(15_000);
+      }
+      await savedHeading(page).waitFor();
+      await page.getByText("We saved your count without your location.").waitFor();
+      assert.equal(saves.length, 1);
+      assert.equal(saves[0].location, null);
+      // Saying no is remembered. Missing the prompt is not a no.
+      const remembered = await page.evaluate(() => localStorage.getItem("bayfront-details") ?? "");
+      assert.equal(remembered.includes('"location":true'), answer === "ignore");
+    });
+  }
+
+  test("turning location off before saving sends no location", async t => {
+    const { page, saves, save } = await open(t, { location: "allow", shared: true });
+    await page.getByRole("button", { name: "Contact & location" }).click();
+    const share = page.getByRole("switch", { name: "Share current location" });
+    assert.equal(await share.getAttribute("aria-checked"), "true");
+    await share.click();
+    assert.equal(await share.getAttribute("aria-checked"), "false");
+    await count(page, 3);
+    await save.click();
+    await savedHeading(page).waitFor();
+    assert.equal(await locationRequests(page), 0);
+    assert.equal(saves[0].location, null);
+  });
+
+  // The place and height of everything on the page.
+  const layout = page => page.evaluate(() => [...document.querySelectorAll("header, header *, .shell *")]
+    .filter(element => element.getClientRects().length)
+    .map(element => {
+      const { top, height } = element.getBoundingClientRect();
+      return `${element.localName}.${element.getAttribute("class") ?? ""} ${Math.round(top + scrollY)} ${Math.round(height)}`;
+    }));
+  async function shrinkAddressBar(page, width, height) {
+    await page.setViewportSize({ width, height });
+    // The status bar space can appear at the same time.
+    const session = await page.context().newCDPSession(page);
+    await session.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 47, topMax: 47 } });
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  }
+
+  for (const [name, width, short, tall] of [
+    ["a small iPhone", 375, 553, 667], ["an iPhone", 390, 664, 797], ["a large iPhone", 430, 739, 882], ["an Android phone", 412, 730, 839],
+  ]) {
+    test(`the form stays still when the address bar shrinks on ${name}`, async t => {
+      const { page } = await open(t, { size: { width, height: short } });
+      await page.locator("a.coverage-hint").waitFor();
+      const resting = await layout(page);
+      await shrinkAddressBar(page, width, tall);
+      assert.deepEqual(await layout(page), resting);
+    });
+  }
+
+  for (const [view, loaded] of [["#coverage", ".coverage-date time"], ["#past", ".day-card"], ["saved", ".visit-receipt"]]) {
+    test(`${view} stays still when the address bar shrinks`, async t => {
+      const { page, save } = await open(t, { view: view === "saved" ? "" : view });
+      if (view === "saved") {
+        await count(page, 2);
+        await save.click();
+        await savedHeading(page).waitFor();
+      }
+      await page.locator(loaded).first().waitFor();
+      await page.waitForFunction(() => !document.querySelector(".skeleton"));
+      const resting = await layout(page);
+      await shrinkAddressBar(page, 390, 797);
+      assert.deepEqual(await layout(page), resting);
+    });
+  }
+
+  test("the Highest counts card has even spacing", async t => {
+    const { page } = await open(t, { view: "#past" });
+    const guide = page.getByText("How to interpret these counts");
+    await guide.waitFor();
+    const space = await page.evaluate(() => {
+      const around = (text, box) => {
+        const range = document.createRange();
+        range.selectNodeContents(text);
+        const inner = range.getBoundingClientRect(), outer = box.getBoundingClientRect();
+        return { left: inner.left - outer.left, right: outer.right - inner.right, top: inner.top - outer.top, bottom: outer.bottom - inner.bottom };
+      };
+      const summary = document.querySelector(".chart-guide summary");
+      return {
+        buttons: [...document.querySelectorAll(".metrics button")].map(button => around(button, button)),
+        above: around(summary.firstChild, summary).top,
+        below: around(summary.firstChild, summary.closest(".card")).bottom,
+      };
+    });
+    assert.equal(space.buttons.length, 3);
+    for (const { left, right } of space.buttons)
+      assert.ok(Math.min(left, right) >= 12 && Math.abs(left - right) <= 2, `button text has ${left}px and ${right}px beside it`);
+    assert.ok(Math.abs(space.above - space.below) <= 5, `the guide has ${space.above}px above and ${space.below}px below`);
+  });
+
+  test("an open time picker follows a rotation but not the address bar", async t => {
+    const { page } = await open(t, { size: { width: 390, height: 500 } });
+    await page.locator("button[name=start]").tap();
+    const picker = page.getByRole("dialog", { name: "From time" });
+    await picker.waitFor();
+    const top = () => picker.evaluate(element => Math.round(element.getBoundingClientRect().top));
+    await picker.evaluate(element => scrollBy(0, element.getBoundingClientRect().top + 40));
+    assert.equal(await top(), -40, "the picker should start partly out of view");
+    await shrinkAddressBar(page, 390, 560);
+    assert.equal(await top(), -40);
+    await page.setViewportSize({ width: 740, height: 340 });
+    await page.waitForFunction(() => {
+      const { top } = document.querySelector(".time-panel").getBoundingClientRect();
+      return top >= 0 && top < innerHeight;
+    });
+  });
+});
