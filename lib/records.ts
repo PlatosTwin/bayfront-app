@@ -1,5 +1,6 @@
 import "server-only";
-import { COUNT_IS_HELD, FINAL_ENTRIES, IS_TEST_VISIT, type Query } from "./db";
+import { COUNT_IS_HELD, FINAL_ENTRIES, IS_TEST_VISIT, REVIEW_FLAGS, WITHIN_PARK, type Query } from "./db";
+import { metersToBoundary } from "./boundary";
 import { INBOX_CATEGORIES, TEST_VISIT_MARKER } from "./park";
 import { parseRef } from "./record-ref";
 import { isDate, isRecordId } from "./validate";
@@ -25,8 +26,8 @@ const reportTypes = ["all", "public", "test"];
 const organizerFlags: Record<string, string> = {
   all: "true", flagged: "quality_flagged", unflagged: "not quality_flagged",
   excluded: "excluded", held: `${COUNT_IS_HELD} and not (${IS_TEST_VISIT})`,
-  automatic: "cardinality(flags) > 0",
-  outside_park: "'outside_park' = any(flags)", odd_hour: "'odd_hour' = any(flags)", large_count: "'large_count' = any(flags)",
+  automatic: `cardinality(${REVIEW_FLAGS}) > 0`,
+  outside_park: `not ${WITHIN_PARK}`, odd_hour: "'odd_hour' = any(flags)", large_count: "'large_count' = any(flags)",
 };
 const attachments: Record<string, string> = {
   all: "true",
@@ -34,6 +35,9 @@ const attachments: Record<string, string> = {
   notes: "coalesce(notes, '') <> ''",
   contact: "coalesce(name, email, phone, '') <> ''",
   edited: "revision > 0",
+};
+const locations: Record<string, string> = {
+  all: "true", inside: WITHIN_PARK, outside: `not ${WITHIN_PARK}`, none: `${WITHIN_PARK} is null`,
 };
 
 // $1 is always the test marker, as IS_TEST_VISIT expects. Returns null for an unknown filter.
@@ -44,16 +48,17 @@ export function reportFilter(params: URLSearchParams, search: string | null): Fi
   const type = params.get("reportType") ?? "all";
   const flag = params.get("reportFlag") ?? "all";
   const has = params.get("has") ?? "all";
+  const location = params.get("location") ?? "all";
   const from = params.get("from") || null, to = params.get("to") || null;
   if (search === null || !reportTypes.includes(type) || !Object.hasOwn(organizerFlags, flag) ||
-    !Object.hasOwn(attachments, has) || (from && !isDate(from)) || (to && !isDate(to))) return null;
+    !Object.hasOwn(attachments, has) || !Object.hasOwn(locations, location) || (from && !isDate(from)) || (to && !isDate(to))) return null;
   const ref = parseRef(search, "Report");
   // Match a phone number however it was typed, but only when the search looks like one.
   const digits = /^[\d\s().+-]{4,}$/.test(search) ? search.replace(/\D/g, "") : "";
   return {
     where: `from ${FINAL_ENTRIES} where ($2::text = 'all' or (${IS_TEST_VISIT}) = ($2 = 'test'))
       and ($2 <> 'public' or not excluded)
-      and ${organizerFlags[flag]} and ${attachments[has]}
+      and ${organizerFlags[flag]} and ${attachments[has]} and ${locations[location]}
       and ($3::date is null or visit_date >= $3) and ($4::date is null or visit_date <= $4)
       and ($5::text = '' or strpos(lower(concat_ws(' ', name, email, phone, notes)), lower($5)) > 0
         or entries.id = $6::bigint
@@ -76,8 +81,10 @@ export function feedbackFilter(params: URLSearchParams, search: string | null): 
   if (search === null || !Object.hasOwn(statuses, status) || (category && !INBOX_CATEGORIES.includes(category))) return null;
   const ref = parseRef(search, "Feedback");
   return {
-    where: `from feedback where ${statuses[status]} and ($1::text = '' or category = $1)
-      and ($2::text = '' or strpos(lower(concat_ws(' ', message, email)), lower($2)) > 0 or feedback.id = $3::bigint)`,
+    // An ID finds its message even when it is archived.
+    where: `from feedback where ($1::text = '' or category = $1) and (${statuses[status]}
+      and ($2::text = '' or strpos(lower(concat_ws(' ', message, email)), lower($2)) > 0)
+      or feedback.id = $3::bigint${status === "all" ? "" : ` and ${statuses[status]}`})`,
     values: [category, search, ref?.kind === "Feedback" ? ref.id : null],
   };
 }
@@ -87,10 +94,11 @@ export async function countRows(q: Query, { where, values }: Filter) {
 }
 
 // One report as Admin shows it. The order and page are the caller's own SQL, never a visitor's text.
-export function readReports(q: Query, { where, values }: Filter, order: string, limit: number, offset = 0) {
+export async function readReports(q: Query, { where, values }: Filter, order: string, limit: number, offset = 0) {
   const n = values.length;
-  return q(`select id::text, created_at, visit_date::text, start_time, end_time, people,
-    people_with_dogs, dogs, notes, name, email, phone, flags, quality_flagged, distance_m, excluded,
+  const rows = await q(`select id::text, created_at, visit_date::text, start_time, end_time, people,
+    people_with_dogs, dogs, notes, name, email, phone, ${REVIEW_FLAGS} as flags, quality_flagged,
+    ${WITHIN_PARK} as within_park, lat, lng, excluded,
     (${COUNT_IS_HELD} and not (${IS_TEST_VISIT})) as held,
     (select count(*)::int from entry_photos where entry_id = entries.id) as photos,
     case when ${IS_TEST_VISIT} then 0 else
@@ -99,6 +107,10 @@ export function readReports(q: Query, { where, values }: Filter, order: string, 
     coalesce((select json_agg(json_build_object('at', edited_at, 'editor', editor, 'reason', reason,
       'changes', changes, 'feedback', feedback_id::text) order by entry_edits.id desc) from entry_edits where entry_id = entries.id), '[]') as edits
     ${where} order by ${order} limit $${n + 1} offset $${n + 2}`, [...values, limit, offset]);
+  // Coordinates stay on the server. Admin shows only how far outside a report was.
+  return rows.map(({ lat, lng, ...row }): Record<string, unknown> => ({
+    ...row, meters_outside: row.within_park === false ? Math.round(metersToBoundary(Number(lat), Number(lng))) : null,
+  }));
 }
 
 export async function reportsById(q: Query, ids: string[]) {

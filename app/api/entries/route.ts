@@ -158,7 +158,7 @@ export async function POST(req: Request) {
     }
   }
 
-  const flags = reviewFlags({ start, end, people, dogs, distance });
+  const flags = reviewFlags({ start, end, people, dogs });
 
   const ipHash = ipHashFor(req);
   const ua = req.headers.get("user-agent")?.slice(0, 300) ?? null;

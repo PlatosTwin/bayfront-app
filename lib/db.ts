@@ -1,5 +1,6 @@
 import "server-only";
 import { createHash } from "node:crypto";
+import { PARK_BOUNDARY } from "./boundary";
 import { MONITOR_SCHEMA } from "./monitor-schema";
 import { LIMITS } from "./park";
 
@@ -23,6 +24,15 @@ export const FINAL_ENTRIES = `(select * from entries where ${ENTRY_IS_FINAL}) as
 export const PUBLIC_ENTRIES = `(select * from entries where ${ENTRY_IS_FINAL} and not excluded) as entries`;
 // A very large count stays out of the daily highs until an organizer approves it.
 export const COUNT_IS_HELD = `(not count_approved and greatest(people, dogs) > ${LIMITS.largeCount})`;
+
+// The one test for "inside the park", shared by the public CSV and Admin. True inside or on
+// the boundary, false outside, null without a location.
+const boundary = PARK_BOUNDARY.map(([x, y]) => `(${x},${y})`).join(",");
+export const WITHIN_PARK = `('(${boundary})'::polygon @> point(entries.lng, entries.lat))`;
+// The time and count flags are saved with a report. Work out the location flag from the
+// boundary instead, so it always agrees with within_park, for older reports too.
+export const REVIEW_FLAGS = `(case when not ${WITHIN_PARK} then array['outside_park'] else '{}'::text[] end
+  || array_remove(entries.flags, 'outside_park'))`;
 
 const SCHEMA = [
   `create table if not exists schema_versions (version text primary key)`,

@@ -1,5 +1,5 @@
 import "server-only";
-import { COUNT_IS_HELD, IS_TEST_VISIT, PUBLIC_ENTRIES, type Query } from "./db";
+import { COUNT_IS_HELD, IS_TEST_VISIT, PUBLIC_ENTRIES, REVIEW_FLAGS, WITHIN_PARK, type Query } from "./db";
 import { addDays, TEST_VISIT_MARKER } from "./park";
 
 type Submission = {
@@ -79,7 +79,7 @@ export async function coverage(q: Query, today: string): Promise<Coverage> {
   return { weekdays, daysCovered: days.length, reports };
 }
 
-type ReviewRow = Submission & { flags: string[]; distance_m: number | null; matches: number; matching: string[] };
+type ReviewRow = Submission & { flags: string[]; within_park: boolean | null; matches: number; matching: string[] };
 export type Quality = {
   reports: number; flagged: number; inside: number; outside: number; unknown: number;
   large: number; odd: number; duplicateGroups: number; duplicates: number; review: number; checked: number;
@@ -89,11 +89,11 @@ export type Quality = {
 export async function quality(q: Query, today: string, requestedPage = 1, checked = false): Promise<Quality> {
   const pageSize = 20;
   const requested = Math.max(1, Math.floor(requestedPage) || 1);
-  // Use the review flags saved at submission, even if the park radius changes.
   // A possible duplicate can also be flagged. Return it only once for review.
   const [summary] = await q(`with grouped as (
       select id, created_at, visit_date, start_time, end_time, people, people_with_dogs, dogs,
-        flags, distance_m, checked_at is not null as checked, cardinality(flags) > 0 as flagged, 'outside_park' = any(flags) as outside,
+        ${REVIEW_FLAGS} as flags, cardinality(${REVIEW_FLAGS}) > 0 as flagged, ${WITHIN_PARK} as within_park,
+        checked_at is not null as checked,
         count(*) over same_count as matches, min(id) over same_count as first_id,
         array_agg(id::text) over same_count as same_ids
       from ${PUBLIC_ENTRIES} where ${inPeriod}
@@ -101,9 +101,9 @@ export async function quality(q: Query, today: string, requestedPage = 1, checke
     ), totals as (
       select count(*)::int as reports,
         count(*) filter (where flagged)::int as flagged,
-        count(*) filter (where distance_m is not null and not outside)::int as inside,
-        count(*) filter (where distance_m is not null and outside)::int as outside,
-        count(*) filter (where distance_m is null)::int as unknown,
+        count(*) filter (where within_park)::int as inside,
+        count(*) filter (where not within_park)::int as outside,
+        count(*) filter (where within_park is null)::int as unknown,
         count(*) filter (where 'large_count' = any(flags))::int as large,
         count(*) filter (where 'odd_hour' = any(flags))::int as odd,
         count(*) filter (where matches > 1 and id = first_id)::int as "duplicateGroups",
@@ -112,7 +112,7 @@ export async function quality(q: Query, today: string, requestedPage = 1, checke
         count(*) filter (where (flagged or matches > 1) and checked)::int as checked
       from grouped
     ), review_page as (
-      select ${visitFields}, flags, distance_m, matches,
+      select ${visitFields}, flags, within_park, matches,
         array_remove(same_ids, grouped.id::text) as matching
       from grouped where (flagged or matches > 1) and checked = $6::boolean
       order by visit_date desc, start_time desc, end_time desc, first_id desc, grouped.id desc

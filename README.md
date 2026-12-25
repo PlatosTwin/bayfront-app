@@ -53,7 +53,7 @@ Turning on **Make photo public** or **Make photos public** shares every photo on
 
 **Only organizers can see notes, contact details, coordinates, and feedback.** A pin in Past Days shows that a report includes a location. The number beside the pin in the day’s heading tells you how many reports include one.
 
-The CSV field `within_park` is `true` for a point inside or on the mapped boundary of Bayfront Park, `false` for a point outside, and blank without a location. The database checks the attached point against a [saved copy](lib/bayfront-park.json) of [Marin County’s park map](https://gis.marinpublic.com/arcgis/rest/services/MarinMap2/Open_Data_Download/MapServer/38). GPS can be imprecise, and volunteers can report a visit after leaving. The organizer review flag uses a separate distance check.
+The CSV field `within_park` is `true` for a point inside or on the mapped boundary of Bayfront Park, `false` for a point outside, and blank without a location. The database checks the attached point against a [saved copy](lib/bayfront-park.json) of [Marin County’s park map](https://gis.marinpublic.com/arcgis/rest/services/MarinMap2/Open_Data_Download/MapServer/38). GPS can be imprecise, and volunteers can report a visit after leaving. Admin uses the same check for its **Inside park** and **Outside park** labels.
 
 **Your device remembers your contact details.** After you save a visit, the browser keeps your name, email, and phone number for the next one. It keeps your choice to share location as soon as you make it, but never the location itself. If you shared last time, the form says so and requests a fresh location when you save. Opening the page or filling in the form never asks for access. If no location arrives within 15 seconds, the count saves without one and the confirmation says so. Tap **Forget** under **Contact & location** to clear all of this.
 
@@ -92,7 +92,7 @@ Sign in to [Admin](https://bayfront-app.vercel.app/admin) to review counts and s
 | Section | What to look for |
 | --- | --- |
 | Overview | Today’s reports, weekly comparisons, highest counts, and the latest submission. Switch the 14-day chart between reports, people, people with dogs, and dogs. Select a day to list its reports. |
-| Reports | All reports, including labeled tests and private photos. [Search and filter](#work-through-reports-and-messages) them, and open a row to see its details. [Edit a report](#correct-a-report) to fix a mistake. |
+| Reports | All reports, including labeled tests and private photos. [Search and filter](#work-through-reports-and-messages) them, and open a row to see its details. **Inside park** and **Outside park** compare the shared location with the park’s boundary. No label means no location was shared. [Edit a report](#correct-a-report) to fix a mistake. |
 | Coverage | The last 30 days by weekday and hour. Each cell counts dates with any observation during that hour, even under 15 minutes. A dash means no observation. Switch from 6 AM–10 PM to **All 24 hours**. |
 | Data quality | Location and count flags, plus possible duplicates with the same visit date, times, and counts. Each row says why it’s there and which report it matches. Open it to check, flag or edit it. **Mark checked** clears it from the queue for every organizer. Choose **Checked** to see those reports or put one back. Editing a checked report puts it back too. Checks and flags leave reports intact, but a count over 150 needs [approval](#control-what-the-public-sees). |
 | Activity | Visits, starts, completions, and trends by source, device type, and operating system. It also shows how often people used the main controls, except the count buttons. A visit with multiple saves counts as one completion. |
@@ -104,7 +104,7 @@ Sign in to [Admin](https://bayfront-app.vercel.app/admin) to review counts and s
 On a wide window, Reports, Data quality and Feedback show one line per record. Select a line to open it in place. Up, Down, Home and End move between lines, and Enter opens or closes one. Narrow windows and very large text show full cards instead.
 
 - **Search** looks through names, email addresses, phone numbers, notes and report IDs. In Feedback, it looks through messages, email addresses and IDs. The search never appears in the page address.
-- **From** and **To** limit reports by visit date. Other filters cover tests, flags, photos, notes, contact details and edited reports. **Flagged by an organizer** means someone chose **Flag for questionable data quality**. **Any automatic flag** covers the [review flags](#review-flags-and-storage) the app adds.
+- **Any date** limits reports by visit date. Pick a recent range, or **Choose dates…** to set your own. Other filters cover tests, flags, location, photos, notes, contact details and edited reports. **Flagged by organizers** means someone chose **Flag for questionable data quality**. **Any automatic flag** covers the [review flags](#review-flags-and-storage) the app adds.
 - **Export shown** downloads only the records that match, across every page.
 - In Feedback, tick several messages to mark them read, resolve them or archive them together. This needs a wide window.
 
@@ -112,7 +112,7 @@ The browser’s Back button returns to the previous section with its filters, op
 
 ### Find a record
 
-Each report and message has an ID, such as **Report #42** or **Feedback #17**, with a button to copy it. Paste an ID into the box beside the section tabs and choose **Open**. Archived messages open too. Alert emails show the ID and link to that record after sign-in. IDs never appear on public pages.
+Each report and message has an ID, such as **Report #42** or **Feedback #17**, with a button to copy it. Type the number into **Search** in Reports or Feedback. Archived messages show up too. Alert emails show the ID and link to that record after sign-in. IDs never appear on public pages.
 
 ### Correct a report
 
@@ -213,7 +213,7 @@ On Vercel, [BotID Basic](https://vercel.com/docs/botid) checks report, feedback,
 | `ADMIN_TOKEN` | Optional, separate random secret for scripted exports. |
 | `RESEND_API_KEY`, `ALERT_EMAIL` | Optional. Together they turn on [email alerts](lib/alerts.ts) through [Resend](https://resend.com). |
 | `ALERT_FROM` | Optional sender on a domain verified in Resend. The default sender only reaches the address on the Resend account. |
-| `PARK_LAT`, `PARK_LNG`, `PARK_RADIUS_M` | Optional overrides for the [park center and review radius](lib/park.ts). |
+| `PARK_LAT`, `PARK_LNG` | Optional overrides for the [point](lib/park.ts) that `distance_m` in the private CSV is measured from. |
 
 <details>
 <summary>Organizer access, exports, and data review</summary>
@@ -265,7 +265,7 @@ Repeated events are limited. Older data expires from the 30-day view and is dele
 
 | Flag | Default condition |
 | --- | --- |
-| `outside_park` | Shared location more than 500 m from the park center |
+| `outside_park` | Shared location outside the [park’s boundary](#privacy-and-sharing). Checked whenever a report is read, so it always matches `within_park`. |
 | `odd_hour` | Start before 5 AM or end after 10 PM |
 | `large_count` | More than 150 people or dogs. The count also stays out of the highest counts until an organizer approves it. |
 

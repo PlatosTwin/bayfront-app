@@ -743,6 +743,40 @@ describe("Admin on a desktop", () => {
     assert.equal(await page.getByRole("searchbox").inputValue(), "dana@example.org");
   });
 
+  test("a record number finds its record from either list", async t => {
+    const { page, section, matches, row } = await admin(t);
+    const q = await globalThis.__bayfrontDb;
+    const [{ id }] = await q("insert into feedback (category, message, is_read, archived) values ('Idea', 'Old one', true, true) returning id::text");
+    t.after(() => q("delete from feedback where id = $1", [id]));
+    await section("Reports");
+    await page.getByLabel("Search").fill("Report #7");
+    await matches("1 of 30");
+    await row(7).waitFor();
+    await page.getByLabel("Search").fill("Feedback #" + id);
+    await page.getByRole("button", { name: `Open Feedback #${id}` }).click();
+    await page.getByText("Old one").waitFor();
+    await section("Feedback");
+    await page.getByLabel("Search").fill(id);
+    await row(id).waitFor();
+  });
+
+  test("dates start empty and choosing them shows filled fields", async t => {
+    const { page, section, matches } = await admin(t);
+    await section("Reports");
+    await matches("30 of 30");
+    // Safari shows today's date in an empty field, as if a filter were on.
+    assert.equal(await page.locator("input[type=date]").count(), 0);
+    const dates = page.getByRole("combobox", { name: "Visit date" });
+    await dates.selectOption({ label: "Today" });
+    await matches("0 of 30");
+    await dates.selectOption("custom");
+    for (const label of ["From", "To"]) assert.match(await page.getByLabel(label, { exact: true }).inputValue(), /^\d{4}-/);
+    await dates.selectOption({ label: "Last 7 days" });
+    await matches("30 of 30");
+    await page.getByRole("button", { name: "Clear filters" }).click();
+    assert.equal(await dates.inputValue(), "");
+  });
+
   test("the flag filter finds the reports Data quality counts", async t => {
     const { page, section, matches } = await admin(t);
     await section("Data quality");

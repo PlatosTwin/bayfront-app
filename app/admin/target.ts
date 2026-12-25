@@ -9,7 +9,7 @@ export type View = keyof typeof views;
 // `feedback` is the message that led to a report, and `opened` is the row to reopen.
 export type Target = {
   view: View; page?: number; id?: string; search?: string;
-  reportType?: string; reportFlag?: string; has?: string; from?: string; to?: string; sort?: string;
+  reportType?: string; reportFlag?: string; has?: string; location?: string; from?: string; to?: string; sort?: string;
   status?: string; category?: string; queue?: string;
   back?: View; feedback?: string; opened?: string;
 };

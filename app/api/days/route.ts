@@ -1,12 +1,7 @@
 import { connection } from "next/server";
-import bayfront from "@/lib/bayfront-park.json";
-import { COUNT_IS_HELD, db, IS_TEST_VISIT, PUBLIC_ENTRIES } from "@/lib/db";
+import { COUNT_IS_HELD, db, IS_TEST_VISIT, PUBLIC_ENTRIES, WITHIN_PARK } from "@/lib/db";
 import { addDays, parkToday, TEST_VISIT_MARKER, visitDuration } from "@/lib/park";
 import { publicExport } from "@/lib/public-export";
-
-// MarinMap's Bayfront Park polygon has one exterior ring and no holes.
-// Both GeoJSON and PostgreSQL use (longitude, latitude) here.
-const parkBoundary = bayfront.geometry.coordinates[0].map(([x, y]) => `(${x},${y})`).join(",");
 
 type Row = {
   report_id: string;
@@ -33,19 +28,19 @@ export async function GET(req: Request) {
   const from = exporting ? null : addDays(today, -(days - 1));
 
   const q = await db();
-  // Compare in Postgres so coordinates never leave the database. A missing
-  // coordinate or a null boundary (ordinary JSON requests) gives SQL NULL.
+  // Compare in Postgres so coordinates never leave the database. Ordinary
+  // JSON requests don't include the result.
   const rows = (await q(
     `select public_report_id::text as report_id, visit_date::text as date, start_time, end_time,
             people, people_with_dogs, dogs, quality_flagged, ${COUNT_IS_HELD} as held, (lat is not null and lng is not null) as has_location,
-            $4::polygon @> point(lng, lat) as within_park,
+            ${exporting ? WITHIN_PARK : "null::boolean"} as within_park,
             array(select public_id::text from entry_photos
                   where entry_id = entries.id and public_id is not null
                   order by position) as photos
      from ${PUBLIC_ENTRIES}
      where ($2::date is null or visit_date >= $2) and visit_date <= $3 and not (${IS_TEST_VISIT})
      order by visit_date desc, start_time, end_time, id`,
-    [TEST_VISIT_MARKER, from, today, exporting ? parkBoundary : null],
+    [TEST_VISIT_MARKER, from, today],
   )) as Row[];
 
   const result = [...Map.groupBy(rows, row => row.date)].map(([date, list]) => {
