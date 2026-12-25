@@ -113,10 +113,12 @@ export function ReportCard({ report: r, feedback, matching = [], open, refresh }
     (message ? editButton.current : actions.current?.querySelector<HTMLElement>(`[data-change=${from}]`))?.focus();
   }
 
-  const statusChanges: StatusChange[] = r.is_test ? [] : [
+  const canErase = hasContact || r.within_park !== null || r.edits.some(({ changes: c }) => c.name || c.email || c.phone);
+  const statusChanges: StatusChange[] = r.is_test ? (canErase ? ["erase_contact"] : []) : [
     ...(r.held && !r.excluded ? ["approve_count" as const] : []),
     ...(r.shared > 0 ? ["hide_photos" as const] : []),
     r.excluded ? "restore" : "exclude",
+    ...(canErase ? ["erase_contact" as const] : []),
   ];
 
   async function changeFlag() {
@@ -192,7 +194,7 @@ export function ReportCard({ report: r, feedback, matching = [], open, refresh }
       </details>}
       {editing && <ReportEditor report={r} feedback={feedback} onClose={() => closeEditor()} onConflict={refresh}
         onSaved={() => { closeEditor("Changes saved"); refresh(); }} />}
-      {changing && <StatusForm key={changing} id={r.id} change={changing} feedback={feedback} onClose={() => closeStatus()}
+      {changing && <StatusForm key={changing} id={r.id} revision={r.revision} change={changing} feedback={feedback} onClose={() => closeStatus()} onConflict={refresh}
         onSaved={message => { closeStatus(message); refresh(); }} />}
       <div className="record-actions" ref={actions}>
         {!editing && !changing && <button type="button" className="text-action" ref={editButton}

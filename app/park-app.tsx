@@ -15,6 +15,7 @@ import ParkHeader from "./park-header";
 import PastDays from "./past-days";
 import { usePawTrail } from "./paw-trail";
 import TodayCoverage from "./today-coverage";
+import { WhatWeStore } from "./what-we-store";
 
 function subscribeHash(cb: () => void) {
   window.addEventListener("hashchange", cb);
@@ -104,6 +105,7 @@ export default function ParkApp({ buildVersion }: { buildVersion: string }) {
           )}
         </main>
         <p className="privacy-note"><Icon name="lock" size={15} /> Notes, contact info, and coordinates stay private.</p>
+        <WhatWeStore />
       </div>
       <footer className="foot">
         <div className="foot-links">

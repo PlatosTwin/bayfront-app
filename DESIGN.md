@@ -56,6 +56,7 @@ Design for one-handed use outdoors. Keep the time, counters, and **Save count** 
 - In Data quality, mark a report checked. It should leave the queue, focus should move to the next one, and **Checked** should list it with a name and time.
 - In Feedback, resolve a message with the **Unread** filter on. Focus should move to the next message. Open a report from a message, then go Back. The same row should be open at the same scroll position.
 - For a past day whose only count awaits review, show a clock in the chart instead of a zero. Label the report **Awaiting review**.
+- Open **What we store** with a keyboard and at the largest text size. The whole note should scroll inside its dialog, the close button should stay reachable, and focus should return to the link.
 - In Admin, label photo visibility, test visits, excluded reports and counts awaiting approval in words. Before an action changes what the public sees, state its effect beside the button and ask for a name and reason. Keep **Export CSV** on Reports and Feedback.
 - In Activity, check all three periods on a narrow phone. Show the counts alongside the bars. Use the same scale for every stage and distinguish visits with a save from total reports.
 - Keep the organizer dashboard wider on desktop. Check the 24-hour coverage view, report drill-down, inbox actions, and expandable health groups. Keep any horizontal scrolling inside the table or chart.

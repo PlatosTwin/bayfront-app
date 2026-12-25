@@ -6,8 +6,10 @@ export function ipHashFor(req: Request) {
   const ip = (process.env.VERCEL ? h.get("x-vercel-forwarded-for") : h.get("fly-client-ip"))
     ?? h.get("x-forwarded-for") ?? h.get("x-real-ip");
   if (!ip) return null;
-  const salt = process.env.IP_SALT ?? "bayfront-dev-salt";
-  return createHash("sha256").update(salt + ip.split(",")[0].trim()).digest("hex").slice(0, 32);
+  const salt = process.env.IP_SALT;
+  // The fallback is public, so addresses hashed with it could be worked out.
+  if (!salt && process.env.VERCEL) throw new Error("Configure IP_SALT for Vercel.");
+  return createHash("sha256").update((salt || "bayfront-dev-salt") + ip.split(",")[0].trim()).digest("hex").slice(0, 32);
 }
 
 export function isJson(req: Request) {

@@ -1,5 +1,6 @@
 // Run after npm run build. Only this test's local server can see the temporary database.
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { randomUUID, randomBytes, scryptSync } from "node:crypto";
 import { once } from "node:events";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -1998,4 +1999,145 @@ eveningTest("Vercel can serve repeat photo views, and other addresses never reac
   assert.equal(paused.headers.get("vercel-cdn-cache-control"), null);
   assert.equal((await fetch(origin + "/api/days")).status, 200);
   await q("delete from limit_usage where key = 'photo-reads'");
+});
+
+eveningTest("erasing contact details clears old copies and stops an open editor from restoring them", async () => {
+  const q = await globalThis.__bayfrontDb;
+  const visit = randomUUID();
+  const [{ id }] = await q(`insert into entries (visit_date, start_time, end_time, people, people_with_dogs, dogs, notes,
+      name, email, phone, lat, lng, accuracy_m, distance_m, ip_hash, user_agent, site_visit_id)
+    values ($1::date - 6, '09:00', '09:30', 4, 1, 1, 'Call Dana', 'Dana', 'dana@example.org', '555-0199', 37.8931, -122.5207, 5, 9, 'hash', 'agent', $2)
+    returning id::text`, [date, visit]);
+  const { get, change, cookie } = await organizer("192.0.2.150");
+  const report = async () => (await get("view=reports&id=" + id)).rows[0];
+  const edit = (revision, fields) => fetch(origin + "/api/admin", {
+    method: "PATCH", headers: { cookie, origin, "content-type": "application/json" },
+    body: JSON.stringify({ action: "edit_report", id, revision, editor: "Sam", reason: "Asked to", fields }),
+  });
+  const { visit_date, start_time, end_time, people_with_dogs, dogs, name, email } = await report();
+  const fields = { visit_date, start_time, end_time, people: 5, people_with_dogs, dogs, name, email, phone: "555-0100", notes: "" };
+  assert.equal((await edit(0, fields)).status, 200);
+  const erase = body => change(id, "erase_contact", body);
+  assert.equal((await erase({})).status, 400);
+  assert.equal((await erase({ revision: 0 })).status, 409);
+  assert.equal((await report()).phone, "555-0100");
+  assert.equal((await erase({ revision: 1, reason: "Visitor asked" })).status, 200);
+
+  const [row] = await q("select * from entries where id = $1", [id]);
+  for (const key of ["name", "email", "phone", "lat", "lng", "accuracy_m", "distance_m", "ip_hash", "user_agent", "site_visit_id"])
+    assert.equal(row[key], null, key);
+  const saved = await report();
+  assert.equal(saved.people, 5);
+  assert.deepEqual(saved.edits.map(e => e.changes), [{ contact_erased: true }, { people: [4, 5], erased: true }]);
+  assert.doesNotMatch(JSON.stringify(await q("select * from entry_edits where entry_id = $1", [id])), /Dana|dana@|555-0/);
+  assert.equal((await edit(1, fields)).status, 409);
+  await q("delete from entries where id = $1", [id]);
+});
+
+eveningTest("IP hashes are deleted after a month", async () => {
+  const q = await globalThis.__bayfrontDb;
+  const add = age => q(`insert into feedback (category, message, ip_hash, created_at) values ('Idea', 'Age check', 'hash', now() - $1::int * interval '1 day')`, [age]);
+  await add(31);
+  await add(29);
+  assert.equal((await save(2, [], false, "192.0.2.151", "07:55")).status, 201);
+  const ages = () => q("select ip_hash from feedback where message = 'Age check' order by created_at");
+  for (let i = 0; i < 100 && (await ages())[0].ip_hash; i++) await new Promise(resolve => setTimeout(resolve, 20));
+  assert.deepEqual((await ages()).map(row => row.ip_hash), [null, "hash"]);
+  await q("delete from feedback where message = 'Age check'");
+});
+
+test("one address can start only so many activity sessions, and sessions already open keep working", async () => {
+  const q = await globalThis.__bayfrontDb;
+  const { LIMITS } = await import("../lib/park.ts");
+  const post = (id, visitor, body = { stage: "open" }) => fetch(origin + "/api/visits", {
+    method: "POST", headers: { origin, "content-type": "application/json", "fly-client-ip": visitor },
+    body: JSON.stringify({ id, qr: false, ...body }),
+  });
+  const ids = Array.from({ length: LIMITS.sessionsPerIpPerHour + 15 }, () => randomUUID());
+  const statuses = await Promise.all(ids.map(async id => (await post(id, "192.0.2.152")).status));
+  assert.equal(statuses.filter(status => status === 204).length, LIMITS.sessionsPerIpPerHour);
+  assert.equal(statuses.filter(status => status === 429).length, 15);
+  const open = ids[statuses.indexOf(204)];
+  const tap = { stage: "actions", actions: [{ action: "past_open", ago: 0 }] };
+  assert.equal((await post(open, "192.0.2.152", tap)).status, 204);
+  assert.equal((await post(randomUUID(), "192.0.2.152", tap)).status, 429);
+  const other = randomUUID();
+  assert.equal((await post(other, "192.0.2.153")).status, 204);
+  await q("delete from site_visits where id = any($1::uuid[])", [[...ids, other]]);
+});
+
+eveningTest("a flood of alerts becomes one notice and resumes later", async t => {
+  const q = await globalThis.__bayfrontDb;
+  const { LIMITS } = await import("../lib/park.ts");
+  const real = globalThis.fetch, mail = [];
+  t.mock.method(globalThis, "fetch", (url, options) => {
+    if (String(url) !== "https://api.resend.com/emails") return real(url, options);
+    mail.push(JSON.parse(options.body));
+    return Promise.resolve(new Response("{}"));
+  });
+  Object.assign(process.env, { RESEND_API_KEY: "test-key", ALERT_EMAIL: "organizer@example.org" });
+  t.after(async () => {
+    delete process.env.RESEND_API_KEY;
+    delete process.env.ALERT_EMAIL;
+    await q("delete from limit_usage where key like 'alerts-%'");
+    await q("delete from feedback where message = 'Flood'");
+  });
+  await q("delete from limit_usage where key like 'alerts-%'");
+  const flood = async (n, visitor) => {
+    const responses = await Promise.all(Array.from({ length: n }, (_, i) => real(origin + "/api/feedback", {
+      method: "POST", headers: { "content-type": "application/json", "fly-client-ip": `${visitor}${i}` },
+      body: JSON.stringify({ category: "Idea", message: "Flood" }),
+    })));
+    assert.ok(responses.every(response => response.status === 201));
+  };
+  const settle = async expected => {
+    for (let i = 0; i < 150 && mail.length < expected; i++) await new Promise(resolve => setTimeout(resolve, 20));
+    await new Promise(resolve => setTimeout(resolve, 300));
+    assert.equal(mail.length, expected);
+  };
+  await flood(LIMITS.alertsPerHour + 8, "198.51.100.");
+  await settle(LIMITS.alertsPerHour + 1);
+  const notices = () => mail.filter(({ subject }) => subject.startsWith("Email alerts paused"));
+  assert.equal(notices().length, 1);
+  assert.match(notices()[0].text, /20 alerts in an hour, so alerts are paused until \d+:\d\d [AP]M Pacific time\./);
+  // An hour later alerts work again, until the daily limit.
+  await q("update limit_usage set started_at = now() - interval '61 minutes' where key = 'alerts-hour'");
+  await q("update limit_usage set used = $1 where key = 'alerts-day'", [LIMITS.alertsPerDay - 1]);
+  await flood(4, "203.0.113.");
+  await settle(LIMITS.alertsPerHour + 3);
+  assert.equal(notices().length, 2);
+  assert.match(notices()[1].text, /80 alerts in a day.* tomorrow\./);
+});
+
+test("sign-in attempts from many addresses share one limit, and signed-in organizers stay in", async () => {
+  const q = await globalThis.__bayfrontDb;
+  const { LIMITS } = await import("../lib/park.ts");
+  await q("delete from limit_usage where key = 'signin'");
+  const { get } = await organizer("192.0.2.154");
+  const attempt = visitor => fetch(origin + "/api/admin", {
+    method: "POST", headers: { origin, "content-type": "application/json", "fly-client-ip": visitor },
+    body: JSON.stringify({ password: "wrong" }),
+  });
+  await q("update limit_usage set used = $1 where key = 'signin'", [LIMITS.signInsPer15Minutes - 2]);
+  const statuses = await Promise.all([1, 2, 3, 4, 5].map(async i => (await attempt("192.0.2.16" + i)).status));
+  assert.deepEqual(statuses.sort(), [401, 401, 429, 429, 429]);
+  assert.equal((await get("view=overview")).access, "granted");
+  await q("update limit_usage set started_at = now() - interval '16 minutes' where key = 'signin'");
+  assert.equal((await attempt("192.0.2.166")).status, 401);
+  await q("delete from limit_usage where key = 'signin'");
+});
+
+test("Vercel never hashes addresses with the public fallback salt", () => {
+  // The module runs only on the server, so load it the way the server does.
+  const hash = env => spawnSync(process.execPath, ["--conditions=react-server", "--input-type=module", "-e", `
+    import { ipHashFor } from "./lib/submission.ts";
+    const ip = "192.0.2.1";
+    console.log(ipHashFor(new Request("http://localhost", { headers: { "x-vercel-forwarded-for": ip, "x-forwarded-for": ip } })));`],
+  { encoding: "utf8", env: { PATH: process.env.PATH, ...env } });
+  for (const env of [{}, { VERCEL: "1", IP_SALT: "secret" }]) assert.match(hash(env).stdout, /^[a-f0-9]{32}\n$/);
+  for (const env of [{ VERCEL: "1" }, { VERCEL: "1", IP_SALT: "" }]) {
+    const { status, stderr } = hash(env);
+    assert.notEqual(status, 0);
+    assert.match(stderr, /Configure IP_SALT/);
+  }
 });

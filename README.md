@@ -57,6 +57,8 @@ The CSV field `within_park` is `true` for a point inside or on the mapped bounda
 
 **Your device remembers your contact details.** After you save a visit, the browser keeps your name, email, and phone number for the next one. It keeps your choice to share location as soon as you make it, but never the location itself. If you shared last time, the form says so and requests a fresh location when you save. Opening the page or filling in the form never asks for access. If no location arrives within 15 seconds, the count saves without one and the confirmation says so. Tap **Forget** under **Contact & location** to clear all of this.
 
+**What we store**, below the form on every tab, tells visitors what the site keeps, who can see it and how to ask for their details to be erased. Update [it](app/what-we-store.tsx) whenever stored data changes.
+
 **An unfinished visit stays in its browser tab.** The date, times, counts and notes are kept there until you save, choose **Start over** or close the tab. Some browsers bring them back when they reopen a closed tab. The tab also remembers how far you scrolled in each section, so Back and a reload return to the same place.
 
 Send **Feedback** from any tab without losing your draft.
@@ -120,7 +122,7 @@ Choose **Edit report** in Reports, or open a report from a feedback message firs
 
 Edits follow the same count and time rules as new visits, except the 48-hour limit. Only changed values are checked. Editing updates the location, time and count review flags but keeps your quality flag. Changing a count also approves it. It can't turn a real visit into a test visit or the reverse, and it can't change photos or location.
 
-Each save records the time, name, reason, and old and new values. Read them under **Edit history**. The app offers no way to change or delete this history. Names are typed by the editor because organizers share one password. The history appears only in Admin, not in CSV exports. **Mark checked** stores the name typed on that browser and the time. Putting a report back in the queue or editing it erases both. They also appear only in Admin.
+Each save records the time, name, reason, and old and new values. Read them under **Edit history**. Only **Erase contact details** removes values from this history. Names are typed by the editor because organizers share one password. The history appears only in Admin, not in CSV exports. **Mark checked** stores the name typed on that browser and the time. Putting a report back in the queue or editing it erases both. They also appear only in Admin.
 
 ### Control what the public sees
 
@@ -131,6 +133,9 @@ Open a report to use these actions. Each asks for your name and a reason, and ap
 | Exclude from public results | Removes a false report and its photos from Past Days, coverage, highest counts, observation summaries and public downloads. The report stays in Admin. Choose **Restore to public results** to undo it. |
 | Approve large count | Adds a count over 150 people or dogs to the highest counts. Until then, the report is public but marked **Awaiting review**. |
 | Make photos private | Removes every photo on the report from public view. Organizers keep them. This can't be undone. |
+| Erase contact details | Permanently removes the name, email, phone, location, IP hash, browser details and the link to the visitor's site activity. It also removes old names, contact details and notes from **Edit history**. The counts, photos and current notes stay. Edit the notes first if they name someone. This also works on test reports. |
+
+Erasing doesn't change feedback messages, alert emails already sent, copies you downloaded or database backups. **Edit history** records only that an erasure happened, so keep personal details out of the reason.
 
 Someone who saved a photo's direct link may still be able to open it for about an hour after either action removes it, because Vercel keeps a temporary copy. Use the flag filter in Reports to list excluded reports or large counts awaiting approval.
 
@@ -159,11 +164,11 @@ order by a.happened_at, a.id;
 
 For a feedback message, use `feedback` in place of `entries`.
 
-**Email alerts** go to one organizer address for each new report and feedback message. Report alerts wait for the Undo window to close. Undoing a report cancels its alert. Report alerts open with the day so far: the number of reports, peak people, and peak dogs, including the new report but not test reports. A report for an earlier date shows that date’s totals instead. They then show the visit date and time, the counts, and a yes or no for photos, notes, name, email, phone, and location. Feedback alerts include the feedback text. The name and contact fields, visit notes, and location stay in Admin. Feedback text is sent as written. Set the keys for Production only. The app does not retry alerts that exceed the email provider’s limits. Test visits also send an alert, labeled **Test report**. An alert for a count over 150 says that it needs approval. A failed alert never blocks a submission and appears in System health.
+**Email alerts** go to one organizer address for each new report and feedback message. Report alerts wait for the Undo window to close. Undoing a report cancels its alert. Report alerts open with the day so far: the number of reports, peak people, and peak dogs, including the new report but not test reports. A report for an earlier date shows that date’s totals instead. They then show the visit date and time, the counts, and a yes or no for photos, notes, name, email, phone, and location. Feedback alerts include the feedback text. The name and contact fields, visit notes, and location stay in Admin. Feedback text is sent as written. Set the keys for Production only. After 20 alerts in an hour or 80 in a day, one email says alerts are paused and until when. Skipped alerts are not sent later, but their reports and messages are in Admin. Test visits also send an alert, labeled **Test report**. An alert for a count over 150 says that it needs approval. A failed alert never blocks a submission and appears in System health.
 
 To **log a test visit**, enter `##314##` in **Visit notes** and confirm the button reads **Save test visit**. The visit and its photos stay out of public results. Admin labels it **Test data**. Filter the reports CSV to `is_test = false` before analyzing counts. Tests still use storage and count toward submission limits.
 
-The [QR sign](https://bayfront-app.vercel.app/poster) opens the visit form with the `#qr` tag. Older signs still work and appear under **Direct or other**. For a different destination, append `?url=` and a URL-encoded link. Some long links need the center for scanning, so the paw disappears. Scan a proof copy before printing more signs.
+The [QR sign](https://bayfront-app.vercel.app/poster) opens the visit form with the `#qr` tag. Older signs still work and appear under **Direct or other**. For a different page on this site, append `?url=` and a URL-encoded link. Links to other sites are refused. Some long links need the center for scanning, so the paw disappears. Scan a proof copy before printing more signs.
 
 ## Run locally
 
@@ -203,13 +208,13 @@ Each tap on the **Coverage** or **Past Days** tab has a 10% chance of starting a
 
 Vercel deploys `main` from GitHub. The app creates its tables on first use. It records that setup in `schema_versions` and runs it again only when a release changes the tables. If you remove a table or column by hand, delete the rows in `schema_versions` too, and the next server to start will restore it, without its old data. Keep production secrets separate from local and preview settings.
 
-On Vercel, [BotID Basic](https://vercel.com/docs/botid) checks report, feedback, activity, diagnostic, and sign-in requests. These POST routes require a completed human check. They reject verified bots, other detected bots, skipped checks, and incomplete results. If verification fails, the server declines the request. Bots and agents can still read public pages, photos, and data through GET requests. Leave system environment variables and OIDC enabled. Local builds skip BotID.
+On Vercel, [BotID Basic](https://vercel.com/docs/botid) checks report, feedback, activity, diagnostic, and sign-in requests. These POST routes require a completed human check. They reject verified bots, other detected bots, skipped checks, and incomplete results. If verification fails, the server declines the request. Bots and agents can still read public pages, photos, and data through GET requests. The [security headers](next.config.ts) let pages load scripts only from this site, which includes the bot check. Leave system environment variables and OIDC enabled. Local builds skip BotID.
 
 | Server variable | Purpose |
 | --- | --- |
 | `DATABASE_URL` | Neon Postgres connection string. Required on Vercel. |
 | `ORGANIZER_PASSWORD_HASH` | Enables Admin sign-in. Store the hash only. |
-| `IP_SALT` | Random secret for hashing IP addresses used to limit submissions. |
+| `IP_SALT` | Random secret for hashing IP addresses used to limit submissions. Required on Vercel. Without it, submissions and sign-in fail. |
 | `ADMIN_TOKEN` | Optional, separate random secret for scripted exports. |
 | `RESEND_API_KEY`, `ALERT_EMAIL` | Optional. Together they turn on [email alerts](lib/alerts.ts) through [Resend](https://resend.com). |
 | `ALERT_FROM` | Optional sender on a domain verified in Resend. The default sender only reaches the address on the Resend account. |
@@ -242,6 +247,8 @@ Run this in Bash or Zsh to generate the [sign-in hash](lib/organizer.ts). Store 
 
 Deploying a new hash invalidates existing sessions on that deployment. Missing or malformed hashes disable sign-in.
 
+Each IP address gets eight sign-in attempts in 15 minutes, and everyone together gets 100. Past that, nobody can sign in until the 15 minutes end, but organizers who are already signed in stay in. System health shows when this happens.
+
 ### Scripted exports
 
 Send `Authorization: Bearer <ADMIN_TOKEN>` in the request header. Keep the token out of URLs. The [export endpoint](app/api/export/route.ts) also accepts an organizer session.
@@ -269,7 +276,7 @@ Repeated events are limited. Older data expires from the 30-day view and is dele
 | `odd_hour` | Start before 5 AM or end after 10 PM |
 | `large_count` | More than 150 people or dogs. The count also stays out of the highest counts until an organizer approves it. |
 
-Reports store a salted IP hash and the browser's user-agent string. Each IP address can submit 20 visits and 10 feedback messages per hour. The hour starts with the first one, and undone visits still count. The [limits](lib/limits.ts) table keeps a salted IP hash for about a day.
+Reports store a salted IP hash and the browser's user-agent string. The app clears IP hashes older than 30 days when the next visit is saved. Each IP address can submit 20 visits and 10 feedback messages and start 60 activity sessions per hour. The hour starts with the first one, and undone visits still count. The [limits](lib/limits.ts) table keeps a salted IP hash for about a day.
 
 Photos share the database with the counts, so they have daily limits. New photos can use 25 MB a day across all visitors. After that, the form asks people to remove photos and save the count alone. Photo views can read 150 MB a day from the database, not counting repeat views that Vercel serves. After that, photos stop loading until the next day and counts keep working. The server also keeps each photo within 380 KB. Change these numbers in [`LIMITS`](lib/park.ts).
 
