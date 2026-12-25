@@ -1505,6 +1505,10 @@ test("the shared visit rules handle Pacific clock changes and warning thresholds
   assert.match(visitWarnings(60, 51, 50)[0], /51 people/);
   assert.match(visitWarnings(60, 50, 51)[0], /51 dogs/);
   assert.equal(visitWarnings(120, 51, 52).length, 3);
+  const alone = "Are you sure you were the only person at the park from 2:00 PM to 2:30 PM?";
+  assert.deepEqual(visitWarnings(30, 1, 1, "from 2:00 PM to 2:30 PM"), [alone]);
+  assert.equal(visitWarnings(90, 1, 51, "from 2:00 PM to 2:30 PM").at(-1), alone);
+  assert.deepEqual(visitWarnings(30, 2, 1), []);
 });
 
 test("the API rejects future visits and requires confirmation only for visits over an hour", async t => {

@@ -14,7 +14,7 @@ import {
 import { forget, recall, remember, type Contact } from "@/lib/remembered";
 import { isEmail } from "@/lib/validate";
 import { currentView, type View } from "@/lib/view";
-import { fmtRange, minutes } from "@/lib/visit-time";
+import { fmtRange, fmtTime, minutes } from "@/lib/visit-time";
 import { Counter, counterFields } from "./counter";
 import { FeedbackButton } from "./feedback";
 import { Icon } from "./icons";
@@ -289,7 +289,7 @@ export default function LogForm({ view, onNewVisit, draft, setDraft, feedback }:
       return invalid("email", "Check your email address or leave it blank.");
     }
 
-    const prompts = visitWarnings(check.duration, people, dogs);
+    const prompts = visitWarnings(check.duration, people, dogs, `from ${fmtTime(start)} to ${fmtTime(end)}`);
     if (prompts.length && !confirmed) {
       setWarnings(prompts);
       return;
@@ -613,9 +613,12 @@ export default function LogForm({ view, onNewVisit, draft, setDraft, feedback }:
         aria-labelledby="review-title" aria-describedby="review-reasons">
         <div className="stack">
           <h2 id="review-title">Check your visit</h2>
-          <div id="review-reasons">
+          <div className="stack" id="review-reasons">
             <p>{shortDate(date)} · {fmtRange(start, end)}</p>
             {warnings.map(message => <p key={message}>{message}</p>)}
+            {people === 1 && (
+              <p>As a reminder, please count everyone who is at the park when you arrive, <em>and everyone who passes through while you’re there</em>.</p>
+            )}
           </div>
           <button type="button" className="btn" onClick={() => review.current?.close()}>Keep editing</button>
           <button type="submit" form="log-form" className="btn primary">

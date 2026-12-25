@@ -140,11 +140,13 @@ export function reviewFlags(visit: { start: string; end: string; people: number;
   return flags;
 }
 
-export function visitWarnings(duration: number, people: number, dogs: number) {
+export function visitWarnings(duration: number, people: number, dogs: number, times: string) {
   const warnings: string[] = [];
   if (duration > LIMITS.confirmMinutes) warnings.push(`This visit lasted ${duration} minutes.`);
   if (people > LIMITS.warnCount) warnings.push(`You counted ${people} people.`);
   if (dogs > LIMITS.warnCount) warnings.push(`You counted ${dogs} dogs.`);
+  // Keep this last. The form follows it with a reminder of who to count.
+  if (people === 1) warnings.push(`Are you sure you were the only person at the park ${times}?`);
   return warnings;
 }
 

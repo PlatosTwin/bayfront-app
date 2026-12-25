@@ -13,7 +13,7 @@ Neighbors count people and dogs at Bayfront Park in Mill Valley, California. No 
 
 **If the page reloads before you save,** the date, times, counts and notes come back. Add any photos again. Contact details you typed for the first time and an attached location aren’t kept. Choose **Start over** to clear the count.
 
-Visits must start within the past 48 hours and fit on one Pacific calendar date. Both times must be at or before now. A shortcut is unavailable if the full interval cannot be entered on that date. Visits over one hour need confirmation and the maximum is two hours. The app asks you to check counts over 50 people or 50 dogs. Each field allows up to 500.
+Visits must start within the past 48 hours and fit on one Pacific calendar date. Both times must be at or before now. A shortcut is unavailable if the full interval cannot be entered on that date. Visits over one hour need confirmation and the maximum is two hours. The app asks you to check counts over 50 people or 50 dogs. If you count only one person, it asks whether you were the only person there and reminds you to include everyone who passes through. Each field allows up to 500.
 
 ## Find a time to help
 
