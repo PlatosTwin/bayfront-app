@@ -41,6 +41,8 @@ Each report covers a whole visit. For example, ten people might leave before ano
 
 Visits can overlap. Adding reports can count the same people and dogs twice. A missing day means nobody reported. The park may still have been busy. Flagged reports still contribute to the chart. A count over 150 people or dogs shows **Awaiting review** and stays out of the chart until an organizer approves it. Organizers can also exclude a false report from public results. To ask the organizers to review a report, tap **Flag** beside it in Past Days. If you close the form before sending, your message stays until you reload or close the page.
 
+The counting rules have changed since the site opened. Check the [changelog](CHANGELOG.md) before you compare reports from different dates.
+
 ### Download the data
 
 On desktop, open **Data export** above **Highest counts**. Choose **Export CSV (.zip)** to download `bayfront-count-data-mm-dd-yyyy.csv` and a `README.md` that explains the columns and privacy rules. The CSV includes one row per public report for all dates, even when you select a single day.
