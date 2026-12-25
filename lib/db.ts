@@ -1,6 +1,7 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import { MONITOR_SCHEMA } from "./monitor-schema";
+import { LIMITS } from "./park";
 
 // One small query function. In production it talks to Postgres through
 // DATABASE_URL (Neon on Vercel, or Fly Postgres). Without DATABASE_URL it
@@ -18,6 +19,10 @@ export const IS_TEST_VISIT = "strpos(coalesce(entries.notes, ''), $1) > 0";
 // even if the browser closes or the server stops before its alert runs.
 export const ENTRY_IS_FINAL = "(undo_until is null or undo_until <= now())";
 export const FINAL_ENTRIES = `(select * from entries where ${ENTRY_IS_FINAL}) as entries`;
+// What the public and the summaries can see. Organizers can exclude a report from both.
+export const PUBLIC_ENTRIES = `(select * from entries where ${ENTRY_IS_FINAL} and not excluded) as entries`;
+// A very large count stays out of the daily highs until an organizer approves it.
+export const COUNT_IS_HELD = `(not count_approved and greatest(people, dogs) > ${LIMITS.largeCount})`;
 
 const SCHEMA = [
   `create table if not exists schema_versions (version text primary key)`,
@@ -127,6 +132,14 @@ const SCHEMA = [
     started_at timestamptz not null,
     attempts integer not null
   )`,
+  // How much of each limit is used. See lib/limits.ts.
+  `create table if not exists limit_usage (
+    key text primary key,
+    started_at timestamptz not null,
+    used bigint not null
+  )`,
+  `alter table entries add column if not exists excluded boolean not null default false,
+      add column if not exists count_approved boolean not null default false`,
   `create table if not exists entry_photos (
     entry_id bigint not null references entries(id) on delete cascade,
     position smallint not null,

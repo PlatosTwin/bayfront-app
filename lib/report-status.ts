@@ -1,0 +1,38 @@
+import "server-only";
+import { COUNT_IS_HELD, ENTRY_IS_FINAL, type Query } from "./db";
+import { bad, editNote, type Result } from "./report-edit";
+import { isRecordId } from "./validate";
+
+// Each change updates the report and its audit record in one statement. It returns
+// the report's ID only if something changed, so repeating a request adds no history.
+const record = `insert into entry_edits (entry_id, editor, reason, feedback_id, changes) select id, $2, $3, $4::bigint,`;
+const setExcluded = (excluded: boolean) => `with saved as (
+    update entries set excluded = ${excluded} where id = $1 and ${ENTRY_IS_FINAL} and excluded <> ${excluded} returning id
+  ) ${record} '{"excluded": [${!excluded}, ${excluded}]}'::jsonb from saved`;
+
+const CHANGES: Record<string, string> = {
+  exclude: setExcluded(true),
+  restore: setExcluded(false),
+  approve_count: `with saved as (
+      update entries set count_approved = true where id = $1 and ${ENTRY_IS_FINAL} and ${COUNT_IS_HELD} returning id
+    ) ${record} '{"count_approved": [false, true]}'::jsonb from saved`,
+  // Removing the public ID ends every public link. The full photo stays for organizers.
+  hide_photos: `with hidden as (
+      update entry_photos set public_id = null, thumbnail = null
+      where entry_id = $1 and public_id is not null and exists (select 1 from entries where id = $1 and ${ENTRY_IS_FINAL})
+      returning entry_id
+    ), saved as (select entry_id as id, count(*)::int as photos from hidden group by entry_id)
+    ${record} jsonb_build_object('public_photos', jsonb_build_array(photos, 0)) from saved`,
+};
+
+export async function changeReportStatus(q: Query, body: Record<string, unknown>): Promise<Result> {
+  const { id, change } = body;
+  if (!isRecordId(id) || typeof change !== "string" || !Object.hasOwn(CHANGES, change))
+    return bad("Invalid report change.");
+  const note = await editNote(q, body);
+  if ("error" in note) return note;
+  if (!(await q(`select 1 from entries where id = $1 and ${ENTRY_IS_FINAL}`, [id])).length)
+    return bad("Report not found.", 404);
+  await q(CHANGES[change], [id, note.editor, note.reason, note.feedback]);
+  return { status: 200 };
+}

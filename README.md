@@ -39,13 +39,13 @@ The 14-day **Highest counts** chart shows each past day’s highest single repor
 
 Each report covers a whole visit. For example, ten people might leave before another ten arrive, giving a count of 20. Longer visits can capture more people. Different reports can supply the highest count for each group. People with dogs are part of the total people count.
 
-Visits can overlap. Adding reports can count the same people and dogs twice. A missing day means nobody reported. The park may still have been busy. Flagged reports still contribute to the chart. To ask the organizers to review a report, tap **Flag** beside it in Past Days. If you close the form before sending, your message stays until you reload or close the page.
+Visits can overlap. Adding reports can count the same people and dogs twice. A missing day means nobody reported. The park may still have been busy. Flagged reports still contribute to the chart. A count over 150 people or dogs shows **Awaiting review** and stays out of the chart until an organizer approves it. Organizers can also exclude a false report from public results. To ask the organizers to review a report, tap **Flag** beside it in Past Days. If you close the form before sending, your message stays until you reload or close the page.
 
 ### Download the data
 
 On desktop, open **Data export** above **Highest counts**. Choose **Export CSV (.zip)** to download `bayfront-count-data-mm-dd-yyyy.csv` and a `README.md` that explains the columns and privacy rules. The CSV includes one row per public report for all dates, even when you select a single day.
 
-Filenames use the download date in Pacific time. Visit dates use `YYYY-MM-DD`, and times use the 24-hour Pacific clock. Each row includes the duration in minutes, the three counts, whether a location was attached, and the number of shared photos. Today’s count fields stay blank with `counts_hidden=true` until midnight Pacific time. Download again after midnight to get those counts. A zero means the observer reported zero.
+Filenames use the download date in Pacific time. Visit dates use `YYYY-MM-DD`, and times use the 24-hour Pacific clock. Each row includes the duration in minutes, the three counts, whether a location was attached, and the number of shared photos. `awaiting_review` marks counts over 150 that no organizer has approved. Downloads can be up to a minute old. Today’s count fields stay blank with `counts_hidden=true` until midnight Pacific time. Download again after midnight to get those counts. A zero means the observer reported zero.
 
 ### Privacy and sharing
 
@@ -69,7 +69,7 @@ If you count often, add the site to your phone’s home screen. On iPhone, tap *
 
 The [agent guide](public/AGENTS.md) lists the public fields and query options. The site serves it at `/AGENTS.md` and links to it from `/llms.txt` and the desktop **Data export** panel.
 
-These read-only endpoints work without an API key. All exclude test visits, reports still in the Undo window, coordinates and contact details.
+These read-only endpoints work without an API key. All exclude test visits, reports that organizers excluded, reports still in the Undo window, coordinates and contact details.
 
 | Request | Result |
 | --- | --- |
@@ -94,7 +94,7 @@ Sign in to [Admin](https://bayfront-app.vercel.app/admin) to review counts and s
 | Overview | Today’s reports, weekly comparisons, highest counts, and the latest submission. Switch the 14-day chart between reports, people, people with dogs, and dogs. Select a day to list its reports. |
 | Reports | All reports, including labeled tests and private photos. [Search and filter](#work-through-reports-and-messages) them, and open a row to see its details. [Edit a report](#correct-a-report) to fix a mistake. |
 | Coverage | The last 30 days by weekday and hour. Each cell counts dates with any observation during that hour, even under 15 minutes. A dash means no observation. Switch from 6 AM–10 PM to **All 24 hours**. |
-| Data quality | Location and count flags, plus possible duplicates with the same visit date, times, and counts. Each row says why it’s there and which report it matches. Open it to check, flag or edit it. **Mark checked** clears it from the queue for every organizer. Choose **Checked** to see those reports or put one back. Editing a checked report puts it back too. Checks and flags leave counts intact. |
+| Data quality | Location and count flags, plus possible duplicates with the same visit date, times, and counts. Each row says why it’s there and which report it matches. Open it to check, flag or edit it. **Mark checked** clears it from the queue for every organizer. Choose **Checked** to see those reports or put one back. Editing a checked report puts it back too. Checks and flags leave reports intact, but a count over 150 needs [approval](#control-what-the-public-sees). |
 | Activity | Visits, starts, completions, and trends by source, device type, and operating system. It also shows how often people used the main controls, except the count buttons. A visit with multiple saves counts as one completion. |
 | Feedback | Search, or filter by category or status. Mark messages read or unread, resolve them, or reopen them. Select an email address to reply from your own mail app. Archive a message to move it out of the inbox and its counts. Find it under **Archived** to restore it. Status is shared across organizers. Resolving or archiving also marks a message read. |
 | System health | Check database response time and review issues by category, browser, and operating system. The dot turns amber for server errors recorded in the last hour. |
@@ -116,11 +116,23 @@ Each report and message has an ID, such as **Report #42** or **Feedback #17**, w
 
 ### Correct a report
 
-Choose **Edit report** in Reports, or open a report from a feedback message first. You can change the date, times, counts, notes and contact details. Enter your name and a reason, then **Save changes**. To record which message asked for the change, enter its ID under **Feedback ID**. It’s filled in when you open the report from that message, and **Edit history** links back to it. Public pages and downloads show the new values right away. Today’s counts stay hidden until midnight.
+Choose **Edit report** in Reports, or open a report from a feedback message first. You can change the date, times, counts, notes and contact details. Enter your name and a reason, then **Save changes**. To record which message asked for the change, enter its ID under **Feedback ID**. It’s filled in when you open the report from that message, and **Edit history** links back to it. Public pages show the new values right away, and downloads within a minute. Today’s counts stay hidden until midnight.
 
-Edits follow the same count and time rules as new visits, except the 48-hour limit. Only changed values are checked. Editing updates the location, time and count review flags but keeps your quality flag. It can't turn a real visit into a test visit or the reverse, and it can't change photos or location.
+Edits follow the same count and time rules as new visits, except the 48-hour limit. Only changed values are checked. Editing updates the location, time and count review flags but keeps your quality flag. Changing a count also approves it. It can't turn a real visit into a test visit or the reverse, and it can't change photos or location.
 
 Each save records the time, name, reason, and old and new values. Read them under **Edit history**. The app offers no way to change or delete this history. Names are typed by the editor because organizers share one password. The history appears only in Admin, not in CSV exports. **Mark checked** stores the name typed on that browser and the time. Putting a report back in the queue or editing it erases both. They also appear only in Admin.
+
+### Control what the public sees
+
+Open a report to use these actions. Each asks for your name and a reason, and appears under **Edit history**.
+
+| Action | Result |
+| --- | --- |
+| Exclude from public results | Removes a false report and its photos from Past Days, coverage, highest counts, observation summaries and public downloads. The report stays in Admin. Choose **Restore to public results** to undo it. |
+| Approve large count | Adds a count over 150 people or dogs to the highest counts. Until then, the report is public but marked **Awaiting review**. |
+| Make photos private | Removes every photo on the report from public view. Organizers keep them. This can't be undone. |
+
+Someone who saved a photo's direct link may still be able to open it for about an hour after either action removes it, because Vercel keeps a temporary copy. Use the flag filter in Reports to list excluded reports or large counts awaiting approval.
 
 **Export all CSV** in Reports and Feedback includes every page regardless of filters. Keep downloads private. Observation summaries exclude test reports and use the visit date. Site activity excludes test-only visits and uses the date the browser tab first opened.
 
@@ -147,7 +159,7 @@ order by a.happened_at, a.id;
 
 For a feedback message, use `feedback` in place of `entries`.
 
-**Email alerts** go to one organizer address for each new report and feedback message. Report alerts wait for the Undo window to close. Undoing a report cancels its alert. Report alerts open with the day so far: the number of reports, peak people, and peak dogs, including the new report but not test reports. A report for an earlier date shows that date’s totals instead. They then show the visit date and time, the counts, and a yes or no for photos, notes, name, email, phone, and location. Feedback alerts include the feedback text. The name and contact fields, visit notes, and location stay in Admin. Feedback text is sent as written. Set the keys for Production only. The app does not retry alerts that exceed the email provider’s limits. Test visits also send an alert, labeled **Test report**. A failed alert never blocks a submission and appears in System health.
+**Email alerts** go to one organizer address for each new report and feedback message. Report alerts wait for the Undo window to close. Undoing a report cancels its alert. Report alerts open with the day so far: the number of reports, peak people, and peak dogs, including the new report but not test reports. A report for an earlier date shows that date’s totals instead. They then show the visit date and time, the counts, and a yes or no for photos, notes, name, email, phone, and location. Feedback alerts include the feedback text. The name and contact fields, visit notes, and location stay in Admin. Feedback text is sent as written. Set the keys for Production only. The app does not retry alerts that exceed the email provider’s limits. Test visits also send an alert, labeled **Test report**. An alert for a count over 150 says that it needs approval. A failed alert never blocks a submission and appears in System health.
 
 To **log a test visit**, enter `##314##` in **Visit notes** and confirm the button reads **Save test visit**. The visit and its photos stay out of public results. Admin labels it **Test data**. Filter the reports CSV to `is_test = false` before analyzing counts. Tests still use storage and count toward submission limits.
 
@@ -255,10 +267,12 @@ Repeated events are limited. Older data expires from the 30-day view and is dele
 | --- | --- |
 | `outside_park` | Shared location more than 500 m from the park center |
 | `odd_hour` | Start before 5 AM or end after 10 PM |
-| `large_count` | More than 150 people or dogs |
+| `large_count` | More than 150 people or dogs. The count also stays out of the highest counts until an organizer approves it. |
 
-Reports store a salted IP hash and the browser's user-agent string. Each IP address can submit 20 visits and 10 feedback messages per hour.
+Reports store a salted IP hash and the browser's user-agent string. Each IP address can submit 20 visits and 10 feedback messages per hour. The hour starts with the first one, and undone visits still count. The [limits](lib/limits.ts) table keeps a salted IP hash for about a day.
 
-To unpublish photos and retain organizer copies, a database administrator can set `public_id` and `thumbnail` to `NULL` for the matching `entry_id` in `entry_photos`.
+Photos share the database with the counts, so they have daily limits. New photos can use 25 MB a day across all visitors. After that, the form asks people to remove photos and save the count alone. Photo views can read 150 MB a day from the database, not counting repeat views that Vercel serves. After that, photos stop loading until the next day and counts keep working. The server also keeps each photo within 380 KB. Change these numbers in [`LIMITS`](lib/park.ts).
+
+To take photos down, use **Make photos private** in Admin.
 
 </details>

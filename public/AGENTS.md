@@ -49,6 +49,7 @@ The CSV uses UTF-8, a header row and commas between fields.
 | `public_photo_count` | Number of photos shared publicly |
 | `within_park` | True inside or on the park boundary, false outside, blank without a location |
 | `quality_flagged` | True when an organizer flags a report for questionable data quality |
+| `awaiting_review` | True when a count over 150 people or dogs has not been approved. Blank while counts are withheld |
 
 JSON includes `today`, `from` and a `days` array. Each day has `date`,
 `reports`, `entries` and, for earlier dates, `peakPeople`, `peakPeopleWithDogs` and `peakDogs`.
@@ -56,6 +57,11 @@ Each entry includes `reportId` (a public report identifier), `start`, `end`, `ha
 `photos` (public photo IDs). Earlier visits also include `people`,
 `peopleWithDogs` and `dogs`. Flagged reports remain in the data and
 contribute to daily peaks.
+
+Counts over 150 people or dogs stay out of the peaks until an organizer
+approves them. Their entries include `awaitingReview: true`. If a day has
+only such reports, its peak fields are absent. Organizers can exclude a false
+report from all public data. CSV and ZIP downloads can be a minute old.
 
 ## Interpret results
 

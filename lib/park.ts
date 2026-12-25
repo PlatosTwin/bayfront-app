@@ -19,8 +19,9 @@ export const LIMITS = {
   warnCount: 50,
   confirmMinutes: 60,
   maxMinutes: 120,
-  largeCount: 150, // above this, flag "large_count"
+  largeCount: 150, // above this, flag "large_count" and hold the count for approval
   perIpPerHour: 20, // simple spam limit
+  feedbackPerIpPerHour: 10,
   name: 120,
   email: 200,
   phone: 40,
@@ -29,6 +30,10 @@ export const LIMITS = {
   // Leave room for the form and multipart headers in a single Vercel request.
   photos: 10,
   photoBytes: 380_000,
+  // Photos share the database with the counts. This keeps them from filling it.
+  photoBytesPerDay: 25_000_000,
+  // Photos read from the database, not repeat views that Vercel serves.
+  photoReadBytesPerDay: 150_000_000,
   photoEdge: 1440,
 };
 

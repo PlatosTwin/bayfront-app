@@ -1,5 +1,5 @@
 import { strToU8, zipSync } from "fflate";
-import { PARK } from "./park";
+import { LIMITS, PARK } from "./park";
 
 function readme(today: string) {
   return `# Bayfront Park Count
@@ -45,6 +45,10 @@ A zero means the volunteer reported zero.
 questionable data quality. Flagged reports remain in the data and contribute
 to the highest counts shown on the chart.
 
+\`awaiting_review\` is true when a count over ${LIMITS.largeCount} has not been
+approved by an organizer. It stays out of the highest counts until then.
+Organizers can exclude a false report. Excluded reports do not appear here.
+
 ## Location and privacy
 
 \`has_location\` is true when the volunteer attached a location.
@@ -73,7 +77,9 @@ export function publicExport(csv: string, today: string, format: "csv" | "zip") 
     headers: {
       "content-type": format === "zip" ? "application/zip" : "text/csv; charset=utf-8",
       "content-disposition": `attachment; filename="${name}.${format}"`,
-      "cache-control": "no-store",
+      "cache-control": "public, max-age=0, must-revalidate",
+      // Share one copy between downloads for a minute.
+      "vercel-cdn-cache-control": "max-age=60",
     },
   });
 }

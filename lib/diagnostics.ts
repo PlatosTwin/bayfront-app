@@ -15,6 +15,7 @@ export const DIAGNOSTICS = {
   upload_size: { label: "Upload too large", group: "Photos", source: "server" },
   report_network: { label: "Count request interrupted", group: "Submissions", source: "client" },
   feedback_network: { label: "Feedback request interrupted", group: "Submissions", source: "client" },
+  photo_storage: { label: "Daily photo storage limit reached", group: "Photos", source: "server" },
   report_rejected: { label: "Count failed validation", group: "Submissions", source: "server" },
   feedback_rejected: { label: "Feedback failed validation", group: "Submissions", source: "server" },
   report_limit: { label: "Count submission limit reached", group: "Submissions", source: "server" },

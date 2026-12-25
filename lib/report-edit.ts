@@ -6,6 +6,8 @@ import { EDIT_FIELDS, type EditField } from "./report-fields";
 import { isDate, isEmail, isRecordId, isTime } from "./validate";
 
 type Values = Record<EditField, string | number | null>;
+export type Result = { status: number; error?: string };
+
 // Checking a report clears it from the review queue. The revision makes sure the
 // organizer saw the current values.
 export async function checkReport(q: Query, body: Record<string, unknown>): Promise<Result> {
@@ -21,9 +23,21 @@ export async function checkReport(q: Query, body: Record<string, unknown>): Prom
   return saved ? { status: 200 } : bad("Someone else changed this report. Look at the new values, then try again.", 409);
 }
 
-type Result = { status: number; error?: string };
+export const bad = (error: string, status = 400) => ({ status, error });
 
-const bad = (error: string, status = 400) => ({ status, error });
+// Who made a change, why, and the message that asked for it, if any.
+export async function editNote(q: Query, body: Record<string, unknown>) {
+  const editor = typeof body.editor === "string" ? body.editor.trim() : "";
+  const reason = typeof body.reason === "string" ? body.reason.trim() : "";
+  if (!editor || editor.length > LIMITS.name || editor.includes("\0")) return bad("Enter your name.");
+  if (!reason || reason.length > 500 || reason.includes("\0")) return bad("Enter a reason for this change.");
+  const cited = typeof body.feedback === "string" ? body.feedback.trim() : "";
+  const source = cited ? parseRef(cited, "Feedback") : null;
+  if (cited && source?.kind !== "Feedback") return bad("Enter a feedback ID, such as Feedback #17.");
+  if (source && !(await q("select 1 from feedback where id = $1", [source.id])).length)
+    return bad(`Feedback #${source.id} doesn't exist.`);
+  return { editor, reason, feedback: source?.id ?? null };
+}
 
 // Saves a correction and its audit record in one statement. Nothing edits or
 // deletes audit records. They leave only with their report.
@@ -31,14 +45,8 @@ export async function editReport(q: Query, body: Record<string, unknown>): Promi
   const { id, revision } = body;
   if (!isRecordId(id) || !Number.isInteger(revision))
     return bad("Invalid report edit.");
-  const editor = typeof body.editor === "string" ? body.editor.trim() : "";
-  const reason = typeof body.reason === "string" ? body.reason.trim() : "";
-  if (!editor || editor.length > LIMITS.name || editor.includes("\0")) return bad("Enter your name.");
-  if (!reason || reason.length > 500 || reason.includes("\0")) return bad("Enter a reason for this change.");
-
-  const cited = typeof body.feedback === "string" ? body.feedback.trim() : "";
-  const source = cited ? parseRef(cited, "Feedback") : null;
-  if (cited && source?.kind !== "Feedback") return bad("Enter a feedback ID, such as Feedback #17.");
+  const note = await editNote(q, body);
+  if ("error" in note) return note;
 
   const input = (body.fields ?? {}) as Record<string, unknown>;
   const { visit_date: date, start_time: start, end_time: end } = input;
@@ -86,9 +94,6 @@ export async function editReport(q: Query, body: Record<string, unknown>): Promi
   if (isTest(before.notes) !== isTest(next.notes))
     return bad(`Editing can't add or remove the ${TEST_VISIT_MARKER} test marker.`);
 
-  if (source && !(await q("select 1 from feedback where id = $1", [source.id])).length)
-    return bad(`Feedback #${source.id} doesn't exist.`);
-
   const flags = reviewFlags({
     start, end, people: Number(next.people),
     dogs: Number(next.dogs), distance: row.distance_m as number | null,
@@ -97,11 +102,13 @@ export async function editReport(q: Query, body: Record<string, unknown>): Promi
   const [saved] = await q(`with saved as (
       update entries set visit_date = $3, start_time = $4, end_time = $5, people = $6,
         people_with_dogs = $7, dogs = $8, notes = $9, name = $10, email = $11, phone = $12,
-        flags = $13, revision = revision + 1, checked_by = null, checked_at = null
+        flags = $13, count_approved = count_approved or $18, revision = revision + 1, checked_by = null, checked_at = null
       where id = $1 and revision = $2 returning id
     )
     insert into entry_edits (entry_id, editor, reason, changes, feedback_id)
     select id, $14, $15, $16::text::jsonb, $17::bigint from saved returning entry_id`,
-  [id, revision, ...EDIT_FIELDS.map(key => next[key]), flags, editor, reason, JSON.stringify(changes), source?.id ?? null]);
+  [id, revision, ...EDIT_FIELDS.map(key => next[key]), flags, note.editor, note.reason, JSON.stringify(changes),
+    // An organizer who enters a count has reviewed it.
+    note.feedback, touched("people", "people_with_dogs", "dogs")]);
   return saved ? { status: 200 } : stale;
 }
