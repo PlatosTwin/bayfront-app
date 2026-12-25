@@ -11,6 +11,9 @@ export const PARK = {
   timeZone: "America/Los_Angeles",
 };
 
+// The address in link previews and alert emails, even if Vercel has another domain set.
+export const SITE_URL = "https://bayfront-app.vercel.app";
+
 export const LIMITS = {
   maxCount: 500, // hard limit per field
   warnCount: 50,

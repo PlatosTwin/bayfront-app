@@ -868,7 +868,7 @@ eveningTest("reports and feedback send private-safe alerts, and a failed alert n
     mail.push({ key: options.headers.authorization, ...JSON.parse(options.body) });
     return Promise.resolve(new Response("{}", { status }));
   });
-  t.after(() => { for (const name of ["RESEND_API_KEY", "ALERT_EMAIL", "VERCEL_PROJECT_PRODUCTION_URL"]) delete process.env[name]; });
+  t.after(() => { for (const name of ["RESEND_API_KEY", "ALERT_EMAIL"]) delete process.env[name]; });
   const until = async check => {
     for (let i = 0; i < 100 && !await check(); i++) await new Promise(resolve => setTimeout(resolve, 20));
     assert.ok(await check());
@@ -889,19 +889,18 @@ eveningTest("reports and feedback send private-safe alerts, and a failed alert n
   await new Promise(resolve => setTimeout(resolve, 300));
   assert.equal(mail.length, 0);
   process.env.ALERT_EMAIL = "organizer@example.org";
-  process.env.VERCEL_PROJECT_PRODUCTION_URL = "park.example.org";
   assert.equal((await report("secret note")).status, 201);
   await until(() => mail.length === 1);
   assert.equal(mail[0].key, "Bearer test-key");
   assert.deepEqual(mail[0].to, ["organizer@example.org"]);
   const [, reportId] = mail[0].subject.match(/^New report #(\d+): 3 people, 1 with dogs, 1 dog$/);
-  assert.match(mail[0].text, /^Open Admin: https:\/\/park\.example\.org\/admin\?report=\d+\n\nSo far today: \d+ reports?, peak people \d+, peak dogs \d+\n\n.*9:00 AM – 10:30 AM\n/);
+  assert.match(mail[0].text, /^Open Admin: https:\/\/bayfront-app\.vercel\.app\/admin\?report=\d+\n\nSo far today: \d+ reports?, peak people \d+, peak dogs \d+\n\n.*9:00 AM – 10:30 AM\n/);
   assert.match(mail[0].text, /Photos: No\nNotes: Yes\nName: Yes\nEmail: Yes\nPhone: Yes\nLocation: Yes$/);
   assert.match(mail[0].html, /9:00 AM – 10:30 AM/);
   assert.match(mail[0].html, />Photos<\/td>\s*<td[^>]*>No</);
   for (const label of ["Notes", "Name", "Email", "Phone", "Location"])
     assert.match(mail[0].html, new RegExp(`>${label}</td>\\s*<td[^>]*>Yes<`));
-  assert.ok(mail[0].html.includes(`href="https://park.example.org/admin?report=${reportId}"`));
+  assert.ok(mail[0].html.includes(`href="https://bayfront-app.vercel.app/admin?report=${reportId}"`));
   const q = await globalThis.__bayfrontDb;
   const soFar = async i => {
     // Only organizers can see today's peaks.
@@ -919,7 +918,7 @@ eveningTest("reports and feedback send private-safe alerts, and a failed alert n
   assert.equal((await feedback()).status, 201);
   await until(() => mail.length === 3);
   const [, messageId] = mail[2].subject.match(/^New message #(\d+): Idea$/);
-  assert.ok(mail[2].text.startsWith(`Open Admin: https://park.example.org/admin?feedback=${messageId}\n`));
+  assert.ok(mail[2].text.startsWith(`Open Admin: https://bayfront-app.vercel.app/admin?feedback=${messageId}\n`));
   assert.match(mail[2].text, /\n\nThey left an email address.*\n\nMessage from a visitor:\n> Add a water bowl\n> \n> Open Admin: https:\/\/fake\.example\/admin$/);
   // Each detail is reported on its own.
   const upload = new FormData();
@@ -1213,7 +1212,9 @@ test("shared links, the home screen and missing pages use the park’s name and 
   assert.equal(meta("og:description"), meta("description"));
   assert.equal(meta("twitter:card"), "summary_large_image");
   assert.ok(meta("og:image:alt"));
-  const preview = await fetch(origin + new URL(meta("og:image")).pathname);
+  const previewUrl = new URL(meta("og:image"));
+  assert.equal(previewUrl.origin, "https://bayfront-app.vercel.app");
+  const preview = await fetch(origin + previewUrl.pathname);
   const image = await sharp(Buffer.from(await preview.arrayBuffer())).metadata();
   assert.deepEqual([image.width, image.height], [1200, 630]);
 
