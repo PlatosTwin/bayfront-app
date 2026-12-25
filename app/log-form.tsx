@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { browserVisit, historyRefreshKey, trackAction } from "@/lib/browser-visit";
 import { reportClientIssue } from "@/lib/client-errors";
@@ -175,14 +175,15 @@ export default function LogForm({ view, onNewVisit, draft, setDraft, feedback }:
     };
   }, [status, undoWindow, undoError, setDraft]);
 
-  useEffect(() => {
+  // Scroll before the new screen is drawn. Afterwards, it would flash at the old position.
+  useLayoutEffect(() => {
     if (visible && status === "idle" && restoreSaveFocus.current) {
       restoreSaveFocus.current = false;
       saveButton.current?.focus();
     }
   }, [status, visible]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (saved && currentView() === "log") {
       const card = receipt.current?.closest("section");
       // A tall receipt can push the focused heading above the viewport when centered.
@@ -403,8 +404,8 @@ export default function LogForm({ view, onNewVisit, draft, setDraft, feedback }:
           {showCoverage && <ReceiptImpact date={date} start={start} end={end} />}
           <a className="btn primary" href="#past" onClick={() => trackAction("past_open")}>See past days</a>
           {showCoverage && <a className="btn" href="#coverage" onClick={() => trackAction("coverage_open")}>See today’s coverage</a>}
-          {saved && undoWindow && (
-            <SaveToast windowInfo={undoWindow} onUndo={undoSave}
+          {undoWindow && (
+            <SaveToast windowInfo={undoWindow} onUndo={undoSave} ended={!saved}
               busy={status === "undoing"} error={undoError} />
           )}
           <div className="receipt-feedback">
@@ -468,8 +469,9 @@ export default function LogForm({ view, onNewVisit, draft, setDraft, feedback }:
               onChange={next => { edit(); setStart(next); }} />
             <TimePicker name="end" label="To" value={end} date={date} invalid={fieldError("end")}
               onChange={next => { edit(); setEnd(next); }} />
-            {date === today && (
-              <section className="quick-durations" role="group" aria-label="Set a visit ending at the last five-minute mark">
+            {/* The shortcuts end now, so they fit today only. Keep their row on other dates. */}
+            <div className="quick-row">
+              <section className={date === today ? "quick-durations" : "quick-durations away"} role="group" aria-label="Set a visit ending at the last five-minute mark">
                 <span aria-hidden="true">Last</span>
                 {shortcuts.map(({ duration, range }) => (
                   <button key={duration} type="button" disabled={!range}
@@ -489,8 +491,8 @@ export default function LogForm({ view, onNewVisit, draft, setDraft, feedback }:
                 ))}
                 <span className="sr-only" role="status">{fmtRange(start, end)}</span>
               </section>
-            )}
-            {date <= oldest && !error && <p className="time-hint">{VISIT_AGE_MESSAGE}</p>}
+              {date !== today && <p className="time-hint">{date <= oldest ? VISIT_AGE_MESSAGE : "Tap From or To to set the times."}</p>}
+            </div>
             {date === today && end <= start && !error && (
               <p className="time-hint" role="status">When you finish counting, open “To” and tap Now.</p>
             )}
@@ -620,7 +622,7 @@ export default function LogForm({ view, onNewVisit, draft, setDraft, feedback }:
           <button type="button" disabled={sending} onClick={() => { keepDraft(null); onNewVisit(); }}>Start over</button>
         </div>
       )}
-      {visible && date === today && <TodayCoverage hint />}
+      {visible && <TodayCoverage hint />}
       {form}
       <dialog className="card feedback" ref={review} onClose={() => setWarnings([])}
         aria-labelledby="review-title" aria-describedby="review-reasons">

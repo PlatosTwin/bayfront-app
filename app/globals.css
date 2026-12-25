@@ -53,7 +53,8 @@
 }
 
 * { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; }
+/* Keep the page from shifting sideways when a dialog hides the scrollbar. */
+html { -webkit-text-size-adjust: 100%; scrollbar-gutter: stable; }
 body {
   margin: 0;
   background: var(--ground);
@@ -265,8 +266,11 @@ fieldset { min-inline-size: 0; padding: 0; border: 0; }
   background: var(--tint);
   border-color: #c5dfce;
 }
+.hint-text { flex: 1; display: grid; align-items: center; }
+.hint-text > span { grid-area: 1 / 1; }
+.coverage-hint[data-quiet] { color: var(--muted); background: var(--card); border-color: var(--line); }
 .coverage-hint-loading { color: #b9c9bf; background: var(--card); border-color: var(--line); }
-.coverage-hint-loading span span {
+.coverage-hint-loading .hint-text > :last-child span {
   color: transparent;
   background: #e8efea;
   border-radius: 6px;
@@ -362,6 +366,9 @@ fieldset { min-inline-size: 0; padding: 0; border: 0; }
 .quick-durations button[aria-pressed=true]::before { background: var(--tint); border-color: var(--green); }
 .quick-durations button[aria-pressed=true]::after { content: "✓"; margin-left: 3px; }
 .quick-durations button:disabled { opacity: .5; }
+.quick-row { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; }
+.quick-row > * { grid-area: 1 / 1; }
+.quick-row .time-hint { margin-block: 0; text-align: center; text-wrap: balance; }
 @container visit (width < 17em) {
   .quick-durations { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; margin-inline: 0; }
   .quick-durations > span:first-child { grid-column: 1 / -1; text-align: center; }
@@ -804,6 +811,9 @@ summary::-webkit-details-marker { display: none; }
   transform-origin: left;
   animation: save-toast-countdown linear forwards;
 }
+.undo-space { justify-self: stretch; display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; justify-items: center; }
+.undo-space > * { grid-area: 1 / 1; }
+.message .undo-ended { font-size: var(--text-14); }
 @keyframes save-toast-enter { from { transform: translateY(18px); opacity: .4; } }
 @keyframes save-toast-countdown { to { transform: scaleX(0); } }
 @media (prefers-reduced-motion: reduce) {
@@ -843,7 +853,9 @@ summary::-webkit-details-marker { display: none; }
   border-radius: 12px;
   font-size: var(--text-14);
 }
-.receipt-impact { display: grid; gap: 4px; margin-top: 6px; }
+.receipt-impact { display: grid; align-items: center; margin-top: 6px; }
+.receipt-impact > div { grid-area: 1 / 1; display: grid; gap: 4px; }
+.hint-space, .impact-space, .save-toast.away, .quick-durations.away { visibility: hidden; }
 .receipt-impact strong { font-size: var(--text-17); }
 .draft-notice {
   display: flex;
@@ -1052,6 +1064,8 @@ summary::-webkit-details-marker { display: none; }
 .chart-guide[open] svg { transform: rotate(180deg); }
 .chart-guide p + p { margin-top: 9px; }
 .chart-card .hint { margin-top: 2px; font-size: var(--text-14); }
+.refresh-retry { position: relative; background: transparent; color: var(--green); font-weight: 620; text-decoration: underline; text-underline-offset: 3px; }
+.refresh-retry::after { content: ""; position: absolute; inset: 50% -8px auto; height: 44px; transform: translateY(-50%); }
 .data-export { display: none; }
 @media (min-width: 768px) and (pointer: fine) {
   .data-export { display: block; padding-block: 0; font-size: var(--text-14); color: var(--muted); }
@@ -1530,6 +1544,9 @@ summary::-webkit-details-marker { display: none; }
 .photo-tile .photo-wait { font-size: var(--text-12); color: var(--muted); }
 .photo-viewer::backdrop, .photo-viewer .photo-wait, .photo-controls span { background: #06130ff2; }
 .photo-viewer .photo-wait { margin: auto; width: fit-content; height: fit-content; padding: 6px; border-radius: 6px; }
+/* A photo that is already here needs no label. Show it only after a real wait. */
+.photo-loading { animation: photo-loading .2s step-end; }
+@keyframes photo-loading { from { visibility: hidden; } }
 body:has(.photo-viewer[open]) { overflow: hidden; }
 .photo-viewer button {
   display: grid;
@@ -1821,7 +1838,7 @@ body:has(.feedback[open]) { overflow: hidden; }
 
 /* Keep selection and switch position legible when the system replaces colors. */
 @media (forced-colors: active) {
-  .coverage-hint-loading span span { visibility: hidden; }
+  .coverage-hint-loading .hint-text > :last-child span { visibility: hidden; }
   .tabs [aria-current], .metrics [aria-pressed=true], .feedback-types label:has(:checked),
   .picker[aria-expanded=true], .chart [aria-pressed=true] time, .time-wheel .chosen {
     text-decoration: underline 2px;

@@ -21,6 +21,9 @@ export function FeedbackButton({ dialog, receipt = false }: {
 
 export type ReviewTarget = { id: string; label: string };
 
+// Unsent flag messages, by report, until the page closes. Share feedback keeps its own text.
+const unsentFlags = new Map<string, string>();
+
 export function FeedbackDialog({ dialog, report, onClose }: {
   dialog: RefObject<HTMLDialogElement | null>; report?: ReviewTarget; onClose?: () => void;
 }) {
@@ -60,6 +63,7 @@ export function FeedbackDialog({ dialog, report, onClose }: {
       });
       if (response.ok) {
         trackAction("feedback_sent");
+        if (report) unsentFlags.delete(report.id);
         setStatus("sent");
         return;
       }
@@ -111,7 +115,11 @@ export function FeedbackDialog({ dialog, report, onClose }: {
               <textarea name="message" rows={4} ref={messageField}
                 placeholder={report ? undefined : "What would you like us to know?"}
                 aria-invalid={error === missingMessage} aria-describedby={error === missingMessage ? errorId : undefined}
-                onChange={() => { if (error === missingMessage) setError(""); }}
+                defaultValue={report && unsentFlags.get(report.id)}
+                onChange={event => {
+                  if (report) unsentFlags.set(report.id, event.target.value);
+                  if (error === missingMessage) setError("");
+                }}
                 required maxLength={LIMITS.feedback} />
             </label>
             <label className="field">
