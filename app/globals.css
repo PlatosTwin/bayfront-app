@@ -242,7 +242,6 @@ fieldset { min-inline-size: 0; padding: 0; border: 0; }
 .foot a:hover, .feedback-open:hover { text-decoration: underline; }
 
 /* Volunteer coverage */
-.coverage-placeholder { height: calc(24px + 2.8em); margin-bottom: var(--gap); }
 .coverage-hint, .coverage-board li[aria-current] {
   background: #fff3d8;
   color: #70400d;
@@ -263,6 +262,15 @@ fieldset { min-inline-size: 0; padding: 0; border: 0; }
   color: var(--deep);
   background: var(--tint);
   border-color: #c5dfce;
+}
+.coverage-hint-loading { color: #b9c9bf; background: var(--card); border-color: var(--line); }
+.coverage-hint-loading span span {
+  color: transparent;
+  background: #e8efea;
+  border-radius: 6px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  user-select: none;
 }
 .coverage-hint strong { display: block; font-size: var(--text-15); margin-bottom: 2px; }
 .coverage-hint > svg:last-child { margin-left: auto; transform: rotate(-90deg); }
@@ -1786,6 +1794,7 @@ body:has(.feedback[open]) { overflow: hidden; }
 
 /* Keep selection and switch position legible when the system replaces colors. */
 @media (forced-colors: active) {
+  .coverage-hint-loading span span { visibility: hidden; }
   .tabs [aria-current], .metrics [aria-pressed=true], .feedback-types label:has(:checked),
   .picker[aria-expanded=true], .chart [aria-pressed=true] time, .time-wheel .chosen {
     text-decoration: underline 2px;

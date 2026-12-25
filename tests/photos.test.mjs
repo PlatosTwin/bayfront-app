@@ -1217,6 +1217,7 @@ test("shared links, the home screen and missing pages use the park’s name and 
   const image = await sharp(Buffer.from(await preview.arrayBuffer())).metadata();
   assert.deepEqual([image.width, image.height], [1200, 630]);
 
+  assert.match(html, /<link rel="preload" href="\/api\/coverage" as="fetch" crossorigin="anonymous"/i);
   const manifest = await (await fetch(origin + html.match(/<link rel="manifest" href="([^"]+)"/)[1])).json();
   assert.equal(manifest.display, "standalone");
   assert.ok(manifest.icons.some(icon => icon.purpose === "maskable"));

@@ -37,6 +37,7 @@ Design for one-handed use outdoors. Keep the time, counters, and **Save count** 
 
 ### Past Days and Admin
 
+- Delay `/api/coverage` between 8 AM and 5 PM Pacific. The placeholder should match the coverage card’s height, so the form doesn’t move when the card loads.
 - Check loading, empty, and error states. Respect reduced motion. Distinguish a reported zero from a day with no reports.
 - Show **Submitted** for today’s visits and a check mark in the chart until midnight Pacific time. Keep their counts out of public chart scaling, previews, labels, and collapsed headings. Use the visit date for late reports.
 - Keep the same scale across past days’ bars. Hover or focus to preview a peak. Select a day to see its reports. Keep the chosen measure when returning to **All days**.

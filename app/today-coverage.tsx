@@ -24,9 +24,24 @@ function CoverageHint({ slot, minute }: { slot: Slot; minute: number }) {
   </a>;
 }
 
+const parkMinute = () => minutes(parkClock.format(new Date()));
+
+function HintSkeleton() {
+  const [minute] = useState(parkMinute);
+  // Invisible sample text wraps like the real card, so the form below stays put.
+  return <div className="coverage-hint coverage-hint-loading" aria-hidden="true">
+    <Icon name="clock" size={25} />
+    <span className="skeleton">
+      <strong><span>No reports yet for {hourLabel(Math.floor(minute / 60))}</span></strong>
+      <span>{coveragePrompt(0, minute)}</span>
+    </span>
+    <Icon name="down" size={17} />
+  </div>;
+}
+
 function CoverageSkeleton() {
   // Reserve the same space as the live board without guessing any report counts.
-  const [hour] = useState(() => Math.floor(minutes(parkClock.format(new Date())) / 60));
+  const [hour] = useState(() => Math.floor(parkMinute() / 60));
   return <>
     <span className="sr-only" role="status">Loading today’s coverage…</span>
     <div aria-hidden="true">
@@ -91,11 +106,14 @@ function withinHours(minute: number) {
   return minute >= COVERAGE_START * 60 && minute < COVERAGE_END * 60;
 }
 
+// Show the last response at once when moving between tabs, then refresh it.
+let latest: { data: DailyCoverage; at: number } | undefined;
+
 export default function TodayCoverage({ hint = false }: { hint?: boolean }) {
-  const [data, setData] = useState<DailyCoverage | null>(null);
+  const [data, setData] = useState(() => latest && Date.now() - latest.at < 60_000 ? latest.data : null);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  const [reserveSpace] = useState(() => hint && withinHours(minutes(parkClock.format(new Date()))));
+  const [reserveSpace] = useState(() => hint && withinHours(parkMinute()));
 
   useEffect(() => {
     let request: AbortController | undefined;
@@ -120,6 +138,7 @@ export default function TodayCoverage({ hint = false }: { hint?: boolean }) {
           // next possible change is on an hour boundary.
           if (hint && !withinHours(result.minute)) schedule(3_600_000);
           setFailed(false);
+          latest = { data: result, at: Date.now() };
           setData(result);
         })
         .catch(() => {
@@ -153,7 +172,7 @@ export default function TodayCoverage({ hint = false }: { hint?: boolean }) {
   }, [attempt, hint]);
 
   if (failed) return hint ? null : <section className="card message">
-    <h2 role="alert">Couldn’t load today’s coverage.</h2>
+    <div role="alert"><h2>Couldn’t load today’s coverage.</h2></div>
     <button className="btn primary" onClick={() => { setFailed(false); setData(null); setAttempt(n => n + 1); }}>Try again</button>
   </section>;
   if (!hint) return <div className="stack">
@@ -163,7 +182,7 @@ export default function TodayCoverage({ hint = false }: { hint?: boolean }) {
     </section>
     <a className="btn primary" href="#log" onClick={() => trackAction("log_open")}>Log a visit</a>
   </div>;
-  if (!data) return reserveSpace ? <div className="coverage-placeholder" aria-hidden="true" /> : null;
+  if (!data) return reserveSpace ? <HintSkeleton /> : null;
   const current = data.hours.find(slot => slot.hour === Math.floor(data.minute / 60));
   return current ? <CoverageHint slot={current} minute={data.minute} /> : null;
 }

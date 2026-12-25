@@ -34,8 +34,11 @@ function durationLabel(minutes: number) {
   return `${Math.floor(minutes / 60)} hr${rest ? ` ${rest} min` : ""}`;
 }
 
+// Show the last response at once when returning to this tab, then refresh it.
+let latest: DaysResponse | undefined;
+
 export default function PastDays() {
-  const [data, setData] = useState<DaysResponse | null>(null);
+  const [data, setData] = useState(() => latest?.today === parkToday() ? latest : null);
   const [error, setError] = useState<string | null>(null);
   const [metric, setMetric] = useState<Metric>("peakPeople");
   const [selected, setSelected] = useState<string | null>(null);
@@ -72,6 +75,7 @@ export default function PastDays() {
       .then((j: DaysResponse) => {
         if (request.signal.aborted) return;
         setError(null);
+        latest = j;
         setData(j);
         setSelected(date => date && date >= addDays(j.today, -13) ? date : null);
       })
@@ -103,7 +107,7 @@ export default function PastDays() {
   if (error) {
     return (
       <section className="card message">
-        <h2><span role="alert">{error}</span></h2>
+        <div role="alert"><h2>{error}</h2></div>
         <button className="btn primary" onClick={retry}>Try again</button>
       </section>
     );

@@ -31,14 +31,15 @@ export async function GET(req: NextRequest) {
   const view = params.get("view");
   const requested = Math.max(1, Math.floor(Number(params.get("page"))) || 1);
   const today = parkToday();
-  const [totals] = await q(`select
+  const [[totals], recentErrors] = await Promise.all([q(`select
     count(*) filter (where not (${IS_TEST_VISIT}))::int as reports,
     count(*) filter (where ${IS_TEST_VISIT})::int as tests,
     (select count(*)::int from feedback where not archived) as feedback,
     (select count(*)::int from feedback where archived) as archived,
     (select count(*)::int from feedback where not is_read and not archived) as unread,
-    (select count(*)::int from feedback where not resolved and not archived) as unresolved from ${FINAL_ENTRIES}`, [TEST_VISIT_MARKER]);
-  const base = { access: "granted", seconds, totals, today, recentErrors: await hasRecentErrors(q) };
+    (select count(*)::int from feedback where not resolved and not archived) as unresolved from ${FINAL_ENTRIES}`, [TEST_VISIT_MARKER]),
+    hasRecentErrors(q)]);
+  const base = { access: "granted", seconds, totals, today, recentErrors };
   const result = (value: object) => privateJson({ ...base, view, ...value });
 
   if (view === "overview") return result({ summary: await overview(q, today) });
