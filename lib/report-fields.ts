@@ -19,5 +19,5 @@ export type ReportEdit = {
 
 // The automatic review flags, in the organizers' words.
 export const FLAG_LABELS: Record<string, string> = {
-  outside_park: "Outside radius", odd_hour: "Unusual time", large_count: "Large count",
+  outside_park: "Outside park", odd_hour: "Unusual time", large_count: "Large count",
 };

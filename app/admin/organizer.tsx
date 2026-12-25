@@ -12,7 +12,6 @@ import { Activity, type Traffic } from "./activity";
 import { HealthPanel, type Health } from "./health";
 import { confirmLeaving, hasUnsavedEdits } from "./report-editor";
 import { ReportRows, RecordsPanel, type Message, type Report } from "./records";
-import { parseRef } from "@/lib/record-ref";
 import { adminRequest, currentStep, linkedTarget, views, writeStep, type Load, type Open, type Target, type View } from "./target";
 
 type Records = {
@@ -73,28 +72,6 @@ function SignIn({ onLogin }: { onLogin: () => void }) {
   );
 }
 
-function OpenById({ open }: { open: Open }) {
-  const [value, setValue] = useState("");
-  const [problem, setProblem] = useState("");
-  function submit(event: React.FormEvent) {
-    event.preventDefault();
-    const ref = parseRef(value);
-    if (!ref) return setProblem("Enter an ID such as Report #42 or Feedback #17.");
-    setValue("");
-    setProblem("");
-    open(ref.kind, ref.id);
-  }
-  return (
-    <form className="open-by-id" onSubmit={submit}>
-      <input aria-label="Report or feedback ID" placeholder="Report #42 or Feedback #17" value={value} maxLength={40}
-        autoComplete="off" aria-describedby={problem ? "open-problem" : undefined}
-        onChange={e => { setValue(e.target.value); setProblem(""); }} />
-      <button className="text-action">Open</button>
-      {problem && <p role="alert" className="error" id="open-problem">{problem}</p>}
-    </form>
-  );
-}
-
 function Dashboard({ data, load, request, loading, step, open, refresh }: {
   data: Records; load: Load; request: Target; loading: string; step: number; open: Open; refresh: () => void;
 }) {
@@ -102,10 +79,9 @@ function Dashboard({ data, load, request, loading, step, open, refresh }: {
   const { totals, today } = data;
   return <>
     <header className="admin-title">
-      <h1>Organizer dashboard</h1>
+      <h1 tabIndex={-1}>Organizer dashboard</h1>
       <p>{fullDate(today)} · Pacific time</p>
     </header>
-    <div className="admin-sections">
     <nav className="admin-nav" aria-label="Organizer sections">
       {(Object.keys(views) as View[]).map(tab => (
         <button key={tab} type="button" aria-pressed={tab === request.view} onClick={() => load({ view: tab })}>
@@ -117,8 +93,6 @@ function Dashboard({ data, load, request, loading, step, open, refresh }: {
         </button>
       ))}
     </nav>
-    <OpenById open={open} />
-    </div>
     <div className="sr-only" role="status" aria-atomic="true">
       {loading || `${views[data.view]}${"page" in data ? `, page ${data.page}` : ""}`}
     </div>
@@ -150,7 +124,7 @@ export default function Organizer() {
   const active = useRef<AbortController | null>(null);
   const failedLogout = useRef(false);
   // Where to put focus and scroll once the next result shows.
-  const restore = useRef<{ row?: number; opened?: string; scroll?: number } | null>(null);
+  const restore = useRef<{ row?: number; opened?: string; scroll?: number; signedIn?: boolean } | null>(null);
 
   function show(target: Target, keep: boolean) {
     active.current?.abort();
@@ -206,7 +180,7 @@ export default function Organizer() {
 
   useEffect(() => {
     if (!restore.current || (!data && !problem) || (loading && data?.access === "granted" && !problem)) return;
-    const { row, opened, scroll } = restore.current;
+    const { row, opened, scroll, signedIn } = restore.current;
     restore.current = null;
     // A page change or a filtered-out record can remove the active control. Move to the
     // same place in the list, or to the section's tab.
@@ -214,6 +188,8 @@ export default function Organizer() {
     const rows = row === undefined ? [] : [lines[Math.min(row, lines.length - 1)]];
     const reopened = document.querySelector<HTMLElement>(`.record-row[data-id="${opened}"] .record-line`);
     reopened?.focus({ preventScroll: true });
+    // Start at the title after sign-in. A focus ring on the first tab looks like a selection.
+    if (signedIn) document.querySelector<HTMLElement>(".admin-title h1")?.focus();
     for (const control of [...rows,
       document.querySelector<HTMLElement>('.admin-nav [aria-pressed=true], .admin-login h1, .organizer .btn')]) {
       if (document.activeElement !== document.body) break;
@@ -298,7 +274,7 @@ export default function Organizer() {
         : data.access === "unavailable" ? <p className="card">Organizer access hasn’t been configured yet.</p>
         : data.access === "granted" ? <Dashboard data={data} load={load} request={request} loading={loading}
           step={step} open={open} refresh={refresh} />
-        : <SignIn onLogin={() => { setData(null); load(request, { history: "none" }); }} />}
+        : <SignIn onLogin={() => { setData(null); load(request, { history: "none" }); restore.current = { signedIn: true }; }} />}
     </main>
   );
 }

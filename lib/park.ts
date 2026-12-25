@@ -6,8 +6,6 @@ export const PARK = {
   town: "Mill Valley",
   lat: Number(process.env.PARK_LAT ?? 37.8931),
   lng: Number(process.env.PARK_LNG ?? -122.5207),
-  // Reports farther than this from the park center get the "outside_park" flag.
-  radiusM: Number(process.env.PARK_RADIUS_M ?? 500),
   timeZone: "America/Los_Angeles",
 };
 
@@ -136,10 +134,10 @@ export function countError(people: number, withDogs: number, dogs: number) {
   return null;
 }
 
-// Quality flags for later review. They never block a report.
-export function reviewFlags(visit: { start: string; end: string; people: number; dogs: number; distance: number | null }) {
+// Quality flags for later review. They never block a report. The location flag comes
+// from the park's boundary when a report is read. See REVIEW_FLAGS in db.ts.
+export function reviewFlags(visit: { start: string; end: string; people: number; dogs: number }) {
   const flags: string[] = [];
-  if (visit.distance !== null && visit.distance > PARK.radiusM) flags.push("outside_park");
   if (visit.start < "05:00" || visit.end > "22:00") flags.push("odd_hour");
   if (visit.people > LIMITS.largeCount || visit.dogs > LIMITS.largeCount) flags.push("large_count");
   return flags;

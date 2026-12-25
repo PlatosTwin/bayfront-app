@@ -159,9 +159,9 @@ eveningTest("an explicit opt-in publishes thumbnails and photos in selection ord
     assert.equal((await checkCleanPhoto(thumb)).width, 240);
   }
   const csv = await (await fetch(origin + "/api/export", { headers })).text();
-  assert.match(csv, /photo_count,public_photo_count,is_test,quality_flagged,excluded,awaiting_approval/);
-  assert.match(csv, /"2","2","false","false","false","false"$/m);
-  assert.match(csv, /"1","0","false","false","false","false"$/m);
+  assert.match(csv, /photo_count,public_photo_count,is_test,quality_flagged,excluded,awaiting_approval,within_park/);
+  assert.match(csv, /"2","2","false","false","false","false","false"$/m);
+  assert.match(csv, /"1","0","false","false","false","false","false"$/m);
 });
 
 eveningTest("failed batches save nothing and a full batch is accepted", async () => {
@@ -385,9 +385,9 @@ eveningTest("test visits stay private and labeled in the dashboard, report CSV, 
   assert.match(image.headers.get("content-disposition"), /bayfront-test-/);
   const csv = await (await get("/api/export")).text();
   assert.equal(csv, await (await fetch(origin + "/api/export", { headers })).text());
-  assert.equal(csv.split("\n").filter(line => line.endsWith(',"true","false","false","false"')).length, 2);
-  assert.match(csv, /"phone ##314## camera".*"1","0","true","false","false","false"$/m);
-  assert.match(csv, /"##314##".*"0","0","true","false","false","false"$/m);
+  assert.equal(csv.split("\n").filter(line => line.endsWith(',"true","false","false","false",')).length, 2);
+  assert.match(csv, /"phone ##314## camera".*"1","0","true","false","false","false",$/m);
+  assert.match(csv, /"##314##".*"0","0","true","false","false","false",$/m);
   assert.equal((await submit("314, #314#, or ##314#")).status, 201);
   assert.equal((await history()).days[0].reports, before.days[0].reports + 1);
   assert.equal((await dashboard()).totals.tests, 2);
@@ -670,6 +670,58 @@ test("organizers can search, filter, export and update records together", async 
   assert.deepEqual(await found("view=feedback&status=resolved", "searchable"), messages.toReversed());
   for (const bad of [[], [messages[0], "x"], Array(21).fill(messages[0])])
     assert.equal((await patch({ ids: bad, action: "archive" })).status, 400);
+});
+
+test("Admin and the public CSV agree on which locations are inside the park", async t => {
+  const { PARK_BOUNDARY, metersToBoundary } = await import("../lib/boundary.ts");
+  const login = await auth("POST", password);
+  const cookie = login.headers.get("set-cookie").split(";")[0];
+  const q = await globalThis.__bayfrontDb;
+  const [edgeLng, edgeLat] = PARK_BOUNDARY[0];
+  // The old check measured 500 m from a point that is itself outside the boundary.
+  const places = { inside: [37.89615, -122.52545], edge: [edgeLat, edgeLng], near: [37.8931, -122.5207], far: [37.95, -122.6], none: [null, null] };
+  const expected = { inside: true, edge: true, near: false, far: false, none: null };
+  const ids = {};
+  for (const [name, [lat, lng]] of Object.entries(places)) {
+    // Stored flags can disagree with the boundary in older reports.
+    const [{ id }] = await q(`insert into entries (visit_date, start_time, end_time, people, people_with_dogs, dogs, lat, lng, name, flags)
+      values ($1::date - 3, '10:07', $2, 3, 1, 1, $3, $4, 'Boundary check', $5) returning id::text`,
+    [date, `10:${20 + Object.keys(ids).length}`, lat, lng, name === "inside" ? ["outside_park"] : []]);
+    ids[name] = id;
+  }
+  t.after(async () => {
+    await q("delete from entries where id = any($1::bigint[])", [Object.values(ids)]);
+    await auth("DELETE", null, cookie);
+  });
+  const get = path => fetch(origin + path, { headers: { cookie, "x-search": "Boundary%20check" } });
+  const reports = async query => (await (await get("/api/admin?view=reports" + query)).json()).rows;
+  const names = rows => rows.map(row => Object.keys(ids).find(name => ids[name] === row.id)).sort();
+  const cells = line => line.split(",").map(cell => cell.replaceAll('"', ""));
+  const [columns, ...lines] = (await (await fetch(origin + "/api/days?format=csv")).text()).trim().split("\n").map(cells);
+  const published = lines.filter(line => line[columns.indexOf("start_time")] === "10:07");
+  assert.equal(published.length, 5);
+  const rows = await reports("");
+  for (const [name, within] of Object.entries(expected)) {
+    const row = rows.find(item => item.id === ids[name]);
+    assert.equal(row.within_park, within, name);
+    assert.deepEqual(row.flags, within === false ? ["outside_park"] : [], name);
+    assert.equal("lat" in row || "lng" in row, false);
+    const line = published[Object.keys(ids).indexOf(name)];
+    assert.equal(line[columns.indexOf("within_park")], within === null ? "" : String(within), name);
+  }
+  assert.deepEqual(names(await reports("&location=inside")), ["edge", "inside"]);
+  assert.deepEqual(names(await reports("&location=outside")), ["far", "near"]);
+  assert.deepEqual(names(await reports("&reportFlag=outside_park")), ["far", "near"]);
+  assert.deepEqual(names(await reports("&location=none")), ["none"]);
+  const [head, ...exported] = (await (await get("/api/export?filtered=1&location=outside")).text()).trim().split("\n").map(cells);
+  assert.deepEqual(exported.map(line => [line[head.indexOf("flags")], line[head.indexOf("within_park")]]), Array(2).fill(["outside_park", "false"]));
+  const quality = async page => (await (await get("/api/admin?view=quality&page=" + page)).json()).summary;
+  const { pages } = await quality(1);
+  const queue = (await Promise.all(Array.from({ length: pages }, (_, i) => quality(i + 1)))).flatMap(summary => names(summary.rows));
+  assert.deepEqual(queue.filter(Boolean).sort(), ["far", "near"]);
+  assert.ok(metersToBoundary(edgeLat, edgeLng) < 0.01);
+  const near = metersToBoundary(37.8931, -122.5207);
+  assert.ok(near > 50 && near < 300, `${near} m`);
 });
 
 test("a checked report leaves the review queue until it is edited", async t => {
@@ -1434,7 +1486,7 @@ test("public CSV exports individual reports across all dates and keeps the Pacif
   assert.equal(publicDay.entries[0].qualityFlagged, true);
   assert.equal(publicDay.entries[0].people, undefined);
   const privateCsv = await (await fetch(origin + "/api/export", { headers })).text();
-  assert.ok(privateCsv.split("\n").find(line => line.startsWith(`"${id}",`)).endsWith(',"true","false","false"'));
+  assert.ok(privateCsv.split("\n").find(line => line.startsWith(`"${id}",`)).endsWith(',"true","false","false","true"'));
 
   const response = await download();
   assert.equal(response.status, 200);
@@ -1802,7 +1854,7 @@ test("an organizer can exclude a report from every public result and restore it"
   const listed = (await get("reportType=public&from=2017-02-10&to=2017-02-10")).rows.map(r => r.id);
   assert.deepEqual(listed, [real.id]);
   const csv = await (await fetch(origin + "/api/export", { headers })).text();
-  assert.match(csv.split("\n").find(line => line.startsWith(`"${fake.id}",`)), /"true","false"$/);
+  assert.match(csv.split("\n").find(line => line.startsWith(`"${fake.id}",`)), /"true","false",$/);
 
   assert.equal((await change(fake.id, "restore")).status, 200);
   assert.deepEqual(await shown(), before);

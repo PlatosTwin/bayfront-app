@@ -131,7 +131,7 @@ export function QualityPanel({ summary: q, queue, change, page, children }: {
       ["All reports", q.reports, "Last 30 days · Tests excluded"],
       ["Automatic flags", q.flagged, q.large + " large · " + q.odd + " at unusual times"],
       ["Possible duplicates", q.duplicates, plural(q.duplicateGroups, "matching group")],
-      ["Within park radius", q.inside, q.outside + " outside · " + q.unknown + " without location"],
+      ["Inside the park", q.inside, q.outside + " outside · " + q.unknown + " without location"],
     ]} />
     <header className="pane-head">
       <div><h2>Review queue</h2><p role="status">{plural(q.review, "report")} to check · {q.checked} checked · Last 30 days</p></div>
@@ -142,7 +142,7 @@ export function QualityPanel({ summary: q, queue, change, page, children }: {
     {q.rows.length ? children : <p className="card fine-print">
       {queue === "checked" ? "Reports you mark as checked appear here." : "Nothing left to check."}</p>}
     <Pages page={q.page} pages={q.pages} change={page} />
-    <p className="fine-print">Possible duplicates have identical dates, times, and all three counts. The distance uses the shared device location at submission.
+    <p className="fine-print">Possible duplicates have identical dates, times, and all three counts. Location is where the device was when it sent the report, compared with the park’s boundary on Marin County’s map.
       Checking or flagging a report leaves its counts intact. Editing a checked report puts it back in the queue.</p>
   </section>;
 }

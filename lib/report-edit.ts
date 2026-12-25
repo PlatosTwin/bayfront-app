@@ -66,7 +66,7 @@ export async function editReport(q: Query, body: Record<string, unknown>): Promi
   }
 
   const [row] = await q(`select revision, visit_date::text as visit_date, start_time, end_time, people,
-    people_with_dogs, dogs, notes, name, email, phone, distance_m
+    people_with_dogs, dogs, notes, name, email, phone
     from entries where id = $1 and ${ENTRY_IS_FINAL}`, [id]);
   if (!row) return bad("Report not found.", 404);
   const stale = bad("Someone else changed this report. Cancel, then edit it again.", 409);
@@ -96,7 +96,7 @@ export async function editReport(q: Query, body: Record<string, unknown>): Promi
 
   const flags = reviewFlags({
     start, end, people: Number(next.people),
-    dogs: Number(next.dogs), distance: row.distance_m as number | null,
+    dogs: Number(next.dogs),
   });
   const changes = Object.fromEntries(changed.map(key => [key, [before[key], next[key]]]));
   const [saved] = await q(`with saved as (
