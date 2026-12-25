@@ -91,17 +91,28 @@ Sign in to [Admin](https://bayfront-app.vercel.app/admin) to review counts and s
 
 | Section | What to look for |
 | --- | --- |
-| Overview | Today’s reports, weekly comparisons, highest counts, and the latest submission. Switch the 14-day chart between reports, people, people with dogs, and dogs. |
-| Reports | All reports, including labeled tests and private photos. Expand a report to see contact details and flags. [Edit a report](#correct-a-report) to fix a mistake. |
+| Overview | Today’s reports, weekly comparisons, highest counts, and the latest submission. Switch the 14-day chart between reports, people, people with dogs, and dogs. Select a day to list its reports. |
+| Reports | All reports, including labeled tests and private photos. [Search and filter](#work-through-reports-and-messages) them, and open a row to see its details. [Edit a report](#correct-a-report) to fix a mistake. |
 | Coverage | The last 30 days by weekday and hour. Each cell counts dates with any observation during that hour, even under 15 minutes. A dash means no observation. Switch from 6 AM–10 PM to **All 24 hours**. |
-| Data quality | Location and count flags, plus possible duplicates with the same visit date, times, and counts. Open a report to check it. Flags leave reports intact. |
+| Data quality | Location and count flags, plus possible duplicates with the same visit date, times, and counts. Each row says why it’s there and which report it matches. Open it to check, flag or edit it. Flags leave reports intact. |
 | Activity | Visits, starts, completions, and trends by source, device type, and operating system. It also shows how often people used the main controls, except the count buttons. A visit with multiple saves counts as one completion. |
-| Feedback | Filter by category or status. Mark messages read or unread, resolve them, or reopen them. Archive a message to move it out of the inbox and its counts. Find it under **Archived** to restore it. Status is shared across organizers. Resolving or archiving also marks a message read. |
+| Feedback | Search, or filter by category or status. Mark messages read or unread, resolve them, or reopen them. Select an email address to reply from your own mail app. Archive a message to move it out of the inbox and its counts. Find it under **Archived** to restore it. Status is shared across organizers. Resolving or archiving also marks a message read. |
 | System health | Check database response time and review issues by category, browser, and operating system. The dot turns amber for server errors recorded in the last hour. |
+
+### Work through reports and messages
+
+On a wide window, Reports, Data quality and Feedback show one line per record. Select a line to open it in place. Up, Down, Home and End move between lines, and Enter opens or closes one. Narrow windows and very large text show full cards instead.
+
+- **Search** looks through names, email addresses, phone numbers, notes and report IDs. In Feedback, it looks through messages, email addresses and IDs. The search never appears in the page address.
+- **From** and **To** limit reports by visit date. Other filters cover tests, flags, photos, notes, contact details and edited reports. **Flagged by an organizer** means someone chose **Flag for questionable data quality**. **Any automatic flag** covers the [review flags](#review-flags-and-storage) the app adds.
+- **Export shown** downloads only the records that match, across every page.
+- In Feedback, tick several messages to mark them read, resolve them or archive them together. This needs a wide window.
+
+The browser’s Back button returns to the previous section with its filters, open row and scroll position. A reload keeps the section and filters. Admin asks before it discards unsaved changes to a report.
 
 ### Find a record
 
-Each report and message has an ID, such as **Report #42** or **Feedback #17**, with a button to copy it. Paste an ID into the box under the section tabs and choose **Open**. Archived messages open too. Alert emails show the ID and link to that record after sign-in. IDs never appear on public pages.
+Each report and message has an ID, such as **Report #42** or **Feedback #17**, with a button to copy it. Paste an ID into the box beside the section tabs and choose **Open**. Archived messages open too. Alert emails show the ID and link to that record after sign-in. IDs never appear on public pages.
 
 ### Correct a report
 
@@ -163,7 +174,7 @@ npx playwright install chromium
 npm run test:browser
 ```
 
-`npm test` covers the API, stored data and shared rules. `npm run test:browser` opens the built app in Chromium at phone sizes. It checks saving, the time picker, location prompts, focus, large text and scrolling. You need to install Chromium only once per Playwright version. The browser tests imitate iPhone taps and address bars, so still try changes on a real phone.
+`npm test` covers the API, stored data and shared rules. `npm run test:browser` opens the built app in Chromium at phone sizes. It checks saving, the time picker, location prompts, focus, large text and scrolling. It also checks Admin at desktop sizes. You need to install Chromium only once per Playwright version. The browser tests imitate iPhone taps and address bars, so still try changes on a real phone.
 
 GitHub [runs lint, the build, type checks and both test commands](.github/workflows/tests.yml) on every pull request and after each merge to `main`.
 
@@ -227,6 +238,7 @@ Send `Authorization: Bearer <ADMIN_TOKEN>` in the request header. Keep the token
 | --- | --- |
 | `/api/export` | Reports CSV, including private fields, flags, photo counts, and test status |
 | `/api/export?type=feedback` | Feedback CSV, including optional email addresses and read and resolution status |
+| `/api/export?filtered=1&from=2026-06-01&to=2026-06-30` | Reports matching the filters, with the same names as in [`lib/records.ts`](lib/records.ts). Also works with `type=feedback`. |
 | `/api/export?entry=42&photo=2` | Second photo for report 42. Use the report `id` and a number from 1 to `photo_count`. |
 
 ### Monitoring
