@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { LIMITS } from "@/lib/park";
 import { EDIT_FIELDS, FIELD_LABELS, type EditField, type ReportEdit } from "@/lib/report-fields";
-import { fullDate } from "@/lib/format";
+import { fullDate, plural } from "@/lib/format";
 import { fmtTime } from "@/lib/visit-time";
 import { parkTimestamp } from "./charts";
 import { sendAdmin } from "./send";
@@ -14,6 +14,27 @@ const EDITOR_KEY = "organizer-editor-name";
 
 function savedName() {
   try { return localStorage.getItem(EDITOR_KEY) ?? ""; } catch { return ""; }
+}
+
+function saveName(name: string) {
+  try { localStorage.setItem(EDITOR_KEY, name.trim()); } catch { /* Storage disabled. */ }
+}
+
+function ChangeNote({ feedback }: { feedback?: string }) {
+  return (
+    <div className="editor-row">
+      <label className="field">Your name
+        <input name="editor" required maxLength={LIMITS.name} autoComplete="name" defaultValue={savedName()} />
+      </label>
+      <label className="field">Reason for change
+        <input name="reason" required maxLength={500} autoComplete="off" />
+      </label>
+      <label className="field">Feedback ID (optional)
+        <input name="feedback" maxLength={40} autoComplete="off" placeholder="Feedback #17"
+          defaultValue={feedback ? `Feedback #${feedback}` : ""} />
+      </label>
+    </div>
+  );
 }
 
 // Read the form itself, so typing doesn't re-render the list around it.
@@ -53,7 +74,7 @@ export function ReportEditor({ report, feedback, onClose, onSaved, onConflict }:
         editor: text("editor"), reason: text("reason"), feedback: text("feedback"),
       });
       if (res.ok) {
-        try { localStorage.setItem(EDITOR_KEY, text("editor").trim()); } catch { /* Storage disabled. */ }
+        saveName(text("editor"));
         return onSaved();
       }
       if (res.status === 401) setProblem("Sign in again to edit this report.");
@@ -93,18 +114,7 @@ export function ReportEditor({ report, feedback, onClose, onSaved, onConflict }:
         {input("email", { type: "email", maxLength: LIMITS.email, autoComplete: "off" })}
         {input("phone", { type: "tel", maxLength: LIMITS.phone, autoComplete: "off" })}
       </div>
-      <div className="editor-row">
-        <label className="field">Your name
-          <input name="editor" required maxLength={LIMITS.name} autoComplete="name" defaultValue={savedName()} />
-        </label>
-        <label className="field">Reason for change
-          <input name="reason" required maxLength={500} autoComplete="off" />
-        </label>
-        <label className="field">Feedback ID (optional)
-          <input name="feedback" maxLength={40} autoComplete="off" placeholder="Feedback #17"
-            defaultValue={feedback ? `Feedback #${feedback}` : ""} />
-        </label>
-      </div>
+      <ChangeNote feedback={feedback} />
       {problem && <p role="alert" className="error">{problem}</p>}
       <div className="editor-actions">
         <button className="btn primary" aria-disabled={busy} aria-busy={busy}>{busy ? "Saving…" : "Save changes"}</button>
@@ -121,6 +131,70 @@ function shown(key: EditField, value: string | number | null) {
   return String(value);
 }
 
+export type StatusChange = "exclude" | "restore" | "approve_count" | "hide_photos";
+const statusForms: Record<StatusChange, { label: string; effect: string; done: string }> = {
+  exclude: { label: "Exclude from public results", done: "Excluded from public results",
+    effect: "This report and its photos will leave Past Days, coverage, the highest counts and public downloads. You can restore it later." },
+  restore: { label: "Restore to public results", done: "Restored to public results",
+    effect: "This report and its public photos will appear in public results again." },
+  approve_count: { label: "Approve large count", done: "Count approved",
+    effect: "This count will be included in the day’s highest counts." },
+  hide_photos: { label: "Make photos private", done: "Photos are private",
+    effect: "All photos on this report will leave Past Days. Organizers can still see them. You can’t make them public again." },
+};
+export const statusLabel = (change: StatusChange) => statusForms[change].label;
+
+export function StatusForm({ id, change, feedback, onClose, onSaved }: {
+  id: string; change: StatusChange; feedback?: string; onClose: () => void; onSaved: (message: string) => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState("");
+  const form = useRef<HTMLFormElement>(null);
+  const { label, effect, done } = statusForms[change];
+  useEffect(() => {
+    // The name is usually filled in already. Start at the first empty field.
+    const fields = [...form.current!.querySelectorAll("input")];
+    (fields.find(field => !field.value) ?? fields[0]).focus();
+    form.current!.scrollIntoView({ block: "nearest" });
+  }, []);
+
+  async function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy) return;
+    const data = new FormData(event.currentTarget);
+    const text = (key: string) => String(data.get(key) ?? "");
+    setBusy(true);
+    setProblem("");
+    try {
+      const res = await sendAdmin("PATCH", { action: "change_report_status", id, change,
+        editor: text("editor"), reason: text("reason"), feedback: text("feedback") });
+      if (res.ok) {
+        saveName(text("editor"));
+        return onSaved(done);
+      }
+      if (res.status === 401) setProblem("Sign in again to update this report.");
+      else setProblem((await res.json()).error ?? "Couldn’t update this report. Please try again.");
+    } catch {
+      setProblem("Couldn’t update this report. Please try again.");
+    }
+    setBusy(false);
+  }
+
+  return (
+    <form className="report-editor" ref={form} aria-label={`${label}, report #${id}`} aria-describedby={`status-effect-${id}`} onSubmit={submit}
+      onKeyDown={e => { if (e.key === "Escape" && !e.defaultPrevented && !busy &&
+        (!edited(e.currentTarget) || window.confirm("Discard what you typed?"))) onClose(); }}>
+      <p id={`status-effect-${id}`}>{effect}</p>
+      <ChangeNote feedback={feedback} />
+      {problem && <p role="alert" className="error">{problem}</p>}
+      <div className="editor-actions">
+        <button className="btn primary" aria-disabled={busy} aria-busy={busy}>{busy ? "Saving…" : label}</button>
+        <button type="button" className="text-action" onClick={onClose}>Cancel</button>
+      </div>
+    </form>
+  );
+}
+
 export function EditHistory({ edits, open }: { edits: ReportEdit[]; open: (feedback: string) => void }) {
   return (
     <ol className="edit-history">
@@ -131,6 +205,9 @@ export function EditHistory({ edits, open }: { edits: ReportEdit[]; open: (feedb
           View Feedback #{edit.feedback} →
         </button>}
         <ul>
+          {edit.changes.excluded && <li>{edit.changes.excluded[1] ? "Excluded from public results" : "Restored to public results"}</li>}
+          {edit.changes.count_approved && <li>Large count approved</li>}
+          {edit.changes.public_photos && <li>{plural(edit.changes.public_photos[0], "public photo")} made private</li>}
           {EDIT_FIELDS.map(key => {
             const change = edit.changes[key];
             return change && <li key={key}>

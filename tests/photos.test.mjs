@@ -159,9 +159,9 @@ eveningTest("an explicit opt-in publishes thumbnails and photos in selection ord
     assert.equal((await checkCleanPhoto(thumb)).width, 240);
   }
   const csv = await (await fetch(origin + "/api/export", { headers })).text();
-  assert.match(csv, /photo_count,public_photo_count,is_test,quality_flagged/);
-  assert.match(csv, /"2","2","false","false"$/m);
-  assert.match(csv, /"1","0","false","false"$/m);
+  assert.match(csv, /photo_count,public_photo_count,is_test,quality_flagged,excluded,awaiting_approval/);
+  assert.match(csv, /"2","2","false","false","false","false"$/m);
+  assert.match(csv, /"1","0","false","false","false","false"$/m);
 });
 
 eveningTest("failed batches save nothing and a full batch is accepted", async () => {
@@ -385,9 +385,9 @@ eveningTest("test visits stay private and labeled in the dashboard, report CSV, 
   assert.match(image.headers.get("content-disposition"), /bayfront-test-/);
   const csv = await (await get("/api/export")).text();
   assert.equal(csv, await (await fetch(origin + "/api/export", { headers })).text());
-  assert.equal(csv.split("\n").filter(line => line.endsWith(',"true","false"')).length, 2);
-  assert.match(csv, /"phone ##314## camera".*"1","0","true","false"$/m);
-  assert.match(csv, /"##314##".*"0","0","true","false"$/m);
+  assert.equal(csv.split("\n").filter(line => line.endsWith(',"true","false","false","false"')).length, 2);
+  assert.match(csv, /"phone ##314## camera".*"1","0","true","false","false","false"$/m);
+  assert.match(csv, /"##314##".*"0","0","true","false","false","false"$/m);
   assert.equal((await submit("314, #314#, or ##314#")).status, 201);
   assert.equal((await history()).days[0].reports, before.days[0].reports + 1);
   assert.equal((await dashboard()).totals.tests, 2);
@@ -532,8 +532,9 @@ eveningTest("organizer summaries separate observation dates, overlaps, test data
   assert.equal(overview.summary.days.length, 14);
   assert.equal(overview.summary.days.at(-1).reports, overview.totals.reports);
   assert.equal(overview.summary.latest.people, 175);
-  assert.ok(overview.summary.days.at(-1).people < 500);
-  assert.equal(overview.summary.days.at(-1).withDogs, 300);
+  // Tests and counts awaiting approval stay out of the highs.
+  assert.ok(overview.summary.days.at(-1).people < 150);
+  assert.ok(overview.summary.days.at(-1).withDogs < 150);
   const coverage = (await get("coverage")).summary;
   assert.equal(coverage.reports, before.summary.reports + 2);
   assert.equal(coverage.weekdays.reduce((n, row) => n + row.days, 0), 30);
@@ -959,7 +960,8 @@ eveningTest("reports and feedback send private-safe alerts, and a failed alert n
   const q = await globalThis.__bayfrontDb;
   const soFar = async i => {
     // Only organizers can see today's peaks.
-    const [day] = await q(`select count(*)::int as reports, max(people) as "peakPeople", max(dogs) as "peakDogs"
+    const [day] = await q(`select count(*)::int as reports, max(people) filter (where greatest(people, dogs) <= 150) as "peakPeople",
+      max(dogs) filter (where greatest(people, dogs) <= 150) as "peakDogs"
       from entries where visit_date = $1 and coalesce(notes, '') not like '%##314##%'`, [date]);
     assert.ok(mail[i].text.includes(`So far today: ${day.reports} reports, peak people ${day.peakPeople}, peak dogs ${day.peakDogs}`));
     assert.match(mail[i].html, new RegExp(`>So far today<[^]*?>${day.reports}<[^]*?>Reports<[^]*?>${day.peakPeople}<[^]*?>Peak people<`));
@@ -1334,14 +1336,14 @@ test("public CSV exports individual reports across all dates and keeps the Pacif
   // Use dates before the rest of the fixtures to test the exact file, including an empty history.
   t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2020-01-03T07:59:59Z") });
   const download = () => fetch(origin + "/api/days?format=csv&days=1");
-  const columns = "visit_date,start_time,end_time,duration_minutes,people,people_with_dogs,dogs,counts_hidden,has_location,public_photo_count,within_park,quality_flagged";
+  const columns = "visit_date,start_time,end_time,duration_minutes,people,people_with_dogs,dogs,counts_hidden,has_location,public_photo_count,within_park,quality_flagged,awaiting_review";
   assert.equal(await (await download()).text(), columns + "\r\n");
   const q = await globalThis.__bayfrontDb;
   // An interior point, a nearby point in the map's concave gap, a missing
   // location and a boundary vertex. None needs a stored review flag or distance.
   const [row] = await q(`insert into entries
       (visit_date, start_time, end_time, people, people_with_dogs, dogs, name, notes, lat, lng)
-      values ('2020-01-02','08:00','08:25',321,123,234,'Private name','secret note',37.895,-122.5253),
+      values ('2020-01-02','08:00','08:25',121,23,34,'Private name','secret note',37.895,-122.5253),
              ('2018-09-01','09:00','10:30',4,0,0,null,null,37.895,-122.524),
              ('2018-09-01','09:00','10:30',5,1,2,null,null,null,null),
              ('2018-09-01','11:00','11:30',3,0,0,null,null,37.8970442,-122.5253611),
@@ -1382,21 +1384,22 @@ test("public CSV exports individual reports across all dates and keeps the Pacif
   assert.equal(publicDay.entries[0].qualityFlagged, true);
   assert.equal(publicDay.entries[0].people, undefined);
   const privateCsv = await (await fetch(origin + "/api/export", { headers })).text();
-  assert.ok(privateCsv.split("\n").find(line => line.startsWith(`"${id}",`)).endsWith(',"true"'));
+  assert.ok(privateCsv.split("\n").find(line => line.startsWith(`"${id}",`)).endsWith(',"true","false","false"'));
 
   const response = await download();
   assert.equal(response.status, 200);
   assert.match(response.headers.get("content-type"), /^text\/csv/);
-  assert.match(response.headers.get("cache-control"), /no-store/);
+  assert.equal(response.headers.get("cache-control"), "public, max-age=0, must-revalidate");
+  assert.equal(response.headers.get("vercel-cdn-cache-control"), "max-age=60");
   assert.equal(response.headers.get("content-disposition"), 'attachment; filename="bayfront-count-data-01-02-2020.csv"');
   const csv = await response.text();
   const rows = csv.trimEnd().split("\r\n");
   assert.deepEqual(rows, [
     columns,
-    "2020-01-02,08:00,08:25,25,,,,true,true,1,true,true",
-    "2018-09-01,09:00,10:30,90,4,0,0,false,true,0,false,false",
-    "2018-09-01,09:00,10:30,90,5,1,2,false,false,0,,false",
-    "2018-09-01,11:00,11:30,30,3,0,0,false,true,0,true,false",
+    "2020-01-02,08:00,08:25,25,,,,true,true,1,true,true,",
+    "2018-09-01,09:00,10:30,90,4,0,0,false,true,0,false,false,false",
+    "2018-09-01,09:00,10:30,90,5,1,2,false,false,0,,false,false",
+    "2018-09-01,11:00,11:30,30,3,0,0,false,true,0,true,false,false",
   ]);
 
   async function checkArchive(stamp, expectedCsv) {
@@ -1405,7 +1408,7 @@ test("public CSV exports individual reports across all dates and keeps the Pacif
     assert.equal(zip.status, 200);
     assert.equal(zip.headers.get("content-type"), "application/zip");
     assert.equal(zip.headers.get("content-disposition"), `attachment; filename="${name}.zip"`);
-    assert.match(zip.headers.get("cache-control"), /no-store/);
+    assert.equal(zip.headers.get("vercel-cdn-cache-control"), "max-age=60");
     const files = unzipSync(new Uint8Array(await zip.arrayBuffer()));
     assert.deepEqual(Object.keys(files).sort(), ["README.md", name + ".csv"]);
     assert.equal(strFromU8(files[name + ".csv"]), expectedCsv);
@@ -1424,9 +1427,9 @@ test("public CSV exports individual reports across all dates and keeps the Pacif
   const tomorrow = await download();
   assert.equal(tomorrow.headers.get("content-disposition"), 'attachment; filename="bayfront-count-data-01-03-2020.csv"');
   const updated = await tomorrow.text();
-  assert.equal(updated.split("\r\n")[1], "2020-01-02,08:00,08:25,25,321,123,234,false,true,1,true,true");
+  assert.equal(updated.split("\r\n")[1], "2020-01-02,08:00,08:25,25,121,23,34,false,true,1,true,true,false");
   assert.match(await checkArchive("01-03-2020", updated), /Downloaded 2020-01-03/);
-  assert.equal((await history()).days[0].peakPeople, 321);
+  assert.equal((await history()).days[0].peakPeople, 121);
   const removed = await patch(false);
   assert.equal(removed.status, 200);
   assert.deepEqual(await removed.json(), { quality_flagged: false });
@@ -1684,4 +1687,213 @@ test("receipt credits distinct minutes only and identifies newly covered hours",
   assert.deepEqual(impact([], { start: 450, end: 480 }), []);
   assert.deepEqual(impact([], { start: 1020, end: 1050 }), []);
   assert.deepEqual(impact([], { start: 1010, end: 1030 }), [{ hour: 16, minutes: 10, reached: false }]);
+});
+
+// Sign in as an organizer from an address the other tests don't use.
+async function organizer(visitor) {
+  const login = await fetch(origin + "/api/admin", {
+    method: "POST", headers: { origin, "content-type": "application/json", "fly-client-ip": visitor },
+    body: JSON.stringify({ password }),
+  });
+  assert.equal(login.status, 200);
+  const cookie = login.headers.get("set-cookie").split(";")[0];
+  return {
+    cookie,
+    get: async query => (await fetch(origin + "/api/admin?" + query, { headers: { cookie } })).json(),
+    change: (id, change, body = {}, session = cookie, site = origin) => fetch(origin + "/api/admin", {
+      method: "PATCH", headers: { cookie: session, origin: site, "content-type": "application/json" },
+      body: JSON.stringify({ action: "change_report_status", id, change, editor: "Sam", reason: "Not a real visit", ...body }),
+    }),
+  };
+}
+
+test("an organizer can exclude a report from every public result and restore it", async t => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2017-02-10T22:00:00Z") });
+  const q = await globalThis.__bayfrontDb;
+  const day = "2017-02-10";
+  const [fake, real] = await q(`insert into entries (visit_date, start_time, end_time, people, people_with_dogs, dogs)
+    values ('2017-02-10','09:00','09:30',90,2,2), ('2017-02-10','11:00','11:30',10,2,2) returning id::text, public_report_id`);
+  const publicId = randomUUID();
+  await q("insert into entry_photos (entry_id, position, jpeg, thumbnail, public_id) values ($1, 1, 'full', 'small', $2)", [fake.id, publicId]);
+  const { get, change } = await organizer("192.0.2.140");
+  const shown = async () => ({
+    reports: (await history()).days.find(d => d.date === day)?.reports ?? 0,
+    csv: (await (await fetch(origin + "/api/days?format=csv")).text()).split("\r\n").filter(line => line.startsWith(day)).length,
+    covered: (await (await fetch(origin + "/api/coverage")).json()).hours.map(hour => hour.reports).join(""),
+    photo: (await fetch(origin + "/api/photos/" + publicId)).status,
+    overview: (await get("view=overview")).summary.days.at(-1).people,
+  });
+  const before = { reports: 2, csv: 2, covered: "010100000", photo: 200, overview: 90 };
+  assert.deepEqual(await shown(), before);
+
+  assert.equal((await change(fake.id, "exclude", {}, "")).status, 401);
+  assert.equal((await change(fake.id, "exclude", {}, undefined, "https://example.org")).status, 403);
+  assert.equal((await change(fake.id, "exclude", { reason: " " })).status, 400);
+  assert.equal((await change(fake.id, "exclude", { editor: "" })).status, 400);
+  assert.equal((await change(fake.id, "exclude", { feedback: "Feedback #999999" })).status, 400);
+  assert.equal((await change(fake.id, "constructor")).status, 400);
+  assert.equal((await change("999999999", "exclude")).status, 404);
+  assert.deepEqual(await shown(), before);
+
+  // Repeating a request is safe and adds nothing to the history.
+  for (let i = 0; i < 2; i++) assert.equal((await change(fake.id, "exclude")).status, 200);
+  assert.deepEqual(await shown(), { reports: 1, csv: 1, covered: "000100000", photo: 404, overview: 10 });
+  const review = await fetch(origin + "/api/feedback", {
+    method: "POST", headers: { "content-type": "application/json", "fly-client-ip": "192.0.2.140" },
+    body: JSON.stringify({ reportId: fake.public_report_id, message: "Check this" }),
+  });
+  assert.equal(review.status, 404);
+  const [row] = (await get("id=" + fake.id)).rows;
+  assert.equal(row.excluded, true);
+  assert.equal(row.revision, 0);
+  assert.deepEqual(row.edits.map(({ editor, reason, changes }) => ({ editor, reason, changes })),
+    [{ editor: "Sam", reason: "Not a real visit", changes: { excluded: [false, true] } }]);
+  assert.deepEqual((await get("reportFlag=excluded")).rows.map(r => r.id), [fake.id]);
+  const listed = (await get("reportType=public&from=2017-02-10&to=2017-02-10")).rows.map(r => r.id);
+  assert.deepEqual(listed, [real.id]);
+  const csv = await (await fetch(origin + "/api/export", { headers })).text();
+  assert.match(csv.split("\n").find(line => line.startsWith(`"${fake.id}",`)), /"true","false"$/);
+
+  assert.equal((await change(fake.id, "restore")).status, 200);
+  assert.deepEqual(await shown(), before);
+  assert.equal((await get("id=" + fake.id)).rows[0].edits.length, 2);
+});
+
+test("a very large count stays out of the daily highs until an organizer approves it", async t => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2016-02-11T22:00:00Z") });
+  const q = await globalThis.__bayfrontDb;
+  const rows = await q(`insert into entries (visit_date, start_time, end_time, people, people_with_dogs, dogs, notes)
+    values ('2016-02-10','09:00','09:30',500,500,500,null), ('2016-02-10','11:00','11:30',150,3,150,null),
+           ('2016-02-09','11:00','11:30',2,1,151,null), ('2016-02-09','12:00','12:30',400,1,1,'##314##'),
+           ('2016-02-11','09:00','09:30',300,1,1,null) returning id::text`);
+  const ids = rows.map(row => row.id);
+  const { get, change } = await organizer("192.0.2.141");
+  const day = async date => (await history()).days.find(d => d.date === date);
+  let held = await day("2016-02-10");
+  assert.deepEqual([held.reports, held.peakPeople, held.peakPeopleWithDogs, held.peakDogs], [2, 150, 3, 150]);
+  assert.deepEqual(held.entries.map(entry => entry.awaitingReview), [true, undefined]);
+  // A day whose only count is held has no highs. It must not look like zero.
+  const alone = await day("2016-02-09");
+  assert.equal("peakPeople" in alone, false);
+  assert.equal(alone.entries[0].dogs, 151);
+  // Today's label would hint at the hidden count.
+  assert.equal("awaitingReview" in (await day("2016-02-11")).entries[0], false);
+  const csv = (await (await fetch(origin + "/api/days?format=csv")).text()).split("\r\n");
+  assert.ok(csv.find(line => line.startsWith("2016-02-11")).endsWith(",false,"));
+  assert.ok(csv.find(line => line.startsWith("2016-02-10,09:00")).endsWith(",false,true"));
+  assert.deepEqual((await get("reportFlag=held&from=2016-02-09&to=2016-02-11&sort=oldest")).rows.map(r => r.id), [ids[2], ids[0], ids[4]]);
+
+  assert.equal((await change(ids[0], "approve_count")).status, 200);
+  held = await day("2016-02-10");
+  assert.deepEqual([held.peakPeople, held.peakPeopleWithDogs, held.peakDogs], [500, 500, 500]);
+  assert.equal(held.entries[0].awaitingReview, undefined);
+  assert.deepEqual((await get("id=" + ids[0])).rows[0].edits[0].changes, { count_approved: [false, true] });
+  // Entering a corrected count is a review, too.
+  const edit = await fetch(origin + "/api/admin", {
+    method: "PATCH", headers: { cookie: (await organizer("192.0.2.142")).cookie, origin, "content-type": "application/json" },
+    body: JSON.stringify({ action: "edit_report", id: ids[2], revision: 0, editor: "Sam", reason: "Confirmed by phone", fields: {
+      visit_date: "2016-02-09", start_time: "11:00", end_time: "11:30", people: 160, people_with_dogs: 1, dogs: 151,
+      notes: "", name: "", email: "", phone: "" } }),
+  });
+  assert.equal(edit.status, 200);
+  assert.equal((await day("2016-02-09")).peakPeople, 160);
+});
+
+eveningTest("an organizer can make a report’s photos private for good", async () => {
+  const q = await globalThis.__bayfrontDb;
+  assert.equal((await save(7, [photo, photo], true, "192.0.2.143", "08:12")).status, 201);
+  const entry = async () => (await history()).days[0].entries.find(e => e.start === "08:12");
+  const ids = (await entry()).photos;
+  assert.equal(ids.length, 2);
+  const [{ id }] = await q("select entry_id::text as id from entry_photos where public_id = $1", [ids[0]]);
+  const { cookie, get, change } = await organizer("192.0.2.143");
+  assert.equal((await change(id, "hide_photos")).status, 200);
+  assert.equal((await change(id, "hide_photos")).status, 200);
+  assert.deepEqual((await entry()).photos, []);
+  for (const photoId of ids) for (const size of ["", "?thumb"])
+    assert.equal((await fetch(origin + "/api/photos/" + photoId + size)).status, 404);
+  const [row] = (await get("id=" + id)).rows;
+  assert.deepEqual([row.photos, row.shared], [2, 0]);
+  assert.deepEqual(row.edits.map(edit => edit.changes), [{ public_photos: [2, 0] }]);
+  assert.equal((await fetch(origin + `/api/export?entry=${id}&photo=1`, { headers: { cookie } })).status, 200);
+});
+
+eveningTest("the hourly limit holds for simultaneous, withdrawn and repeated reports", async () => {
+  const post = (visitor, body = {}) => fetch(origin + "/api/entries", {
+    method: "POST", headers: { "content-type": "application/json", "fly-client-ip": visitor },
+    body: JSON.stringify({ date, start: "07:00", end: "07:30", people: 2, peopleWithDogs: 0, dogs: 0, notes: "##314##", ...body }),
+  });
+  const together = await Promise.all(Array.from({ length: 30 }, () => save(3, [photo, photo, photo], false, "192.0.2.144")));
+  assert.equal(together.filter(response => response.status === 201).length, 20);
+  assert.equal(together.filter(response => response.status === 429).length, 10);
+
+  const saveKey = randomUUID();
+  assert.equal((await post("192.0.2.145", { saveKey })).status, 201);
+  for (let i = 0; i < 19; i++) {
+    const key = randomUUID();
+    assert.equal((await post("192.0.2.145", { saveKey: key })).status, 201);
+    assert.equal((await post("192.0.2.145", { undo: true, saveKey: key })).status, 200);
+  }
+  assert.equal((await post("192.0.2.145", { saveKey: randomUUID() })).status, 429);
+  // The phone may never have seen the first response. Its count is already saved.
+  assert.equal((await post("192.0.2.145", { saveKey })).status, 200);
+
+  const messages = await Promise.all(Array.from({ length: 15 }, () => fetch(origin + "/api/feedback", {
+    method: "POST", headers: { "content-type": "application/json", "fly-client-ip": "192.0.2.146" },
+    body: JSON.stringify({ category: "Idea", message: "Limit check" }),
+  })));
+  assert.equal(messages.filter(response => response.status === 201).length, 10);
+});
+
+eveningTest("photo storage has a daily limit that never blocks a count", async () => {
+  const q = await globalThis.__bayfrontDb;
+  const { LIMITS } = await import("../lib/park.ts");
+  // Random pixels grow the most when a photo is encoded again.
+  const pixels = Buffer.concat(Array.from({ length: 95 }, () => randomBytes(65536))).subarray(0, 1440 * 1440 * 3);
+  let noisy;
+  for (let quality = 1; quality < 60; quality++) {
+    const next = await sharp(pixels, { raw: { width: 1440, height: 1440, channels: 3 } }).jpeg({ quality }).toBuffer();
+    if (next.length > LIMITS.photoBytes) break;
+    noisy = next;
+  }
+  const response = await save(12, [new Blob([noisy], { type: "image/jpeg" })], false, "192.0.2.147", "08:16");
+  assert.equal(response.status, 201);
+  const [{ size }] = await q("select max(octet_length(jpeg)) as size from entry_photos");
+  assert.ok(size <= LIMITS.photoBytes);
+
+  const [{ used }] = await q("select used::int from limit_usage where key = 'photos'");
+  assert.ok(used > 0);
+  await q("update limit_usage set used = $1 where key = 'photos'", [LIMITS.photoBytesPerDay]);
+  const full = await save(12, [photo], false, "192.0.2.147", "08:18");
+  assert.equal(full.status, 429);
+  assert.match((await full.json()).error, /Remove the photos to save your count/);
+  assert.equal((await save(12, [], false, "192.0.2.147", "08:18")).status, 201);
+  // A new day starts a new total.
+  await q("update limit_usage set started_at = now() - interval '25 hours' where key = 'photos'");
+  assert.equal((await save(12, [photo], false, "192.0.2.147", "08:18")).status, 201);
+});
+
+eveningTest("Vercel can serve repeat photo views, and other addresses never reach the database", async () => {
+  assert.equal((await save(7, [photo], true, "192.0.2.148", "08:14")).status, 201);
+  const [id] = (await history()).days[0].entries.find(e => e.start === "08:14").photos;
+  for (const size of ["", "?thumb"]) {
+    const response = await fetch(origin + "/api/photos/" + id + size);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("cache-control"), "public, max-age=300");
+    assert.equal(response.headers.get("vercel-cdn-cache-control"), "max-age=3600");
+  }
+  for (const extra of ["?1", "?thumb&1", "?thumb=1"]) {
+    const response = await fetch(origin + "/api/photos/" + id + extra);
+    assert.equal(response.status, 404);
+    assert.equal(response.headers.get("vercel-cdn-cache-control"), null);
+  }
+  // Photos stop loading for the day before they can use up the database’s downloads.
+  const q = await globalThis.__bayfrontDb;
+  const { LIMITS } = await import("../lib/park.ts");
+  await q("update limit_usage set used = $1 where key = 'photo-reads'", [LIMITS.photoReadBytesPerDay]);
+  const paused = await fetch(origin + "/api/photos/" + id);
+  assert.equal(paused.status, 503);
+  assert.equal(paused.headers.get("vercel-cdn-cache-control"), null);
+  assert.equal((await fetch(origin + "/api/days")).status, 200);
+  await q("delete from limit_usage where key = 'photo-reads'");
 });

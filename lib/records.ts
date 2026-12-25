@@ -1,5 +1,5 @@
 import "server-only";
-import { FINAL_ENTRIES, IS_TEST_VISIT, type Query } from "./db";
+import { COUNT_IS_HELD, FINAL_ENTRIES, IS_TEST_VISIT, type Query } from "./db";
 import { INBOX_CATEGORIES, TEST_VISIT_MARKER } from "./park";
 import { parseRef } from "./record-ref";
 import { isDate, isRecordId } from "./validate";
@@ -24,6 +24,7 @@ export function searchText(req: Request) {
 const reportTypes = ["all", "public", "test"];
 const organizerFlags: Record<string, string> = {
   all: "true", flagged: "quality_flagged", unflagged: "not quality_flagged",
+  excluded: "excluded", held: `${COUNT_IS_HELD} and not (${IS_TEST_VISIT})`,
   automatic: "cardinality(flags) > 0",
   outside_park: "'outside_park' = any(flags)", odd_hour: "'odd_hour' = any(flags)", large_count: "'large_count' = any(flags)",
 };
@@ -51,6 +52,7 @@ export function reportFilter(params: URLSearchParams, search: string | null): Fi
   const digits = /^[\d\s().+-]{4,}$/.test(search) ? search.replace(/\D/g, "") : "";
   return {
     where: `from ${FINAL_ENTRIES} where ($2::text = 'all' or (${IS_TEST_VISIT}) = ($2 = 'test'))
+      and ($2 <> 'public' or not excluded)
       and ${organizerFlags[flag]} and ${attachments[has]}
       and ($3::date is null or visit_date >= $3) and ($4::date is null or visit_date <= $4)
       and ($5::text = '' or strpos(lower(concat_ws(' ', name, email, phone, notes)), lower($5)) > 0
@@ -88,7 +90,8 @@ export async function countRows(q: Query, { where, values }: Filter) {
 export function readReports(q: Query, { where, values }: Filter, order: string, limit: number, offset = 0) {
   const n = values.length;
   return q(`select id::text, created_at, visit_date::text, start_time, end_time, people,
-    people_with_dogs, dogs, notes, name, email, phone, flags, quality_flagged, distance_m,
+    people_with_dogs, dogs, notes, name, email, phone, flags, quality_flagged, distance_m, excluded,
+    (${COUNT_IS_HELD} and not (${IS_TEST_VISIT})) as held,
     (select count(*)::int from entry_photos where entry_id = entries.id) as photos,
     case when ${IS_TEST_VISIT} then 0 else
       (select count(public_id)::int from entry_photos where entry_id = entries.id) end as shared,

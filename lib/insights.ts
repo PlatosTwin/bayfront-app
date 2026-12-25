@@ -1,5 +1,5 @@
 import "server-only";
-import { FINAL_ENTRIES, IS_TEST_VISIT, type Query } from "./db";
+import { COUNT_IS_HELD, IS_TEST_VISIT, PUBLIC_ENTRIES, type Query } from "./db";
 import { addDays, TEST_VISIT_MARKER } from "./park";
 
 type Submission = {
@@ -14,15 +14,18 @@ export type Overview = {
 
 const visitFields = `id::text as id, to_json(created_at) as created_at, visit_date::text as visit_date,
   start_time, end_time, people, people_with_dogs, dogs`;
+// Highs match the public ones, which leave out counts awaiting approval.
+const counted = `not ${COUNT_IS_HELD}`;
 const inPeriod = `visit_date between $2 and $3 and not (${IS_TEST_VISIT})`;
 
 export async function overview(q: Query, today: string): Promise<Overview> {
   const from = addDays(today, -13);
   const [rows, latest] = await Promise.all([
     q(`select visit_date::text as day, count(*)::int as reports,
-              max(people) as people, max(people_with_dogs) as "withDogs", max(dogs) as dogs
-       from ${FINAL_ENTRIES} where ${inPeriod} group by visit_date`, [TEST_VISIT_MARKER, from, today]),
-    q(`select ${visitFields} from ${FINAL_ENTRIES} where visit_date <= $2 and not (${IS_TEST_VISIT})
+              max(people) filter (where ${counted}) as people,
+              max(people_with_dogs) filter (where ${counted}) as "withDogs", max(dogs) filter (where ${counted}) as dogs
+       from ${PUBLIC_ENTRIES} where ${inPeriod} group by visit_date`, [TEST_VISIT_MARKER, from, today]),
+    q(`select ${visitFields} from ${PUBLIC_ENTRIES} where visit_date <= $2 and not (${IS_TEST_VISIT})
        order by entries.created_at desc, entries.id desc limit 1`, [TEST_VISIT_MARKER, today]),
   ]);
   const daily = new Map((rows as Overview["days"]).map(row => [row.day, row]));
@@ -36,8 +39,9 @@ export async function overview(q: Query, today: string): Promise<Overview> {
 export type DayTotals = { reports: number; people: number | null; dogs: number | null };
 
 export async function dayTotals(q: Query, day: string) {
-  const [row] = await q(`select count(*)::int as reports, max(people) as people, max(dogs) as dogs
-    from ${FINAL_ENTRIES} where ${inPeriod}`, [TEST_VISIT_MARKER, day, day]);
+  const [row] = await q(`select count(*)::int as reports, max(people) filter (where ${counted}) as people,
+      max(dogs) filter (where ${counted}) as dogs
+    from ${PUBLIC_ENTRIES} where ${inPeriod}`, [TEST_VISIT_MARKER, day, day]);
   return row as DayTotals;
 }
 
@@ -53,7 +57,7 @@ export async function coverage(q: Query, today: string): Promise<Coverage> {
   // date once per hour even when several reports cover the same interval.
   const days = await q(`select visit_date::text as day, count(distinct id)::int as reports,
       array_agg(distinct hour) as hours
-    from ${FINAL_ENTRIES} cross join lateral generate_series(
+    from ${PUBLIC_ENTRIES} cross join lateral generate_series(
       left(start_time, 2)::int,
       left(end_time, 2)::int - case when right(end_time, 2) = '00' then 1 else 0 end
     ) as covered(hour)
@@ -92,7 +96,7 @@ export async function quality(q: Query, today: string, requestedPage = 1): Promi
         flags, distance_m, cardinality(flags) > 0 as flagged, 'outside_park' = any(flags) as outside,
         count(*) over same_count as matches, min(id) over same_count as first_id,
         array_agg(id::text) over same_count as same_ids
-      from ${FINAL_ENTRIES} where ${inPeriod}
+      from ${PUBLIC_ENTRIES} where ${inPeriod}
       window same_count as (partition by visit_date, start_time, end_time, people, people_with_dogs, dogs)
     ), totals as (
       select count(*)::int as reports,

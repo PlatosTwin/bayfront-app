@@ -53,7 +53,8 @@ Design for one-handed use outdoors. Keep the time, counters, and **Save count** 
 - Give every Admin dropdown the shared `.admin-select` style. Keep the arrow 12px from the right edge, and leave phones their own picker.
 - Keep Admin’s record lists to one line per record in wide windows, with full cards in narrow ones. Open a row, start an edit, then narrow the window. The edit should stay. Check that Escape, another tab and Back all ask before discarding it.
 - In Feedback, resolve a message with the **Unread** filter on. Focus should move to the next message. Open a report from a message, then go Back. The same row should be open at the same scroll position.
-- In Admin, label photo visibility and test visits in words. Keep **Export CSV** on Reports and Feedback.
+- For a past day whose only count awaits review, show a clock in the chart instead of a zero. Label the report **Awaiting review**.
+- In Admin, label photo visibility, test visits, excluded reports and counts awaiting approval in words. Before an action changes what the public sees, state its effect beside the button and ask for a name and reason. Keep **Export CSV** on Reports and Feedback.
 - In Activity, check all three periods on a narrow phone. Show the counts alongside the bars. Use the same scale for every stage and distinguish visits with a save from total reports.
 - Keep the organizer dashboard wider on desktop. Check the 24-hour coverage view, report drill-down, inbox actions, and expandable health groups. Keep any horizontal scrolling inside the table or chart.
 - Use the same park illustration for Admin. Keep the summit and dogs visible on desktop. Keep all private content behind organizer sign-in.

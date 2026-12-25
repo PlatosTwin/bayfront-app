@@ -3,14 +3,14 @@ import { historyRefreshKey, trackAction } from "@/lib/browser-visit";
 import { reportClientIssue } from "@/lib/client-errors";
 import type { Counts } from "@/lib/counter";
 import { fmtDate, plural, shortDate } from "@/lib/format";
-import { addDays, parkToday, trimLeadingEmptyDays, visitDuration } from "@/lib/park";
+import { addDays, LIMITS, parkToday, trimLeadingEmptyDays, visitDuration } from "@/lib/park";
 import { fmtRange, minutes } from "@/lib/visit-time";
 import { FeedbackDialog, type ReviewTarget } from "./feedback";
 import { Icon } from "./icons";
 import { Loading } from "./loading-card";
 import { PhotoGrid } from "./visit-photos";
 
-type Entry = { reportId: string; start: string; end: string; hasLocation: boolean; photos: string[]; qualityFlagged: boolean } & Partial<Counts>;
+type Entry = { reportId: string; start: string; end: string; hasLocation: boolean; photos: string[]; qualityFlagged: boolean; awaitingReview?: boolean } & Partial<Counts>;
 type Day = { date: string; reports: number; peakPeople?: number; peakPeopleWithDogs?: number; peakDogs?: number; entries: Entry[] };
 export type DaysResponse = { today: string; from: string; days: Day[] };
 
@@ -164,7 +164,8 @@ function Chart({ data, retry, metric, setMetric, selected, select }: {
   const reports = dates.reduce((sum, d) => sum + (byDate.get(d)?.reports ?? 0), 0);
   const active = byDate.get(preview ?? selected ?? "");
   const activeCount = active?.[metric];
-  const peak = activeCount == null ? undefined : active?.entries.find(entry => entry[metrics[metric].field] === activeCount);
+  const peak = activeCount == null ? undefined : active?.entries.find(entry =>
+    !entry.awaitingReview && entry[metrics[metric].field] === activeCount);
 
   return (
     <section className="card chart-card">
@@ -201,7 +202,9 @@ function Chart({ data, retry, metric, setMetric, selected, select }: {
             {dates.map(date => {
               const day = byDate.get(date);
               const count = day?.[metric];
-              const label = !day ? "No reports" : count == null
+              // A past day has no high while its only counts await review.
+              const waiting = day && count == null && date !== data.today;
+              const label = !day ? "No reports" : waiting ? `${plural(day.reports, "report")}, awaiting review` : count == null
                 ? `${plural(day.reports, "report")} submitted, counts after midnight Pacific time`
                 : `${peakLabel(count, metric)}, ${plural(day.reports, "report")}`;
               return (
@@ -220,7 +223,7 @@ function Chart({ data, retry, metric, setMetric, selected, select }: {
                     }}>
                     <span className="sr-only">{shortDate(date)}, {label}</span>
                     {day && count == null ? (
-                      <span className="chart-submitted"><Icon name="check" size={14} /></span>
+                      <span className="chart-submitted"><Icon name={waiting ? "clock" : "check"} size={14} /></span>
                     ) : (
                       <span className="bar" aria-hidden="true" style={{ height: `${100 * (count ?? 0) / max}%` }}>
                         <span>{count}</span>
@@ -235,7 +238,7 @@ function Chart({ data, retry, metric, setMetric, selected, select }: {
         </div>
       ) : <p className="no-reports">No reports in the past 14 days.</p>}
       <div className="chart-caption">
-        <Icon name={!active ? "calendar" : !peak ? "check" : metrics[metric].icon} size={23} />
+        <Icon name={!active ? "calendar" : !peak ? active.date === data.today ? "check" : "clock" : metrics[metric].icon} size={23} />
         <div role="status" aria-atomic="true">
           <strong>
             {active ? fmtDate(active.date, { weekday: "short", month: "short", day: "numeric" })
@@ -244,7 +247,7 @@ function Chart({ data, retry, metric, setMetric, selected, select }: {
           </strong>
           {peak && activeCount != null ? (
             <span>{peakLabel(activeCount, metric)} · {fmtRange(peak.start, peak.end)}</span>
-          ) : active ? <span>Counts appear after midnight.</span>
+          ) : active ? <span>{active.date === data.today ? "Counts appear after midnight." : "Awaiting organizer review."}</span>
             : reports ? <span>Select a day to see its reports.</span> : null}
         </div>
         {selected && <button type="button" onClick={() => {
@@ -267,7 +270,8 @@ function Chart({ data, retry, metric, setMetric, selected, select }: {
         <p>Each bar shows the highest count in one report for the group you chose. Longer visits can capture more people.
           People with dogs are included in the people count.</p>
         <p>Visits can overlap, so adding reports can count someone twice. A blank day means no reports.
-          A zero means someone counted none. Flagged reports still count.</p>
+          A zero means someone counted none. Flagged reports still count. Counts over {LIMITS.largeCount}
+          are left out until an organizer reviews them.</p>
       </details>
     </section>
   );
@@ -414,6 +418,7 @@ function DayCard({ day, today, metric, selected, openReview }: {
                       <span><b>{entry.people}</b> {entry.people === 1 ? "person" : "people"}</span>
                       <span><b>{entry.peopleWithDogs}</b> with dogs</span>
                       <span><b>{entry.dogs}</b> {entry.dogs === 1 ? "dog" : "dogs"}</span>
+                      {entry.awaitingReview && <span>Awaiting review</span>}
                     </div>
                   )}
                   <ReportHint tipId={`review-tip-${entry.reportId}`} review={() => openReview({

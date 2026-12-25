@@ -1,7 +1,8 @@
 import { after } from "next/server";
 import { alertFeedback } from "@/lib/alerts";
-import { db, FINAL_ENTRIES, IS_TEST_VISIT } from "@/lib/db";
+import { db, IS_TEST_VISIT, PUBLIC_ENTRIES } from "@/lib/db";
 import { checkBrowser } from "@/lib/bots";
+import { reserve } from "@/lib/limits";
 import { recordAfter } from "@/lib/monitor";
 import { FEEDBACK_TYPES, LIMITS, parkToday, REVIEW_REQUEST, TEST_VISIT_MARKER } from "@/lib/park";
 import { boundedPayload, ipHashFor, isJson } from "@/lib/submission";
@@ -40,24 +41,23 @@ export async function POST(req: Request) {
 
   const q = await db();
   const hash = ipHashFor(req);
+  if (hash && !await reserve(q, "feedback:" + hash, { max: LIMITS.feedbackPerIpPerHour, seconds: 3600 }))
+    return bad("Too many messages in the past hour. Please try again later.", 429);
   const [result] = await q(
     `with target as (
-       select id from ${FINAL_ENTRIES}
+       select id from ${PUBLIC_ENTRIES}
        where public_report_id = $7::uuid and visit_date <= $8::date and not (${IS_TEST_VISIT})
      ), saved as (
        insert into feedback (category, message, email, ip_hash, site_visit_id, report_entry_id)
        select $2, $3, $4, $5::text, $6::uuid, (select id from target)
-       where ($7::uuid is null or exists (select 1 from target))
-         and ($5::text is null or (select count(*) from feedback
-           where ip_hash = $5 and created_at > now() - interval '1 hour') < 10)
+       where $7::uuid is null or exists (select 1 from target)
        returning id
      )
-     select exists (select 1 from target) as found, (select id::text from saved) as saved`,
+     select id::text as saved from saved`,
     [TEST_VISIT_MARKER, category, message, email || null, hash, visitInfo(body.visit)?.id ?? null,
       reportId ?? null, parkToday()],
   );
-  if (reviewing && !result.found) return bad("This report is no longer available.", 404);
-  if (!result.saved) return bad("Too many messages in the past hour. Please try again later.", 429);
+  if (!result) return bad("This report is no longer available.", 404);
   after(() => alertFeedback(String(result.saved), category, message, !!email));
   return Response.json({ ok: true }, { status: 201 });
 }

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { Icon } from "../icons";
 import { PhotoGrid } from "../visit-photos";
 import { INBOX_CATEGORIES } from "@/lib/park";
@@ -7,7 +8,7 @@ import { fmtRange } from "@/lib/visit-time";
 import { FLAG_LABELS, type ReportEdit } from "@/lib/report-fields";
 import { Pages, parkFormat, parkTimestamp } from "./charts";
 import { sendAdmin } from "./send";
-import { EditHistory, ReportEditor } from "./report-editor";
+import { EditHistory, ReportEditor, StatusForm, statusLabel, type StatusChange } from "./report-editor";
 import { RecordId } from "./record-id";
 import { RecordList, RecordRow } from "./record-list";
 import { adminRequest, views, type Load, type Open, type Target } from "./target";
@@ -17,19 +18,24 @@ export type Report = {
   people: number; people_with_dogs: number; dogs: number; photos: number; shared: number;
   name: string | null; email: string | null; phone: string | null; notes: string | null;
   flags: string[]; quality_flagged: boolean; distance_m: number | null; is_test: boolean;
+  excluded: boolean; held: boolean;
   revision: number; edits: ReportEdit[];
 };
 export type Message = {
   id: string; category: string; created_at: string; email: string | null; message: string;
   is_read: boolean; resolved: boolean; archived: boolean; report_entry_id: string | null;
 };
+const isHeld = (r: Report) => r.held && !r.excluded;
+
 export function ReportCard({ report: r, feedback, matching = [], open, refresh }: {
   report: Report; feedback?: string; matching?: string[]; open: Open; refresh: () => void;
 }) {
   const flagged = r.quality_flagged;
   const [editing, setEditing] = useState(false);
   const [saved, setSaved] = useState("");
+  const [changing, setChanging] = useState<StatusChange | null>(null);
   const editButton = useRef<HTMLButtonElement>(null);
+  const actions = useRef<HTMLDivElement>(null);
   const returnFocus = useRef(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
@@ -46,6 +52,19 @@ export function ReportCard({ report: r, feedback, matching = [], open, refresh }
     setSaved(message);
     setEditing(false);
   }
+
+  function closeStatus(message = "") {
+    const from = changing;
+    flushSync(() => { setChanging(null); setSaved(message); });
+    // A saved change can remove the button that started it.
+    (message ? editButton.current : actions.current?.querySelector<HTMLElement>(`[data-change=${from}]`))?.focus();
+  }
+
+  const statusChanges: StatusChange[] = r.is_test ? [] : [
+    ...(r.held && !r.excluded ? ["approve_count" as const] : []),
+    ...(r.shared > 0 ? ["hide_photos" as const] : []),
+    r.excluded ? "restore" : "exclude",
+  ];
 
   async function changeFlag() {
     if (busy) return;
@@ -71,7 +90,9 @@ export function ReportCard({ report: r, feedback, matching = [], open, refresh }
       <header>
         <h2>{fullDate(r.visit_date)}
           {r.is_test && <span className="test-label">Test data</span>}
-          {r.edits.length > 0 && <span className="edited-label">Edited</span>}
+          {r.excluded && <span className="test-label">Excluded</span>}
+          {isHeld(r) && <span className="test-label">Awaiting approval</span>}
+          {r.revision > 0 && <span className="edited-label">Edited</span>}
         </h2>
         <span>{fmtRange(r.start_time, r.end_time)}</span>
       </header>
@@ -116,12 +137,16 @@ export function ReportCard({ report: r, feedback, matching = [], open, refresh }
       </details>}
       {editing && <ReportEditor report={r} feedback={feedback} onClose={() => closeEditor()} onConflict={refresh}
         onSaved={() => { closeEditor("Changes saved"); refresh(); }} />}
-      <div className="record-actions">
-        {!editing && <button type="button" className="text-action" ref={editButton}
+      {changing && <StatusForm key={changing} id={r.id} change={changing} feedback={feedback} onClose={() => closeStatus()}
+        onSaved={message => { closeStatus(message); refresh(); }} />}
+      <div className="record-actions" ref={actions}>
+        {!editing && !changing && <button type="button" className="text-action" ref={editButton}
           aria-label={`Edit report #${r.id}`} onClick={() => { setSaved(""); setEditing(true); }}>
           Edit report
         </button>}
         <span role="status" className="edit-status">{saved}</span>
+        {!editing && !changing && statusChanges.map(change => <button type="button" className="text-action" key={change}
+          data-change={change} onClick={() => { setSaved(""); setChanging(change); }}>{statusLabel(change)}</button>)}
         <button type="button" className="text-action" aria-disabled={busy} aria-busy={busy} onClick={changeFlag}>
           <Icon name={flagged ? "flagFilled" : "flag"} size={17} />
           {flagged ? "Remove quality flag" : "Flag for questionable data quality"}
@@ -207,7 +232,8 @@ export function ReportRows({ label, rows, request, matching, open, refresh }: {
         <span>{r.photos > 0 && <>{r.photos}<span className="sr-only"> photos</span></>}</span>
         <Chips items={[r.is_test && "Test data", ...r.flags.map(f => FLAG_LABELS[f] ?? f),
           same.length > 0 && `Same as ${same.map(id => "#" + id).join(", ")}`,
-          r.quality_flagged && "Flagged", r.edits.length > 0 && "Edited"]} />
+          r.excluded && "Excluded", isHeld(r) && "Awaiting approval",
+          r.quality_flagged && "Flagged", r.revision > 0 && "Edited"]} />
       </>}>
         <ReportCard report={r} matching={same} open={open} refresh={refresh} />
       </RecordRow>;
@@ -285,7 +311,8 @@ function FeedbackRows({ rows, archived, request, open, refresh }: {
 type Choice = [value: string, label: string];
 const reportTypes: Choice[] = [["all", "All report types"], ["public", "Public reports"], ["test", "Test reports"]];
 const reportFlags: Choice[] = [["all", "Any flag status"], ["flagged", "Flagged by an organizer"],
-  ["unflagged", "Not flagged by an organizer"], ["automatic", "Any automatic flag"],
+  ["unflagged", "Not flagged by an organizer"], ["excluded", "Excluded from public results"],
+  ["held", "Large count awaiting approval"], ["automatic", "Any automatic flag"],
   ...Object.entries(FLAG_LABELS)];
 const attached: Choice[] = [["all", "Any details"], ["photos", "With photos"], ["notes", "With notes"],
   ["contact", "With contact details"], ["edited", "Edited"]];
