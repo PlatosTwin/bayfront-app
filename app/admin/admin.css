@@ -235,6 +235,41 @@
 .record-tools { margin: -5px 0 10px; font-size: var(--text-14); }
 .record-tools a { margin-left: auto; }
 .record-actions { border-top: 1px solid var(--line); margin-bottom: -7px; padding-top: 8px; gap: 22px; }
+.record header .edited-label {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 2px 8px;
+  vertical-align: middle;
+  border-radius: 12px;
+  font-size: var(--text-12);
+  letter-spacing: 0;
+  background: var(--tint);
+  color: var(--green);
+}
+.edit-history { margin: 0; padding: 0 0 12px; list-style: none; color: var(--muted); font-size: var(--text-14); }
+.edit-history > li + li { border-top: 1px solid var(--line); margin-top: 10px; padding-top: 10px; }
+.edit-history ul { margin: 4px 0 0; padding-left: 18px; white-space: pre-wrap; }
+.report-editor { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; border-top: 1px solid var(--line); padding-top: 14px; }
+.editor-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11em), 1fr)); gap: 10px; align-items: end; }
+.report-editor :is(input, textarea) {
+  width: 100%;
+  min-width: 0;
+  height: max(46px, 1.8em);
+  padding: 0 12px;
+  border: 1px solid var(--control-edge);
+  border-radius: 10px;
+  background: #fcfdfb;
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--text-16);
+  font-weight: 400;
+}
+.report-editor textarea { height: auto; padding-block: 10px; resize: vertical; }
+.editor-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 18px; }
+.editor-actions .btn { width: auto; padding-inline: 22px; }
+.editor-actions .text-action, .record-actions .text-action { min-height: 44px; }
+.edit-status { color: var(--green); font-size: var(--text-14); font-weight: 600; }
+.edit-status:empty { position: absolute; }
 .feedback-card[data-unread=true] { border-left: 4px solid var(--green); }
 .feedback-card mark { background: var(--tint); color: var(--green); font-size: var(--text-12); padding: 3px 8px; border-radius: 10px; margin-left: 9px; letter-spacing: 0; }
 .feedback-card mark.resolved { color: var(--muted); background: var(--ground); }

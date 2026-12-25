@@ -63,6 +63,18 @@ const SCHEMA = [
       add column if not exists resolved boolean not null default false,
       add column if not exists site_visit_id uuid,
       add column if not exists report_entry_id bigint references entries(id) on delete set null`,
+  `alter table feedback add column if not exists archived boolean not null default false`,
+  // Organizer corrections. The revision stops one edit from silently replacing another.
+  `alter table entries add column if not exists revision integer not null default 0`,
+  `create table if not exists entry_edits (
+    id bigserial primary key,
+    entry_id bigint not null references entries(id) on delete cascade,
+    edited_at timestamptz not null default now(),
+    editor text not null,
+    reason text not null,
+    changes jsonb not null
+  )`,
+  `create index if not exists entry_edits_entry on entry_edits (entry_id, id)`,
   `create index if not exists entries_ip_created on entries (ip_hash, created_at)`,
   `create table if not exists site_visits (
     id uuid primary key,

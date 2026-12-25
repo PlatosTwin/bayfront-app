@@ -7,7 +7,7 @@ import { recordVisit, visitInfo } from "@/lib/traffic";
 import { createHash, randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import { db, type Query } from "@/lib/db";
-import { LIMITS, PARK, TEST_VISIT_MARKER, VISIT_AGE_MESSAGE, distanceM, parkToday, visitCheck } from "@/lib/park";
+import { LIMITS, PARK, TEST_VISIT_MARKER, VISIT_AGE_MESSAGE, countError, distanceM, parkToday, reviewFlags, visitCheck } from "@/lib/park";
 
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -126,17 +126,8 @@ export async function POST(req: Request) {
   const people = int(body.people);
   const withDogs = int(body.peopleWithDogs);
   const dogs = int(body.dogs);
-  for (const n of [people, withDogs, dogs]) {
-    if (!Number.isInteger(n) || n < 0 || n > LIMITS.maxCount)
-      return bad(`Counts must be whole numbers from 0 to ${LIMITS.maxCount}.`);
-  }
-  if (people < 1) return bad("Count at least one person.");
-  if (withDogs > people)
-    return bad("People with dogs can't be more than the total number of people.");
-  if (dogs > 0 && withDogs === 0)
-    return bad("Count at least one person with a dog first.");
-  if (withDogs > 0 && dogs === 0)
-    return bad("Count at least one dog, or set People with dogs to 0.");
+  const invalid = countError(people, withDogs, dogs);
+  if (invalid) return bad(invalid);
 
   const notes = text(body.notes, LIMITS.notes);
   // Never truncate a test marker and accidentally publish a visit.
@@ -166,11 +157,7 @@ export async function POST(req: Request) {
     }
   }
 
-  // Quality flags for later review. They never block a report.
-  const flags: string[] = [];
-  if (distance !== null && distance > PARK.radiusM) flags.push("outside_park");
-  if (start < "05:00" || end > "22:00") flags.push("odd_hour");
-  if (people > LIMITS.largeCount || dogs > LIMITS.largeCount) flags.push("large_count");
+  const flags = reviewFlags({ start, end, people, dogs, distance });
 
   const ipHash = ipHashFor(req);
   const ua = req.headers.get("user-agent")?.slice(0, 300) ?? null;

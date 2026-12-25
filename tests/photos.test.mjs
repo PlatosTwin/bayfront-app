@@ -587,6 +587,87 @@ test("feedback status changes require a same-origin organizer and respect inbox 
   await auth("DELETE", null, cookie);
 });
 
+test("organizers can archive and restore feedback without losing it", async () => {
+  const login = await auth("POST", password);
+  const cookie = login.headers.get("set-cookie").split(";")[0];
+  const url = origin + "/api/admin";
+  const inbox = async filter => (await fetch(url + "?view=feedback&" + filter, { headers: { cookie } })).json();
+  const patch = (id, action) => fetch(url, {
+    method: "PATCH", headers: { cookie, origin, "content-type": "application/json" },
+    body: JSON.stringify({ id, action }),
+  });
+  const before = await inbox("status=all");
+  const message = before.rows.find(row => !row.is_read);
+  assert.equal((await patch(message.id, "archive")).status, 200);
+  const after = await inbox("status=all");
+  assert.equal(after.matches, before.matches - 1);
+  assert.equal(after.totals.feedback, before.totals.feedback - 1);
+  assert.equal(after.totals.archived, before.totals.archived + 1);
+  assert.equal(after.totals.unread, before.totals.unread - 1);
+  for (const status of ["unread", "open", "resolved"])
+    assert.ok((await inbox("status=" + status)).rows.every(row => row.id !== message.id));
+  assert.equal((await inbox("status=archived")).rows[0].id, message.id);
+  const csv = await (await fetch(origin + "/api/export?type=feedback", { headers })).text();
+  assert.ok(csv.split("\n").some(line => line.startsWith(`"${message.id}",`) && line.endsWith(',"true"')));
+  assert.equal((await patch(message.id, "unarchive")).status, 200);
+  assert.equal((await inbox("status=all")).matches, before.matches);
+  await auth("DELETE", null, cookie);
+});
+
+eveningTest("report edits are validated, audited, and reflected in public data", async () => {
+  const login = await auth("POST", password);
+  const cookie = login.headers.get("set-cookie").split(";")[0];
+  const url = origin + "/api/admin";
+  const q = await globalThis.__bayfrontDb;
+  // An old, overlong visit like the ones organizers need to correct.
+  const [{ id }] = await q(`insert into entries (visit_date, start_time, end_time, people, people_with_dogs, dogs, flags)
+    values ($1::date - 5, '09:00', '17:00', 3, 1, 1, '{}') returning id::text`, [date]);
+  const report = async () => (await (await fetch(url + "?view=reports&id=" + id, { headers: { cookie } })).json()).rows[0];
+  const original = await report();
+  assert.deepEqual([original.revision, original.edits], [0, []]);
+  const fields = changes => ({
+    visit_date: original.visit_date, start_time: "09:00", end_time: "17:00", people: 3, people_with_dogs: 1, dogs: 1,
+    notes: "", name: "", email: "", phone: "", ...changes,
+  });
+  const edit = (changes, extra = {}, session = cookie, site = origin) => fetch(url, {
+    method: "PATCH", headers: { cookie: session, origin: site, "content-type": "application/json" },
+    body: JSON.stringify({
+      action: "edit_report", id, revision: 0, editor: "Organizer", reason: "Visitor asked", fields: fields(changes), ...extra,
+    }),
+  });
+  assert.equal((await edit({ end_time: "10:00" }, {}, "")).status, 401);
+  assert.equal((await edit({ end_time: "10:00" }, {}, cookie, "https://elsewhere.invalid")).status, 403);
+  for (const [changes, extra] of [
+    [{}], [{ end_time: "10:00" }, { reason: " " }], [{ end_time: "10:00" }, { editor: "" }],
+    [{ end_time: "12:00" }], [{ end_time: "08:00" }], [{ visit_date: "2999-01-01" }], [{ people: 0 }],
+    [{ people: "4" }], [{ email: "nope" }], [{ notes: "##314##" }],
+  ]) assert.equal((await edit(changes, extra)).status, 400, JSON.stringify([changes, extra]));
+  assert.equal((await edit({ end_time: "10:00" }, { id: "999999" })).status, 404);
+  assert.deepEqual(await report(), original);
+
+  // Counts on an overlong visit can change without first fixing its times.
+  assert.equal((await edit({ people: 4 })).status, 200);
+  assert.equal((await edit({ people: 5 })).status, 409);
+  const long = "a".repeat(1000);
+  assert.equal((await edit({ people: 4, end_time: "10:00", notes: long }, { revision: 1, reason: "Only 1 hour" })).status, 200);
+  const updated = await report();
+  assert.equal(updated.revision, 2);
+  assert.equal(updated.end_time, "10:00");
+  assert.deepEqual(updated.edits.map(e => [e.editor, e.reason]), [["Organizer", "Only 1 hour"], ["Organizer", "Visitor asked"]]);
+  assert.deepEqual(updated.edits[0].changes, { end_time: ["17:00", "10:00"], notes: [null, long] });
+  assert.deepEqual(updated.edits[1].changes, { people: [3, 4] });
+
+  const day = (await history()).days.find(d => d.date === original.visit_date);
+  assert.ok(day.entries.some(e => e.end === "10:00" && e.people === 4));
+  assert.doesNotMatch(JSON.stringify(await history()), /Only 1 hour|Organizer/);
+
+  assert.equal((await edit({ start_time: "04:00", end_time: "05:00", people: 4, notes: long }, { revision: 2 })).status, 200);
+  assert.deepEqual((await report()).flags, ["odd_hour"]);
+  // Later tests count the fixtures they created.
+  await q("delete from entries where id = $1", [id]);
+  await auth("DELETE", null, cookie);
+});
+
 test("health accepts only fixed client categories and groups events without private details", async () => {
   const phone = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Version/17.0 Mobile/15E148 Safari/604.1";
   const post = (body, site = origin, path = "diagnostics") => fetch(origin + "/api/" + path, {

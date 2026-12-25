@@ -11,6 +11,8 @@ import { OverviewPanel, CoveragePanel, QualityPanel } from "./observations";
 import type { ActionRow } from "@/lib/actions";
 import { Activity, type Traffic } from "./activity";
 import { HealthPanel, type Health } from "./health";
+import { EditHistory, ReportEditor } from "./report-editor";
+import type { ReportEdit } from "@/lib/report-fields";
 
 const views = { overview: "Overview", reports: "Reports", coverage: "Coverage", quality: "Data quality",
   activity: "Activity", feedback: "Feedback", health: "System health" };
@@ -23,14 +25,15 @@ type Report = {
   people: number; people_with_dogs: number; dogs: number; photos: number; shared: number;
   name: string | null; email: string | null; phone: string | null; notes: string | null;
   flags: string[]; quality_flagged: boolean; distance_m: number | null; is_test: boolean;
+  revision: number; edits: ReportEdit[];
 };
 type Message = {
   id: string; category: string; created_at: string; email: string | null; message: string;
-  is_read: boolean; resolved: boolean; report_entry_id: string | null;
+  is_read: boolean; resolved: boolean; archived: boolean; report_entry_id: string | null;
 };
 type Records = {
   access: "granted"; seconds: number; today: string; recentErrors: boolean;
-  totals: Record<"reports" | "feedback" | "tests" | "unread" | "unresolved", number>;
+  totals: Record<"reports" | "feedback" | "archived" | "tests" | "unread" | "unresolved", number>;
 } & (
   | { view: "overview"; summary: Overview }
   | { view: "coverage"; summary: Coverage }
@@ -89,11 +92,29 @@ function SignIn({ onLogin }: { onLogin: () => void }) {
   );
 }
 
-function ReportCard({ report: r, onFlagChange }: { report: Report; onFlagChange: () => void }) {
+function ReportCard({ report: r, onFlagChange, refresh }: {
+  report: Report; onFlagChange: () => void; refresh: () => void;
+}) {
   const [flagged, setFlagged] = useState(r.quality_flagged);
+  const [editing, setEditing] = useState(false);
+  const [saved, setSaved] = useState("");
+  const editButton = useRef<HTMLButtonElement>(null);
+  const returnFocus = useRef(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
   const contact = [r.name, r.email, r.phone].filter(Boolean);
+
+  useEffect(() => {
+    if (editing || !returnFocus.current) return;
+    returnFocus.current = false;
+    editButton.current?.focus();
+  }, [editing]);
+
+  function closeEditor(message = "") {
+    returnFocus.current = true;
+    setSaved(message);
+    setEditing(false);
+  }
 
   async function changeFlag() {
     if (busy) return;
@@ -123,6 +144,7 @@ function ReportCard({ report: r, onFlagChange }: { report: Report; onFlagChange:
       <header>
         <h2>{parkDate.format(new Date(`${r.visit_date}T12:00:00Z`))}
           {r.is_test && <span className="test-label">Test data</span>}
+          {r.edits.length > 0 && <span className="edited-label">Edited</span>}
         </h2>
         <span>{time(r.start_time)} – {time(r.end_time)}</span>
       </header>
@@ -150,7 +172,18 @@ function ReportCard({ report: r, onFlagChange }: { report: Report; onFlagChange:
         {r.distance_m !== null && <p>{r.distance_m.toLocaleString("en-US")} m from park center</p>}
         {r.flags.length > 0 && <p>Review · {r.flags.map(f => f.replaceAll("_", " ")).join(", ")}</p>}
       </details>
+      {r.edits.length > 0 && <details>
+        <summary>Edit history ({r.edits.length})<Icon name="down" size={17} /></summary>
+        <EditHistory edits={r.edits} />
+      </details>}
+      {editing && <ReportEditor report={r} onClose={() => closeEditor()} onConflict={refresh}
+        onSaved={() => { closeEditor("Changes saved"); refresh(); }} />}
       <div className="record-actions">
+        {!editing && <button type="button" className="text-action" ref={editButton}
+          aria-label={`Edit report #${r.id}`} onClick={() => { setSaved(""); setEditing(true); }}>
+          Edit report
+        </button>}
+        <span role="status" className="edit-status">{saved}</span>
         <button type="button" className="text-action" aria-disabled={busy} aria-busy={busy} onClick={changeFlag}>
           <Icon name={flagged ? "flagFilled" : "flag"} size={17} />
           {flagged ? "Remove quality flag" : "Flag for questionable data quality"}
@@ -204,6 +237,9 @@ function FeedbackCard({ message: m, refresh, open }: { message: Message; refresh
         <button className="text-action" aria-disabled={busy} onClick={() => change(m.resolved ? "reopen" : "resolve")}>
           {m.resolved ? "Reopen" : "Resolve"}
         </button>
+        <button className="text-action" aria-disabled={busy} onClick={() => change(m.archived ? "unarchive" : "archive")}>
+          {m.archived ? "Unarchive" : "Archive"}
+        </button>
       </div>
       {problem && <p role="alert" className="error">{problem}</p>}
     </article>
@@ -254,13 +290,15 @@ function RecordsList({ data, load, back, request, onFlagChange, open }: {
             onChange={e => load({ ...target, status: e.target.value }, true)}>
             <option value="all">All messages</option><option value="unread">Unread</option>
             <option value="open">Unresolved</option><option value="resolved">Resolved</option>
+            <option value="archived">Archived</option>
           </select>
           <select aria-label="Message category" className="admin-select" value={data.category}
             onChange={e => load({ ...target, category: e.target.value }, true)}>
             <option value="">All categories</option>
             {INBOX_CATEGORIES.map(type => <option key={type}>{type}</option>)}
           </select>
-          <span role="status">{data.matches} of {totals.feedback}<span className="sr-only"> messages</span></span>
+          <span role="status">{data.matches} of {data.status === "archived" ? totals.archived : totals.feedback}
+            <span className="sr-only"> messages</span></span>
         </div>}
       <a href={reports ? "/api/export" : "/api/export?type=feedback"} download
         aria-label={reports ? "Export all CSV reports" : "Export all CSV feedback"}>
@@ -268,7 +306,8 @@ function RecordsList({ data, load, back, request, onFlagChange, open }: {
       </a>
     </div>
     <div className="stack">
-      {reports ? data.rows.map(r => <ReportCard report={r} key={r.id} onFlagChange={onFlagChange} />)
+      {reports ? data.rows.map(r => <ReportCard report={r} key={r.id} onFlagChange={onFlagChange}
+        refresh={() => load(data.id ? { view, id: data.id } : { ...target, page }, true)} />)
         : data.rows.map(m => <FeedbackCard message={m} key={m.id} open={open} refresh={() => load({ ...target, page }, true)} />)}
       {data.rows.length === 0 && (
         <div className="card record-empty">
@@ -276,7 +315,9 @@ function RecordsList({ data, load, back, request, onFlagChange, open }: {
           <h2>{reports ? data.id ? "Report unavailable" : reportTotal ? "No matching reports" : "No reports yet" : "No messages here"}</h2>
           <p className="hint">{reports ? data.id ? "This report could not be found."
             : reportTotal ? "Try changing the report filters." : "Visits will appear here when someone saves a count."
-            : totals.feedback ? "Choose another status or category." : "New messages will appear here."}</p>
+            : data.status === "archived" ? "Archived messages appear here."
+            : totals.feedback ? "Choose another status or category."
+            : totals.archived ? "Choose Archived to see older messages." : "New messages will appear here."}</p>
         </div>
       )}
     </div>

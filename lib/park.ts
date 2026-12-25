@@ -95,12 +95,13 @@ type VisitCheck =
   | { duration: number; error?: undefined; field?: undefined }
   | { duration: number; error: string; field: "date" | "start" | "end" };
 
-export function visitCheck(date: string, start: string, end: string, now: Date): VisitCheck {
+// Organizers can correct older visits, so they skip the 48-hour logging window.
+export function visitCheck(date: string, start: string, end: string, now: Date, recentOnly = true): VisitCheck {
   if (date > parkToday(now)) return { duration: 0, field: "date", error: "The date can’t be in the future." };
-  if (date < oldestVisitDate(now)) return { duration: 0, field: "date", error: VISIT_AGE_MESSAGE };
+  if (recentOnly && date < oldestVisitDate(now)) return { duration: 0, field: "date", error: VISIT_AGE_MESSAGE };
   const from = parkTimestamp(date, start);
   if (!Number.isFinite(from)) return { duration: 0, field: "start", error: INVALID_START_MESSAGE };
-  if (from < now.getTime() - VISIT_AGE_MS) return { duration: 0, field: "start", error: VISIT_AGE_MESSAGE };
+  if (recentOnly && from < now.getTime() - VISIT_AGE_MS) return { duration: 0, field: "start", error: VISIT_AGE_MESSAGE };
   if (from > now.getTime()) return { duration: 0, field: "start", error: "The start time can’t be in the future." };
   const to = parkTimestamp(date, end);
   if (!Number.isFinite(to))
@@ -110,6 +111,27 @@ export function visitCheck(date: string, start: string, end: string, now: Date):
   const duration = (to - from) / 60_000;
   if (duration > LIMITS.maxMinutes) return { duration, field: "end", error: "A visit can last at most 2 hours." };
   return { duration };
+}
+
+export function countError(people: number, withDogs: number, dogs: number) {
+  for (const n of [people, withDogs, dogs]) {
+    if (!Number.isInteger(n) || n < 0 || n > LIMITS.maxCount)
+      return `Counts must be whole numbers from 0 to ${LIMITS.maxCount}.`;
+  }
+  if (people < 1) return "Count at least one person.";
+  if (withDogs > people) return "People with dogs can't be more than the total number of people.";
+  if (dogs > 0 && withDogs === 0) return "Count at least one person with a dog first.";
+  if (withDogs > 0 && dogs === 0) return "Count at least one dog, or set People with dogs to 0.";
+  return null;
+}
+
+// Quality flags for later review. They never block a report.
+export function reviewFlags(visit: { start: string; end: string; people: number; dogs: number; distance: number | null }) {
+  const flags: string[] = [];
+  if (visit.distance !== null && visit.distance > PARK.radiusM) flags.push("outside_park");
+  if (visit.start < "05:00" || visit.end > "22:00") flags.push("odd_hour");
+  if (visit.people > LIMITS.largeCount || visit.dogs > LIMITS.largeCount) flags.push("large_count");
+  return flags;
 }
 
 export function visitWarnings(duration: number, people: number, dogs: number) {

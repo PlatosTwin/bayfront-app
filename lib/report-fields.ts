@@ -1,0 +1,15 @@
+// The report fields an organizer can correct, shared by the editor and the server.
+export const EDIT_FIELDS = [
+  "visit_date", "start_time", "end_time", "people", "people_with_dogs", "dogs", "notes", "name", "email", "phone",
+] as const;
+export type EditField = typeof EDIT_FIELDS[number];
+
+export const FIELD_LABELS: Record<EditField, string> = {
+  visit_date: "Date", start_time: "Start time", end_time: "End time", people: "Total people",
+  people_with_dogs: "People with dogs", dogs: "Dogs", notes: "Visit notes", name: "Name", email: "Email", phone: "Phone",
+};
+
+export type ReportEdit = {
+  at: string; editor: string; reason: string;
+  changes: Partial<Record<EditField, [string | number | null, string | number | null]>>;
+};

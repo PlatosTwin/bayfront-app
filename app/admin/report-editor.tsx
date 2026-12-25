@@ -1,0 +1,123 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { LIMITS } from "@/lib/park";
+import { EDIT_FIELDS, FIELD_LABELS, type EditField, type ReportEdit } from "@/lib/report-fields";
+import { fmtTime } from "@/lib/visit-time";
+import { parkDate, parkTimestamp } from "./charts";
+
+export type Editable = Record<EditField, string | number | null> & { id: string; revision: number };
+
+const EDITOR_KEY = "organizer-editor-name";
+
+function savedName() {
+  try { return localStorage.getItem(EDITOR_KEY) ?? ""; } catch { return ""; }
+}
+
+export function ReportEditor({ report, onClose, onSaved, onConflict }: {
+  report: Editable; onClose: () => void; onSaved: () => void; onConflict: () => void;
+}) {
+  // Keep the revision the form started from, even if the card refreshes behind it.
+  const [initial] = useState(report);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState("");
+  const first = useRef<HTMLInputElement>(null);
+  useEffect(() => first.current?.focus(), []);
+
+  async function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy) return;
+    const data = new FormData(event.currentTarget);
+    const text = (key: string) => String(data.get(key) ?? "");
+    const fields = Object.fromEntries(EDIT_FIELDS.map(key => [key,
+      typeof initial[key] === "number" ? Number(text(key)) : text(key)]));
+    setBusy(true);
+    setProblem("");
+    try {
+      const res = await fetch("/api/admin", {
+        method: "PATCH", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "edit_report", id: initial.id, revision: initial.revision, fields,
+          editor: text("editor"), reason: text("reason"),
+        }),
+      });
+      if (res.ok) {
+        try { localStorage.setItem(EDITOR_KEY, text("editor").trim()); } catch { /* Storage disabled. */ }
+        return onSaved();
+      }
+      if (res.status === 401) setProblem("Sign in again to edit this report.");
+      else setProblem((await res.json()).error ?? "Couldn’t save the changes. Please try again.");
+      if (res.status === 409) onConflict();
+    } catch {
+      setProblem("Couldn’t save the changes. Please try again.");
+    }
+    setBusy(false);
+  }
+
+  const input = (key: EditField, props: React.InputHTMLAttributes<HTMLInputElement>) =>
+    <label className="field">{FIELD_LABELS[key]}
+      <input name={key} defaultValue={initial[key] ?? ""} {...props} />
+    </label>;
+  const count = { type: "number", inputMode: "numeric", min: 0, max: LIMITS.maxCount, required: true } as const;
+
+  return (
+    <form className="report-editor" aria-label={`Edit report #${initial.id}`} onSubmit={submit}
+      onKeyDown={e => { if (e.key === "Escape" && !e.defaultPrevented && !busy) onClose(); }}>
+      <div className="editor-row">
+        {input("visit_date", { type: "date", required: true, ref: first } as React.InputHTMLAttributes<HTMLInputElement>)}
+        {input("start_time", { type: "time", required: true })}
+        {input("end_time", { type: "time", required: true })}
+      </div>
+      <div className="editor-row">
+        {input("people", count)}
+        {input("people_with_dogs", count)}
+        {input("dogs", count)}
+      </div>
+      <label className="field">{FIELD_LABELS.notes}
+        <textarea name="notes" rows={3} maxLength={LIMITS.notes} defaultValue={initial.notes ?? ""} />
+      </label>
+      <div className="editor-row">
+        {input("name", { maxLength: 120, autoComplete: "off" })}
+        {input("email", { type: "email", maxLength: 200, autoComplete: "off" })}
+        {input("phone", { type: "tel", maxLength: 40, autoComplete: "off" })}
+      </div>
+      <label className="field">Your name
+        <input name="editor" required maxLength={120} autoComplete="name" defaultValue={savedName()} />
+      </label>
+      <label className="field">Reason for change
+        <input name="reason" required maxLength={500} autoComplete="off" />
+      </label>
+      {problem && <p role="alert" className="error">{problem}</p>}
+      <div className="editor-actions">
+        <button className="btn primary" aria-disabled={busy} aria-busy={busy}>{busy ? "Saving…" : "Save changes"}</button>
+        <button type="button" className="text-action" onClick={onClose}>Cancel</button>
+      </div>
+    </form>
+  );
+}
+
+function shown(key: EditField, value: string | number | null) {
+  if (value === null || value === "") return "empty";
+  if (key === "visit_date") return parkDate.format(new Date(`${value}T12:00:00Z`));
+  if (key === "start_time" || key === "end_time") return fmtTime(String(value));
+  return String(value);
+}
+
+export function EditHistory({ edits }: { edits: ReportEdit[] }) {
+  return (
+    <ol className="edit-history">
+      {edits.map((edit, i) => <li key={edits.length - i}>
+        <p><b>{edit.editor}</b> · {parkTimestamp.format(new Date(edit.at))}</p>
+        <p>Reason: {edit.reason}</p>
+        <ul>
+          {EDIT_FIELDS.map(key => {
+            const change = edit.changes[key];
+            return change && <li key={key}>
+              {FIELD_LABELS[key]}: {shown(key, change[0])} → {shown(key, change[1])}
+            </li>;
+          })}
+        </ul>
+      </li>)}
+    </ol>
+  );
+}

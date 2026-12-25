@@ -11,6 +11,7 @@ import { checkBrowser } from "@/lib/bots";
 
 import { overview, coverage, quality } from "@/lib/insights";
 import { hasRecentErrors, readHealth } from "@/lib/monitor";
+import { editReport } from "@/lib/report-edit";
 
 const PAGE_SIZE = 20;
 const newestVisit = "visit_date desc, start_time desc, entries.id desc";
@@ -33,9 +34,10 @@ export async function GET(req: NextRequest) {
   const [totals] = await q(`select
     count(*) filter (where not (${IS_TEST_VISIT}))::int as reports,
     count(*) filter (where ${IS_TEST_VISIT})::int as tests,
-    (select count(*)::int from feedback) as feedback,
-    (select count(*)::int from feedback where not is_read) as unread,
-    (select count(*)::int from feedback where not resolved) as unresolved from ${FINAL_ENTRIES}`, [TEST_VISIT_MARKER]);
+    (select count(*)::int from feedback where not archived) as feedback,
+    (select count(*)::int from feedback where archived) as archived,
+    (select count(*)::int from feedback where not is_read and not archived) as unread,
+    (select count(*)::int from feedback where not resolved and not archived) as unresolved from ${FINAL_ENTRIES}`, [TEST_VISIT_MARKER]);
   const base = { access: "granted", seconds, totals, today, recentErrors: await hasRecentErrors(q) };
   const result = (value: object) => privateJson({ ...base, view, ...value });
 
@@ -62,14 +64,15 @@ export async function GET(req: NextRequest) {
     const status = params.get("status") || "all";
     const category = params.get("category") || "";
     const filters: Record<string, string> = {
-      all: "true", unread: "not is_read", open: "not resolved", resolved: "resolved",
+      all: "not archived", unread: "not is_read and not archived", open: "not resolved and not archived",
+      resolved: "resolved and not archived", archived: "archived",
     };
     if (!Object.hasOwn(filters, status) || (category && !INBOX_CATEGORIES.includes(category)))
       return privateJson({ error: "Choose a valid filter." }, 400);
     const where = `from feedback where ${filters[status]} and ($1::text = '' or category = $1)`;
     const [{ n }] = await q(`select count(*)::int as n ${where}`, [category]);
     const { page, pages, offset } = paginate(Number(n));
-    const rows = await q(`select id::text, created_at, category, message, email, is_read, resolved, report_entry_id::text
+    const rows = await q(`select id::text, created_at, category, message, email, is_read, resolved, archived, report_entry_id::text
       ${where} order by created_at desc, feedback.id desc limit $2 offset $3`, [category, PAGE_SIZE, offset]);
     return result({ rows, status, category, page, pages, matches: n });
   }
@@ -96,7 +99,9 @@ export async function GET(req: NextRequest) {
     (select count(*)::int from entry_photos where entry_id = entries.id) as photos,
     case when ${IS_TEST_VISIT} then 0 else
       (select count(public_id)::int from entry_photos where entry_id = entries.id) end as shared,
-    ${IS_TEST_VISIT} as is_test
+    ${IS_TEST_VISIT} as is_test, revision,
+    coalesce((select json_agg(json_build_object('at', edited_at, 'editor', editor, 'reason', reason,
+      'changes', changes) order by entry_edits.id desc) from entry_edits where entry_id = entries.id), '[]') as edits
     ${where} order by ${reportOrder[sort]} limit $5 offset $6`,
     [...filters, PAGE_SIZE, offset]);
   return result({ view: "reports", rows, page, pages, id, reportType, reportFlag, sort, matches: id ? rows.length : matches });
@@ -111,9 +116,14 @@ export async function PATCH(req: NextRequest) {
     return privateJson({ error: "Expected JSON." }, 415);
   let body;
   try {
-    body = await boundedPayload(req, 256).json();
+    // Room for an edited report with full notes. Other actions are tiny.
+    body = await boundedPayload(req, 16_000).json();
   } catch {
     return privateJson({ error: "Invalid request." }, 400);
+  }
+  if (body?.action === "edit_report") {
+    const { status, error } = await editReport(await db(), body);
+    return privateJson(error ? { error } : { ok: true }, status);
   }
   if (body?.action === "set_quality_flag") {
     if (typeof body.id !== "string" || !/^[1-9]\d{0,17}$/.test(body.id) || typeof body.flagged !== "boolean")
@@ -128,12 +138,13 @@ export async function PATCH(req: NextRequest) {
   const changes: Record<string, string> = {
     read: "is_read = true", unread: "is_read = false",
     resolve: "resolved = true, is_read = true", reopen: "resolved = false",
+    archive: "archived = true, is_read = true", unarchive: "archived = false",
   };
   if (typeof body?.id !== "string" || !/^[1-9]\d{0,17}$/.test(body.id) ||
     typeof body.action !== "string" || !Object.hasOwn(changes, body.action))
     return privateJson({ error: "Invalid feedback action." }, 400);
   const q = await db();
-  const [row] = await q(`update feedback set ${changes[body.action]} where id = $1 returning is_read, resolved`, [body.id]);
+  const [row] = await q(`update feedback set ${changes[body.action]} where id = $1 returning is_read, resolved, archived`, [body.id]);
   return row ? privateJson(row) : privateJson({ error: "Message not found." }, 404);
 }
 
