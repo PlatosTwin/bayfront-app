@@ -85,6 +85,7 @@ export default function LogForm({ view, onNewVisit, draft, setDraft, feedback }:
   const receipt = useRef<HTMLHeadingElement>(null);
   const saveButton = useRef<HTMLButtonElement>(null);
   const review = useRef<HTMLDialogElement>(null);
+  const reviewHeading = useRef<HTMLHeadingElement>(null);
   const [warnings, setWarnings] = useState<string[]>([]);
   const saveKey = useRef(restored?.saveKey ?? null);
   const [undoWindow, setUndoWindow] = useState<UndoWindow | null>(null);
@@ -105,7 +106,11 @@ export default function LogForm({ view, onNewVisit, draft, setDraft, feedback }:
 
   useEffect(() => {
     if (!visible) review.current?.close();
-    else if (warnings.length) review.current?.showModal();
+    else if (warnings.length) {
+      review.current?.showModal();
+      // The first button can sit below the message at large text sizes. Start at the top.
+      reviewHeading.current?.focus();
+    }
   }, [visible, warnings]);
 
   // A phone may reopen this tab the next day. Keep any edited visit intact.
@@ -612,7 +617,7 @@ export default function LogForm({ view, onNewVisit, draft, setDraft, feedback }:
       <dialog className="card feedback" ref={review} onClose={() => setWarnings([])}
         aria-labelledby="review-title" aria-describedby="review-reasons">
         <div className="stack">
-          <h2 id="review-title">Check your visit</h2>
+          <h2 id="review-title" ref={reviewHeading} tabIndex={-1}>Check your visit</h2>
           <div className="stack" id="review-reasons">
             <p>{shortDate(date)} · {fmtRange(start, end)}</p>
             {warnings.map(message => <p key={message}>{message}</p>)}
