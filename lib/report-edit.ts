@@ -8,6 +8,21 @@ import { isDate, isEmail, isRecordId, isTime } from "./validate";
 type Values = Record<EditField, string | number | null>;
 export type Result = { status: number; error?: string };
 
+// Checking a report clears it from the review queue. The revision makes sure the
+// organizer saw the current values.
+export async function checkReport(q: Query, body: Record<string, unknown>): Promise<Result> {
+  const { id, revision, checked } = body;
+  if (!isRecordId(id) || !Number.isInteger(revision) || typeof checked !== "boolean")
+    return bad("Invalid report check.");
+  const editor = typeof body.editor === "string" ? body.editor.trim() : "";
+  if (checked && (!editor || editor.length > LIMITS.name || editor.includes("\0"))) return bad("Enter your name.");
+  const [row] = await q(`select revision from entries where id = $1 and ${ENTRY_IS_FINAL}`, [id]);
+  if (!row) return bad("Report not found.", 404);
+  const [saved] = await q(`update entries set checked_by = $3, checked_at = case when $4::boolean then now() end
+    where id = $1 and revision = $2 returning id`, [id, revision, checked ? editor : null, checked]);
+  return saved ? { status: 200 } : bad("Someone else changed this report. Look at the new values, then try again.", 409);
+}
+
 export const bad = (error: string, status = 400) => ({ status, error });
 
 // Who made a change, why, and the message that asked for it, if any.
@@ -87,7 +102,7 @@ export async function editReport(q: Query, body: Record<string, unknown>): Promi
   const [saved] = await q(`with saved as (
       update entries set visit_date = $3, start_time = $4, end_time = $5, people = $6,
         people_with_dogs = $7, dogs = $8, notes = $9, name = $10, email = $11, phone = $12,
-        flags = $13, count_approved = count_approved or $18, revision = revision + 1
+        flags = $13, count_approved = count_approved or $18, revision = revision + 1, checked_by = null, checked_at = null
       where id = $1 and revision = $2 returning id
     )
     insert into entry_edits (entry_id, editor, reason, changes, feedback_id)

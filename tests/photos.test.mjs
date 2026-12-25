@@ -672,6 +672,56 @@ test("organizers can search, filter, export and update records together", async 
     assert.equal((await patch({ ids: bad, action: "archive" })).status, 400);
 });
 
+test("a checked report leaves the review queue until it is edited", async t => {
+  const login = await auth("POST", password);
+  const cookie = login.headers.get("set-cookie").split(";")[0];
+  const q = await globalThis.__bayfrontDb;
+  const [{ id }] = await q(`insert into entries (visit_date, start_time, end_time, people, people_with_dogs, dogs, flags)
+    values ($1::date - 1, '04:00', '04:30', 160, 2, 2, '{odd_hour,large_count}') returning id::text`, [date]);
+  t.after(async () => {
+    await q("delete from entries where id = $1", [id]);
+    await auth("DELETE", null, cookie);
+  });
+  const get = async query => (await fetch(origin + "/api/admin?" + query, { headers: { cookie } })).json();
+  const inQueue = async (queue = "open") => {
+    for (let page = 1; ; page++) {
+      const { rows, summary } = await get(`view=quality&queue=${queue}&page=${page}`);
+      if (rows.some(row => row.id === id)) return true;
+      if (page >= summary.pages) return false;
+    }
+  };
+  const patch = (body, session = cookie, site = origin) => fetch(origin + "/api/admin", {
+    method: "PATCH", headers: { cookie: session, origin: site, "content-type": "application/json" }, body: JSON.stringify({ id, ...body }),
+  });
+  const check = (changes = {}) => patch({ action: "set_checked", revision: 0, checked: true, editor: " Dana ", ...changes });
+  const before = (await get("view=quality")).summary;
+  assert.deepEqual([await inQueue(), await inQueue("checked")], [true, false]);
+  assert.equal((await patch({ action: "set_checked", revision: 0, checked: true, editor: "Dana" }, "")).status, 401);
+  assert.equal((await patch({ action: "set_checked", revision: 0, checked: true, editor: "Dana" }, cookie, "https://example.org")).status, 403);
+  assert.equal((await check({ editor: " " })).status, 400);
+  assert.equal((await check({ checked: "yes" })).status, 400);
+  assert.equal((await check({ revision: 1 })).status, 409);
+  assert.equal((await check({ id: "999999" })).status, 404);
+  assert.equal((await check()).status, 200);
+  assert.deepEqual([await inQueue(), await inQueue("checked")], [false, true]);
+  const { summary } = await get("view=quality");
+  assert.deepEqual([summary.review, summary.checked, summary.flagged], [before.review - 1, before.checked + 1, before.flagged]);
+  const [row] = (await get("view=reports&id=" + id)).rows;
+  assert.equal(row.checked_by, "Dana");
+  assert.ok(row.checked_at);
+  assert.doesNotMatch(JSON.stringify(await history()), /checked/);
+
+  assert.equal((await check({ checked: false, editor: "" })).status, 200);
+  assert.equal(await inQueue(), true);
+  assert.equal((await check()).status, 200);
+  const edit = await patch({ action: "edit_report", revision: 0, editor: "Lee", reason: "Typo", fields: {
+    ...Object.fromEntries(["visit_date", "start_time", "end_time", "people", "people_with_dogs", "dogs"].map(key => [key, row[key]])),
+    dogs: 3, notes: "", name: "", email: "", phone: "",
+  } });
+  assert.equal(edit.status, 200, await edit.text());
+  assert.deepEqual([await inQueue(), await inQueue("checked")], [true, false]);
+});
+
 eveningTest("report edits are validated, audited, and reflected in public data", async () => {
   const login = await auth("POST", password);
   const cookie = login.headers.get("set-cookie").split(";")[0];

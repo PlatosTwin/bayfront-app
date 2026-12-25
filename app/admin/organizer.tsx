@@ -127,7 +127,9 @@ function Dashboard({ data, load, request, loading, step, open, refresh }: {
         openDay={(day, sort) => load({ view: "reports", reportType: "public", from: day, to: day, sort })}
         pending={totals.unresolved} inbox={() => load({ view: "feedback" })} />
       : data.view === "coverage" ? <CoveragePanel summary={data.summary} today={today} />
-      : data.view === "quality" ? <QualityPanel summary={data.summary} page={page => load({ view: "quality", page })}>
+      : data.view === "quality" ? <QualityPanel summary={data.summary} queue={request.queue ?? "open"}
+        page={page => load({ ...request, opened: undefined, page })}
+        change={queue => load({ view: "quality", queue }, { keep: true, history: "replace" })}>
         <ReportRows key={step} label="Review queue" rows={data.rows} request={request} open={open} refresh={refresh}
           matching={new Map(data.summary.rows.map(row => [row.id, row.matching]))} />
       </QualityPanel>

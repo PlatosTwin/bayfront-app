@@ -2,13 +2,13 @@ import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Icon } from "../icons";
 import { PhotoGrid } from "../visit-photos";
-import { INBOX_CATEGORIES } from "@/lib/park";
+import { INBOX_CATEGORIES, LIMITS } from "@/lib/park";
 import { fmtDate, fullDate, plural } from "@/lib/format";
 import { fmtRange } from "@/lib/visit-time";
 import { FLAG_LABELS, type ReportEdit } from "@/lib/report-fields";
 import { Pages, parkFormat, parkTimestamp } from "./charts";
 import { sendAdmin } from "./send";
-import { EditHistory, ReportEditor, StatusForm, statusLabel, type StatusChange } from "./report-editor";
+import { EditHistory, ReportEditor, savedName, saveName, StatusForm, statusLabel, type StatusChange } from "./report-editor";
 import { RecordId } from "./record-id";
 import { RecordList, RecordRow } from "./record-list";
 import { adminRequest, views, type Load, type Open, type Target } from "./target";
@@ -19,13 +19,63 @@ export type Report = {
   name: string | null; email: string | null; phone: string | null; notes: string | null;
   flags: string[]; quality_flagged: boolean; distance_m: number | null; is_test: boolean;
   excluded: boolean; held: boolean;
-  revision: number; edits: ReportEdit[];
+  revision: number; edits: ReportEdit[]; checked_by: string | null; checked_at: string | null;
 };
 export type Message = {
   id: string; category: string; created_at: string; email: string | null; message: string;
   is_read: boolean; resolved: boolean; archived: boolean; report_entry_id: string | null;
 };
 const isHeld = (r: Report) => r.held && !r.excluded;
+
+// Clears a report from the review queue. Organizers share one password, so ask for a
+// name once and reuse it, as the editor does.
+function CheckReport({ report: r, refresh }: { report: Report; refresh: () => void }) {
+  const [asking, setAsking] = useState(false);
+  const [canceled, setCanceled] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState("");
+  const checked = r.checked_at !== null;
+
+  async function change(editor: string) {
+    if (busy) return;
+    setBusy(true);
+    setProblem("");
+    try {
+      const res = await sendAdmin("PATCH", { action: "set_checked", id: r.id, revision: r.revision, checked: !checked, editor });
+      if (res.ok) {
+        if (!checked) saveName(editor);
+        setAsking(false);
+        refresh();
+      } else {
+        setProblem(res.status === 401 ? "Sign in again to update this report."
+          : (await res.json()).error ?? "Couldn’t update this report. Please try again.");
+        if (res.status === 409) refresh();
+      }
+    } catch {
+      setProblem("Couldn’t update this report. Please try again.");
+    }
+    setBusy(false);
+  }
+
+  return <>
+    {asking && !checked ? <form className="check-name" onSubmit={event => {
+      event.preventDefault();
+      change(String(new FormData(event.currentTarget).get("checker") ?? ""));
+    }} onKeyDown={event => {
+      if (event.key !== "Escape") return;
+      setCanceled(true); // Focus returns to the button.
+      setAsking(false);
+    }}>
+      <input name="checker" className="admin-input" aria-label="Your name" placeholder="Your name" required autoFocus
+        maxLength={LIMITS.name} autoComplete="name" />
+      <button className="text-action" aria-disabled={busy}>Mark checked</button>
+    </form> : <button type="button" className="text-action" aria-disabled={busy} aria-busy={busy} autoFocus={canceled}
+      onClick={() => !checked && !savedName() ? setAsking(true) : change(savedName())}>
+      <Icon name="check" size={17} /> {checked ? "Put back in review queue" : "Mark checked"}
+    </button>}
+    {problem && <p role="alert" className="error">{problem}</p>}
+  </>;
+}
 
 export function ReportCard({ report: r, feedback, matching = [], open, refresh }: {
   report: Report; feedback?: string; matching?: string[]; open: Open; refresh: () => void;
@@ -124,6 +174,7 @@ export function ReportCard({ report: r, feedback, matching = [], open, refresh }
         <p>Submitted {parkTimestamp.format(new Date(r.created_at))}</p>
         {r.distance_m !== null && <p>{r.distance_m.toLocaleString("en-US")} m from park center</p>}
         {r.flags.length > 0 && <p>Review · {r.flags.map(f => FLAG_LABELS[f] ?? f).join(", ")}</p>}
+        {r.checked_at && <p>Checked by {r.checked_by} · {parkTimestamp.format(new Date(r.checked_at))}</p>}
         {matching.length > 0 && <p className="record-contact">
           <span>Same date, times and counts as</span>
           {matching.map(id => <button type="button" className="text-action" key={id} onClick={() => open("Report", id)}>
@@ -151,6 +202,8 @@ export function ReportCard({ report: r, feedback, matching = [], open, refresh }
           <Icon name={flagged ? "flagFilled" : "flag"} size={17} />
           {flagged ? "Remove quality flag" : "Flag for questionable data quality"}
         </button>
+        {!editing && !changing && (r.flags.length > 0 || matching.length > 0 || r.checked_at) &&
+          <CheckReport report={r} refresh={refresh} />}
         <span role="status" className="quality-flag">{flagged ? "Flagged for questionable data quality" : ""}</span>
       </div>
       {problem && <p role="alert" className="error">{problem}</p>}
@@ -233,7 +286,7 @@ export function ReportRows({ label, rows, request, matching, open, refresh }: {
         <Chips items={[r.is_test && "Test data", ...r.flags.map(f => FLAG_LABELS[f] ?? f),
           same.length > 0 && `Same as ${same.map(id => "#" + id).join(", ")}`,
           r.excluded && "Excluded", isHeld(r) && "Awaiting approval",
-          r.quality_flagged && "Flagged", r.revision > 0 && "Edited"]} />
+          r.quality_flagged && "Flagged", r.checked_at && "Checked", r.revision > 0 && "Edited"]} />
       </>}>
         <ReportCard report={r} matching={same} open={open} refresh={refresh} />
       </RecordRow>;

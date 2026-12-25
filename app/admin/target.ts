@@ -10,7 +10,7 @@ export type View = keyof typeof views;
 export type Target = {
   view: View; page?: number; id?: string; search?: string;
   reportType?: string; reportFlag?: string; has?: string; from?: string; to?: string; sort?: string;
-  status?: string; category?: string;
+  status?: string; category?: string; queue?: string;
   back?: View; feedback?: string; opened?: string;
 };
 export type Open = (kind: RecordKind, id: string, feedback?: string) => void;

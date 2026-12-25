@@ -12,11 +12,11 @@ export type Editable = Record<EditField, string | number | null> & { id: string;
 
 const EDITOR_KEY = "organizer-editor-name";
 
-function savedName() {
+export function savedName() {
   try { return localStorage.getItem(EDITOR_KEY) ?? ""; } catch { return ""; }
 }
 
-function saveName(name: string) {
+export function saveName(name: string) {
   try { localStorage.setItem(EDITOR_KEY, name.trim()); } catch { /* Storage disabled. */ }
 }
 

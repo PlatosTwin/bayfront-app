@@ -815,6 +815,32 @@ describe("Admin on a desktop", () => {
     await page.locator(".bulk-actions [role=status]", { hasText: "2 messages archived" }).waitFor({ state: "attached" });
   });
 
+  test("a checked report leaves the queue and can be put back", async t => {
+    const { page, section, row } = await admin(t);
+    await section("Data quality");
+    await row(30).locator(".record-line").click();
+    await row(30).getByRole("button", { name: "Mark checked" }).click();
+    await page.keyboard.press("Escape");
+    assert.match(await page.evaluate(() => document.activeElement.innerText), /Mark checked/);
+    await page.keyboard.press("Enter");
+    await page.getByLabel("Your name").fill("Dana");
+    await page.keyboard.press("Enter");
+    await page.getByText("1 report to check · 1 checked").waitFor();
+    assert.equal(await row(30).count(), 0);
+    await page.waitForFunction(() => document.activeElement.closest(".record-row")?.dataset.id === "29");
+    await page.getByRole("combobox", { name: "Queue" }).selectOption("checked");
+    await row(30).locator(".record-line").click();
+    await row(30).getByText("Checked by Dana").waitFor();
+    await row(30).getByRole("button", { name: "Put back in review queue" }).click();
+    await page.getByText("Reports you mark as checked appear here.").waitFor();
+    await page.getByText("2 reports to check · 0 checked").waitFor();
+    // The name is remembered, so the next check takes one step.
+    await page.getByRole("combobox", { name: "Queue" }).selectOption("open");
+    await row(29).locator(".record-line").click();
+    await row(29).getByRole("button", { name: "Mark checked" }).click();
+    await page.getByText("1 report to check · 1 checked").waitFor();
+  });
+
   test("record lists fit narrow windows and large text", async t => {
     const { page, section, row } = await admin(t);
     for (const [width, textSize, lines] of [[1100, 17, true], [720, 17, false], [320, 17, false], [320, 53, false], [1440, 53, false]]) {

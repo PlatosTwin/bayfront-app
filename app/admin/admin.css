@@ -339,6 +339,7 @@
 .open-by-id input { flex: 0 1 17em; width: 100%; min-width: 0; }
 .open-by-id .text-action { min-height: 44px; min-width: 44px; }
 .open-by-id .error { flex-basis: 100%; }
+.check-name { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-width: 0; }
 .edit-history .text-action { min-height: 44px; }
 .feedback-card[data-unread=true] { border-left: 4px solid var(--green); }
 .feedback-card mark { background: var(--tint); color: var(--green); font-size: var(--text-12); padding: 3px 8px; border-radius: 10px; margin-left: 9px; letter-spacing: 0; }
