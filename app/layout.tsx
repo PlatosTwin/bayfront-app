@@ -4,6 +4,9 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "Bayfront Park Count",
   description: "A neighbor-run count of who uses Bayfront Park in Mill Valley.",
+  // Each page's title and description carry over to its link preview.
+  openGraph: { type: "website", siteName: "Bayfront Park Count", locale: "en_US" },
+  twitter: { card: "summary_large_image" },
 };
 
 export const viewport: Viewport = {

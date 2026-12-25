@@ -1001,6 +1001,42 @@ test("contact details and the location choice carry over on the device until for
   assert.equal(remember({ name: "Sam" }), false);
 });
 
+test("an unfinished visit survives a reload and ignores unreadable drafts", async t => {
+  const { readDraft, keepDraft } = await import("../lib/draft.ts");
+  const previous = Object.getOwnPropertyDescriptor(globalThis, "sessionStorage");
+  t.after(() => previous ? Object.defineProperty(globalThis, "sessionStorage", previous) : delete globalThis.sessionStorage);
+  const use = value => Object.defineProperty(globalThis, "sessionStorage", { configurable: true, value });
+  const store = new Map();
+  use({
+    getItem: key => store.get(key) ?? null, setItem: (key, value) => store.set(key, value),
+    removeItem: key => store.delete(key),
+  });
+  assert.equal(readDraft(), null);
+  const draft = {
+    date: "2026-07-04", start: "09:00", end: "09:30", counts: { people: 7, peopleWithDogs: 2, dogs: 3 },
+    notes: "Soccer practice", photos: 2, saveKey: randomUUID(),
+  };
+  keepDraft(draft);
+  assert.deepEqual(readDraft(), draft);
+  keepDraft(null);
+  assert.equal(store.size, 0);
+  for (const bad of [
+    { date: "July 4" }, { start: "9:00" }, { end: "24:00" }, { notes: null }, { photos: -1 }, { counts: null },
+    { counts: { people: 1, peopleWithDogs: 2, dogs: 1 } }, { counts: { people: 1, peopleWithDogs: 0, dogs: 1 } },
+    { counts: { people: "7", peopleWithDogs: 0, dogs: 0 } },
+  ]) {
+    keepDraft({ ...draft, ...bad });
+    assert.equal(readDraft(), null, JSON.stringify(bad));
+  }
+  for (const bad of ["{", "null", "[]", "5"]) {
+    use({ getItem: () => bad });
+    assert.equal(readDraft(), null);
+  }
+  use(undefined);
+  assert.equal(readDraft(), null);
+  keepDraft(draft);
+});
+
 test("canceling location sharing ignores late permission and position callbacks", async () => {
   const { locate } = await import("../lib/locate.ts");
   const controller = new AbortController();
@@ -1168,6 +1204,32 @@ test("each page identifies itself, has one main landmark and allows zoom", async
     }
   }
   assert.equal(titles.size, 3);
+});
+
+test("shared links, the home screen and missing pages use the park’s name and artwork", async () => {
+  const html = await (await fetch(origin + "/")).text();
+  const meta = name => html.match(new RegExp(`<meta (?:property|name)="${name}" content="([^"]+)"`))?.[1];
+  assert.equal(meta("og:title"), "Bayfront Park Count");
+  assert.equal(meta("og:description"), meta("description"));
+  assert.equal(meta("twitter:card"), "summary_large_image");
+  assert.ok(meta("og:image:alt"));
+  const preview = await fetch(origin + new URL(meta("og:image")).pathname);
+  const image = await sharp(Buffer.from(await preview.arrayBuffer())).metadata();
+  assert.deepEqual([image.width, image.height], [1200, 630]);
+
+  const manifest = await (await fetch(origin + html.match(/<link rel="manifest" href="([^"]+)"/)[1])).json();
+  assert.equal(manifest.display, "standalone");
+  assert.ok(manifest.icons.some(icon => icon.purpose === "maskable"));
+  for (const { src, sizes } of manifest.icons) {
+    const icon = await sharp(Buffer.from(await (await fetch(origin + src)).arrayBuffer())).metadata();
+    assert.equal(`${icon.width}x${icon.height}`, sizes);
+  }
+
+  const missing = await fetch(origin + "/missing");
+  assert.equal(missing.status, 404);
+  const page = await missing.text();
+  assert.match(page, /<title>Page not found · Bayfront Park Count<\/title>/);
+  assert.match(page, /<a [^>]*href="\/"[^>]*>Log a visit/);
 });
 
 test("the desktop sky covers the whole header while only the park artwork shifts down", async () => {

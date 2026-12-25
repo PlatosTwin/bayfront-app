@@ -18,6 +18,7 @@ import { usePawTrail } from "./paw-trail";
 import TimePicker from "./time-picker";
 import { fmtTime, minutes } from "@/lib/visit-time";
 import { browserVisit, historyRefreshKey, trackAction } from "@/lib/browser-visit";
+import { keepDraft, readDraft } from "@/lib/draft";
 import { forget, recall, remember, type Contact } from "@/lib/remembered";
 import { reportClientIssue } from "@/lib/client-errors";
 import { PhotoGrid, PhotoPicker, type VisitPhotos } from "./visit-photos";
@@ -62,7 +63,7 @@ export default function ParkApp({ buildVersion }: { buildVersion: string }) {
   const main = useRef<HTMLElement>(null);
   const feedback = useRef<HTMLDialogElement>(null);
   const [visit, setVisit] = useState(0);
-  const [draft, updateDraft] = useState(false);
+  const [draft, updateDraft] = useState(() => !!readDraft());
   const setDraft = useCallback((editing: boolean) => {
     if (editing) browserVisit("start");
     updateDraft(editing);
@@ -212,6 +213,7 @@ function LogForm({ view, onNewVisit, draft, setDraft, feedback }: {
   feedback: React.RefObject<HTMLDialogElement | null>;
 }) {
   const visible = view === "log";
+  const [restored] = useState(readDraft);
   const [init] = useState(() => {
     const now = new Date();
     return { ...visitTimes(now), oldest: oldestVisitDate(now), now };
@@ -222,14 +224,14 @@ function LogForm({ view, onNewVisit, draft, setDraft, feedback }: {
   })), [clock]);
   const [today, setToday] = useState(init.date);
   const [oldest, setOldest] = useState(init.oldest);
-  const [date, setDate] = useState(init.date);
-  const [start, setStart] = useState(init.start);
-  const [end, setEnd] = useState(init.end);
-  const [counts, setCounts] = useState<Counts>({ people: 0, peopleWithDogs: 0, dogs: 0 });
+  const [date, setDate] = useState(restored?.date ?? init.date);
+  const [start, setStart] = useState(restored?.start ?? init.start);
+  const [end, setEnd] = useState(restored?.end ?? init.end);
+  const [counts, setCounts] = useState<Counts>(restored?.counts ?? { people: 0, peopleWithDogs: 0, dogs: 0 });
   const { people, peopleWithDogs: withDogs, dogs } = counts;
   const [countHint, setCountHint] = useState("");
   const [stepped, setStepped] = useState<CountName | null>(null);
-  const [notes, setNotes] = useState("");
+  const [notes, setNotes] = useState(restored?.notes ?? "");
   const notesField = useRef<HTMLTextAreaElement>(null);
   const notesBefore = useRef("");
   const [panel, setPanel] = useState<"notes" | "contact" | null>(null);
@@ -253,13 +255,22 @@ function LogForm({ view, onNewVisit, draft, setDraft, feedback }: {
   const saveButton = useRef<HTMLButtonElement>(null);
   const review = useRef<HTMLDialogElement>(null);
   const [warnings, setWarnings] = useState<string[]>([]);
-  const saveKey = useRef<string | null>(null);
+  const saveKey = useRef(restored?.saveKey ?? null);
   const [undoWindow, setUndoWindow] = useState<UndoWindow | null>(null);
   const [undoError, setUndoError] = useState("");
   const restoreSaveFocus = useRef(false);
   const saved = status === "saved" || status === "undoing";
   const sending = status === "sending";
   const expired = date < oldest;
+  const photosToAdd = photos.files.length || restored?.photos || 0;
+  const started = draft && !!(people || notes.trim() || photosToAdd
+    || date !== init.date || start !== init.start || end !== init.end);
+
+  // Phones often reload a background tab. Keep the visit until it is saved.
+  useEffect(() => {
+    keepDraft(started && !saved && status !== "done"
+      ? { date, start, end, counts, notes, photos: photosToAdd, saveKey: saveKey.current } : null);
+  }, [started, saved, status, date, start, end, counts, notes, photosToAdd]);
 
   useEffect(() => {
     if (!visible) review.current?.close();
@@ -758,6 +769,13 @@ function LogForm({ view, onNewVisit, draft, setDraft, feedback }: {
 
   return (
     <>
+      {visible && restored && (
+        <div className="draft-notice">
+          <p role="status">We kept your unfinished count.
+            {restored.photos > 0 && !photos.files.length && " Please add your photos again."}</p>
+          <button type="button" disabled={sending} onClick={() => { keepDraft(null); onNewVisit(); }}>Start over</button>
+        </div>
+      )}
       {visible && date === today && <TodayCoverage hint />}
       {form}
       <dialog className="card feedback" ref={review} onClose={() => setWarnings([])}
