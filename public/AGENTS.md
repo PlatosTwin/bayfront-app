@@ -71,6 +71,7 @@ report from all public data. CSV and ZIP downloads can be a minute old.
   People may have arrived at different times. Visits can overlap, so
   adding reports can count the same people and dogs more than once.
 - The boundary check uses the device location at the time of sharing and
-  [Marin County’s park map](https://gis.marinpublic.com/arcgis/rest/services/MarinMap2/Open_Data_Download/MapServer/38).
-  GPS can be imprecise and volunteers can report after leaving the park.
+  [Marin County’s park map](https://gis.marinpublic.com/arcgis/rest/services/MarinMap2/Open_Data_Download/MapServer/38),
+  including the dog park. Files downloaded before December 26, 2026 left out
+  the dog park. GPS can be imprecise and volunteers can report after leaving the park.
 - Public data excludes test reports, coordinates, contact details, and notes.
