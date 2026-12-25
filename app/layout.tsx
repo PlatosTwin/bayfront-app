@@ -1,7 +1,9 @@
 import type { Metadata, Viewport } from "next";
+import { SITE_URL } from "@/lib/park";
 import "./globals.css";
 
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
   title: "Bayfront Park Count",
   description: "A neighbor-run count of who uses Bayfront Park in Mill Valley.",
   // Each page's title and description carry over to its link preview.

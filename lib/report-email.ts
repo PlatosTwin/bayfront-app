@@ -49,7 +49,7 @@ ${r.test ? `<p style="${sans};margin:20px 0 0;font-size:14px;line-height:20px;co
 </tr></table></td>`;
   const rows = [0, 2, 4].map(i => `<tr>${detail(extras[i], false)}${detail(extras[i + 1], true)}</tr>`).join("");
 
-  const html = (admin?: string) => `<!DOCTYPE html>
+  const html = (admin: string) => `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light"><meta name="supported-color-schemes" content="light"><title>${title}</title></head>
 <body style="margin:0;padding:0;background:#f5f4ee;-webkit-text-size-adjust:100%">
@@ -74,7 +74,7 @@ ${stats([
 </td></tr>
 <tr><td style="padding:0 16px 12px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">${rows}</table>
-${admin ? `<p style="margin:10px 0 4px"><a href="${admin}" style="${sans};display:block;padding:13px 0;background:#185844;border-radius:10px;text-align:center;font-size:16px;line-height:22px;font-weight:600;color:#ffffff;text-decoration:none">Open report #${r.id}</a></p>` : ""}
+<p style="margin:10px 0 4px"><a href="${admin}" style="${sans};display:block;padding:13px 0;background:#185844;border-radius:10px;text-align:center;font-size:16px;line-height:22px;font-weight:600;color:#ffffff;text-decoration:none">Open report #${r.id}</a></p>
 </td></tr></table>
 </td></tr></table>
 </td></tr></table></body></html>`;
