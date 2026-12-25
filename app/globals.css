@@ -76,6 +76,8 @@ button, select, summary, a { cursor: pointer; touch-action: manipulation; -webki
 button:disabled, fieldset:disabled { cursor: default; }
 input, select { caret-color: var(--green); font-variant-numeric: tabular-nums; font-size: var(--text-16); }
 :focus-visible { outline: 3px solid var(--green); outline-offset: 3px; }
+/* Scripts move focus here for keyboards and screen readers. There is nothing to operate, so skip the ring. */
+:is(main, h1, h2, p)[tabindex="-1"]:focus-visible { outline: none; }
 ::selection { color: var(--deep); background: #c8e8d4; }
 [hidden] { display: none !important; }
 .sr-only, .skip-link:not(:focus) {
