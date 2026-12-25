@@ -7,12 +7,13 @@ import { recordVisit, visitInfo } from "@/lib/traffic";
 import { createHash, randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import { db, type Query } from "@/lib/db";
+import { reserve } from "@/lib/limits";
 import { LIMITS, PARK, TEST_VISIT_MARKER, VISIT_AGE_MESSAGE, countError, distanceM, parkToday, reviewFlags, visitCheck } from "@/lib/park";
 import { isDate, isEmail, isTime, isUuid } from "@/lib/validate";
 
 const MAX_REQUEST_BYTES = 4_000_000;
 const UNDO_MS = 10_000;
-type Rejection = "report_rejected" | "report_limit" | "upload_rejected" | "upload_size";
+type Rejection = "report_rejected" | "report_limit" | "upload_rejected" | "upload_size" | "photo_storage";
 
 async function savedUndoWindow(q: Query, undoHash: string | null) {
   const [existing] = await q(`select greatest(0, extract(epoch from undo_until - clock_timestamp()) * 1000)::int as remaining
@@ -41,9 +42,15 @@ async function cleanPhoto(file: FormDataEntryValue, shared: boolean) {
   const { default: sharp } = await import("sharp");
   try {
     const image = sharp(bytes, { limitInputPixels: LIMITS.photoEdge ** 2, failOn: "warning" }).autoOrient();
-    const jpeg = await image.clone()
-      .resize(LIMITS.photoEdge, LIMITS.photoEdge, { fit: "inside", withoutEnlargement: true })
-      .jpeg({ quality: 82 }).toBuffer();
+    const resized = image.clone()
+      .resize(LIMITS.photoEdge, LIMITS.photoEdge, { fit: "inside", withoutEnlargement: true });
+    let jpeg;
+    // Encoding again can make a detailed photo larger than the one that was sent.
+    for (const quality of [82, 65, 45, 25]) {
+      jpeg = await resized.clone().jpeg({ quality }).toBuffer();
+      if (jpeg.length <= LIMITS.photoBytes) break;
+    }
+    if (!jpeg || jpeg.length > LIMITS.photoBytes) return null;
     const thumbnail = shared
       ? await image.resize(240, 240, { withoutEnlargement: true }).jpeg().toBuffer()
       : null;
@@ -158,15 +165,12 @@ export async function POST(req: Request) {
 
   const q = await db();
 
-  if (ipHash) {
-    const [{ n }] = (await q(
-      `select count(*)::int as n from entries
-       where ip_hash = $1 and created_at > now() - interval '1 hour'`,
-      [ipHash],
-    )) as { n: number }[];
-    if (n >= LIMITS.perIpPerHour)
-      return bad("Lots of reports from this device in the last hour. Try again later.", 429, "report_limit");
-  }
+  // A retry after a lost response is already saved. It needs no new share of the limits.
+  const retried = undoHash && await savedUndoWindow(q, undoHash);
+  if (retried) return retried;
+
+  if (ipHash && !await reserve(q, "report:" + ipHash, { max: LIMITS.perIpPerHour, seconds: 3600 }))
+    return bad("Lots of reports from this device in the last hour. Try again later.", 429, "report_limit");
 
   const photos = [];
   const sharePhotos = body.sharePhotos === true && !notes?.includes(TEST_VISIT_MARKER);
@@ -175,6 +179,9 @@ export async function POST(req: Request) {
     if (!photo) return bad(`Remove or replace photo ${photos.length + 1} and try again.`, 400, "upload_rejected");
     photos.push(photo);
   }
+  const photoBytes = photos.reduce((sum, { jpeg, thumbnail }) => sum + jpeg.length + (thumbnail?.length ?? 0), 0);
+  if (photoBytes && !await reserve(q, "photos", { max: LIMITS.photoBytesPerDay, seconds: 86_400 }, photoBytes))
+    return bad("We can’t store more photos today. Remove the photos to save your count.", 429, "photo_storage");
 
   const visit = visitInfo(body.visit);
   const insert = `insert into entries
@@ -224,6 +231,7 @@ export async function POST(req: Request) {
       visit && recordVisit(q, visit, stage, req),
       alertReport(q, {
         id: String(saved.id), date, today: date === parkToday(), start, end, people, withDogs, dogs, test: stage === "test",
+        held: stage !== "test" && Math.max(people, dogs) > LIMITS.largeCount,
         has: { photos: photos.length > 0, notes: !!notes, name: !!name, email: !!email, phone: !!phone, location: lat !== null },
       }),
     ]);

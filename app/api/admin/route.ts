@@ -11,6 +11,7 @@ import { checkBrowser } from "@/lib/bots";
 import { overview, coverage, quality } from "@/lib/insights";
 import { hasRecentErrors, readHealth } from "@/lib/monitor";
 import { editReport } from "@/lib/report-edit";
+import { changeReportStatus } from "@/lib/report-status";
 import { isRecordId } from "@/lib/validate";
 import { countRows, feedbackFilter, readReports, reportFilter, reportsById, searchText } from "@/lib/records";
 
@@ -104,6 +105,10 @@ export async function PATCH(req: NextRequest) {
   }
   if (body?.action === "edit_report") {
     const { status, error } = await editReport(await db(), body);
+    return privateJson(error ? { error } : { ok: true }, status);
+  }
+  if (body?.action === "change_report_status") {
+    const { status, error } = await changeReportStatus(await db(), body);
     return privateJson(error ? { error } : { ok: true }, status);
   }
   if (body?.action === "set_quality_flag") {

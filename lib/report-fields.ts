@@ -9,9 +9,12 @@ export const FIELD_LABELS: Record<EditField, string> = {
   people_with_dogs: "People with dogs", dogs: "Dogs", notes: "Visit notes", name: "Name", email: "Email", phone: "Phone",
 };
 
+// Changes to what the public sees. The report itself stays as it was sent.
+export type StatusChanges = { excluded?: [boolean, boolean]; count_approved?: [boolean, boolean]; public_photos?: [number, number] };
+
 export type ReportEdit = {
   at: string; editor: string; reason: string; feedback: string | null;
-  changes: Partial<Record<EditField, [string | number | null, string | number | null]>>;
+  changes: Partial<Record<EditField, [string | number | null, string | number | null]>> & StatusChanges;
 };
 
 // The automatic review flags, in the organizers' words.

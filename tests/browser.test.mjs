@@ -616,6 +616,18 @@ describe("the app in a browser", { concurrency: 4 }, () => {
     assert.equal(await page.evaluate(() => history.scrollRestoration), "manual");
   });
 
+  test("a day whose only count awaits review shows no high", async t => {
+    const { page, api } = await open(t);
+    const { peakPeople, peakPeopleWithDogs, peakDogs, ...day } = yesterday;
+    api.days = [{ ...day, entries: [{ ...day.entries[0], people: 400, awaitingReview: true }] }];
+    await page.locator(".tabs a").nth(2).click();
+    await page.locator(".day-card").getByText("Awaiting review").waitFor({ state: "attached" });
+    const bar = page.getByRole("button", { name: "Jun 14, 1 report, awaiting review" });
+    await bar.tap();
+    await page.getByText("Awaiting organizer review.").waitFor();
+    assert.equal(await page.locator(".chart-card .bar").filter({ hasText: "400" }).count(), 0);
+  });
+
   test("closing the flag form hides the tip and keeps the message", async t => {
     const { page } = await open(t, { view: "#past" });
     const flag = page.getByRole("button", { name: "Flag", exact: true });
@@ -815,6 +827,53 @@ describe("Admin on a desktop", () => {
         const extra = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
         assert.ok(extra <= 0, `${name} is ${extra}px too wide at ${width}px with ${textSize}pt text`);
       }
+    }
+  });
+
+  test("an organizer can approve, exclude and restore a report by keyboard", async t => {
+    const q = await globalThis.__bayfrontDb;
+    const [{ id }] = await q(`insert into entries (visit_date, start_time, end_time, people, people_with_dogs, dogs, flags)
+      values ((now() at time zone 'America/Los_Angeles')::date - 2, '09:00', '09:30', 400, 1, 1, '{large_count}') returning id`);
+    const { page, section, matches, row } = await admin(t);
+    const report = row(id);
+    const press = async name => {
+      await report.getByRole("button", { name, exact: true }).focus();
+      await page.keyboard.press("Enter");
+    };
+    const focus = () => page.evaluate(() => document.activeElement.dataset.change ?? document.activeElement.name ?? "");
+    await section("Reports");
+    await page.getByRole("combobox", { name: "Flags" }).selectOption("held");
+    await matches("1 of 31");
+    await page.getByRole("combobox", { name: "Flags" }).selectOption("large_count");
+    await report.locator(".record-line").focus();
+    await page.keyboard.press("Enter");
+    await press("Exclude from public results");
+    assert.equal(await focus(), "editor");
+    await page.keyboard.press("Escape");
+    assert.equal(await focus(), "exclude");
+
+    for (const [name, done] of [["Approve large count", "Count approved"],
+      ["Exclude from public results", "Excluded from public results"], ["Restore to public results", "Restored to public results"]]) {
+      await press(name);
+      await report.getByLabel("Your name").fill("Pat");
+      await report.getByLabel("Reason for change").fill("Checked with the visitor");
+      await page.keyboard.press("Enter");
+      await report.locator(".edit-status", { hasText: done }).waitFor();
+      assert.equal(await page.evaluate(() => document.activeElement.textContent), "Edit report");
+    }
+    await report.getByText("Edit history (3)").waitFor();
+    assert.equal(await report.getByRole("button", { name: "Approve large count" }).count(), 0);
+
+    await press("Exclude from public results");
+    for (const [width, textSize] of [[390, 17], [320, 17], [320, 28], [320, 34], [320, 53], [1440, 53]]) {
+      await page.setViewportSize({ width, height: 800 });
+      await page.addStyleTag({ content: `:root { --type-unit: ${textSize / 17}px !important; }` });
+      const extra = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+      assert.ok(extra <= 0, `the form is ${extra}px too wide at ${width}px with ${textSize}pt text`);
+      const short = await report.locator(".report-editor button, .report-editor input").evaluateAll(all =>
+        all.filter(element => element.getBoundingClientRect().height < 44).length);
+      assert.equal(short, 0, `touch targets at ${width}px`);
+      if (process.env.SHOTS) await report.locator(".report-editor").screenshot({ path: `${process.env.SHOTS}/form-${width}-${textSize}.png` });
     }
   });
 });

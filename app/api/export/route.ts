@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 import { connection } from "next/server";
-import { db, FINAL_ENTRIES, IS_TEST_VISIT } from "@/lib/db";
+import { COUNT_IS_HELD, db, FINAL_ENTRIES, IS_TEST_VISIT } from "@/lib/db";
 import { LIMITS, TEST_VISIT_MARKER } from "@/lib/park";
 import { feedbackFilter, reportFilter, searchText } from "@/lib/records";
 import { isRecordId } from "@/lib/validate";
@@ -84,7 +84,7 @@ export async function GET(req: NextRequest) {
             (select count(*) from entry_photos where entry_id = entries.id) as photo_count,
             case when ${IS_TEST_VISIT} then 0 else
               (select count(public_id) from entry_photos where entry_id = entries.id) end as public_photo_count,
-            ${IS_TEST_VISIT} as is_test, quality_flagged
+            ${IS_TEST_VISIT} as is_test, quality_flagged, excluded, (${COUNT_IS_HELD} and not (${IS_TEST_VISIT})) as awaiting_approval
      ${filter.where} order by visit_date desc, start_time asc`,
     filter.values,
   );
@@ -93,7 +93,7 @@ export async function GET(req: NextRequest) {
     "id", "created_at", "visit_date", "start_time", "end_time", "people",
     "people_with_dogs", "dogs", "name", "email", "phone", "notes", "lat", "lng",
     "accuracy_m", "distance_m", "ip_hash", "user_agent", "flags", "photo_count", "public_photo_count", "is_test",
-    "quality_flagged",
+    "quality_flagged", "excluded", "awaiting_approval",
   ];
   return csv(filtered ? "entries-filtered" : "entries", cols, rows);
 }
