@@ -1616,6 +1616,27 @@ body:has(.photo-viewer[open]) { overflow: hidden; }
 }
 .feedback::backdrop { background: #091e18a8; }
 body:has(.feedback[open]) { overflow: hidden; }
+.visit-warnings { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.visit-warnings li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 6px 12px;
+  padding: 12px;
+  border: 1px solid #edd8a7;
+  border-radius: 12px;
+  background: #fff3d8;
+}
+.visit-warnings li > span {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: #70400d;
+  color: white;
+  --tint: transparent;
+}
+.visit-warnings li > div { display: grid; gap: 4px; }
 .feedback-heading { justify-content: space-between; margin: -6px -6px 4px 0; }
 .feedback-heading button {
   display: grid;
@@ -1707,6 +1728,7 @@ body:has(.feedback[open]) { overflow: hidden; }
   .park-header p { margin-bottom: calc(var(--scene-height) * .61); }
 }
 @container feedback (width < 15em) {
+  .visit-warnings li { grid-template-columns: minmax(0, 1fr); }
   .feedback-heading h2 { font-size: min(var(--text-23), 16cqw); }
   .feedback-types { grid-template-columns: 1fr; }
   .feedback-types label { padding: 5px; }

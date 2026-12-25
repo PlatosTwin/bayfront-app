@@ -13,7 +13,7 @@ Neighbors count people and dogs at Bayfront Park in Mill Valley, California. No 
 
 **If the page reloads before you save,** the date, times, counts and notes come back. Add any photos again. Contact details you typed for the first time and an attached location aren’t kept. Choose **Start over** to clear the count.
 
-Visits must start within the past 48 hours and fit on one Pacific calendar date. Both times must be at or before now. A shortcut is unavailable if the full interval cannot be entered on that date. Visits over one hour need confirmation and the maximum is two hours. The app asks you to check counts over 50 people or 50 dogs. If you count only one person, it asks whether you were the only person there and reminds you to include everyone who passes through. Each field allows up to 500.
+Visits must start within the past 48 hours and fit on one Pacific calendar date. Both times must be at or before now. A shortcut is unavailable if the full interval cannot be entered on that date. Visits over one hour need confirmation and the maximum is two hours. The app asks you to check counts over 50 people or 50 dogs. If you count only one person, it asks whether you were the only person there and reminds you to include everyone who passes through. If several of these apply, the app lists each one with its own icon. Each field allows up to 500.
 
 ## Find a time to help
 
@@ -55,7 +55,7 @@ Turning on **Make photo public** or **Make photos public** shares every photo on
 
 The CSV field `within_park` is `true` for a point inside or on the mapped boundary of Bayfront Park, `false` for a point outside, and blank without a location. The database checks the attached point against a [saved copy](lib/bayfront-park.json) of [Marin County’s park map](https://gis.marinpublic.com/arcgis/rest/services/MarinMap2/Open_Data_Download/MapServer/38). GPS can be imprecise, and volunteers can report a visit after leaving. The organizer review flag uses a separate distance check.
 
-**Your device remembers your contact details.** After you save a visit, the browser keeps your name, email, and phone number for the next one. It keeps your choice to share location as soon as you make it, but never the location itself. If you shared last time, your first tap or edit on the form requests a fresh location. Opening the page alone never asks for access. Tap **Forget** under **Contact & location** to clear all of this.
+**Your device remembers your contact details.** After you save a visit, the browser keeps your name, email, and phone number for the next one. It keeps your choice to share location as soon as you make it, but never the location itself. If you shared last time, the form says so and requests a fresh location when you save. Opening the page or filling in the form never asks for access. If no location arrives within 15 seconds, the count saves without one and the confirmation says so. Tap **Forget** under **Contact & location** to clear all of this.
 
 **An unfinished visit stays in its browser tab.** The date, times, counts and notes are kept there until you save, choose **Start over** or close the tab. Some browsers bring them back when they reopen a closed tab.
 

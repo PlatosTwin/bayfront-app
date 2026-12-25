@@ -140,13 +140,22 @@ export function reviewFlags(visit: { start: string; end: string; people: number;
   return flags;
 }
 
+export type VisitWarning = { icon: "clock" | "people" | "paw" | "user"; message: string; detail?: string };
+
+// Each warning is a separate thing to check, with its own icon in the form.
 export function visitWarnings(duration: number, people: number, dogs: number, times: string) {
-  const warnings: string[] = [];
-  if (duration > LIMITS.confirmMinutes) warnings.push(`This visit lasted ${duration} minutes.`);
-  if (people > LIMITS.warnCount) warnings.push(`You counted ${people} people.`);
-  if (dogs > LIMITS.warnCount) warnings.push(`You counted ${dogs} dogs.`);
-  // Keep this last. The form follows it with a reminder of who to count.
-  if (people === 1) warnings.push(`Are you sure you were the only person at the park ${times}?`);
+  const warnings: VisitWarning[] = [];
+  if (duration > LIMITS.confirmMinutes) warnings.push({
+    icon: "clock", message: `That was a long visit (${duration} minutes).`, detail: "Are you sure you were at the park that long?",
+  });
+  if (people > LIMITS.warnCount) warnings.push({
+    icon: "people", message: `You counted ${people} people.`, detail: "Is that total right?",
+  });
+  if (dogs > LIMITS.warnCount) warnings.push({
+    icon: "paw", message: `You counted ${dogs} dogs.`, detail: "Is that total right?",
+  });
+  // The form adds a reminder of who to count.
+  if (people === 1) warnings.push({ icon: "user", message: `Are you sure you were the only person at the park ${times}?` });
   return warnings;
 }
 

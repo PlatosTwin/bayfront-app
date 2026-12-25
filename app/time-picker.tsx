@@ -147,7 +147,12 @@ export default function TimePicker({ name, label, date, value, invalid, onChange
     if (!open) return;
     const close = () => setClock(null);
     function outside(event: Event) {
-      if (!field.current?.contains(event.target as Node)) close();
+      const target = event.target as Node;
+      if (field.current?.contains(target)) return;
+      // iPhone browsers don't focus a tapped button. Focus goes to the page area around it,
+      // and closing then would remove Now before its click arrives.
+      if (event.type === "focusin" && target.contains(field.current)) return;
+      close();
     }
     document.addEventListener("pointerdown", outside);
     document.addEventListener("focusin", outside);
