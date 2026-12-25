@@ -16,7 +16,7 @@ export default function ErrorPage() {
       <main className="shell">
         <section className="card message">
           <div className="badge"><Icon name="message" size={28} /></div>
-          <h2><span role="alert">Something went wrong</span></h2>
+          <div role="alert"><h2>Something went wrong</h2></div>
           <p>Reload the page to try again.</p>
           <button type="button" className="btn primary" onClick={() => location.reload()}>Reload page</button>
           {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- a client-side link would keep this error */}
