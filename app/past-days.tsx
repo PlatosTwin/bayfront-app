@@ -39,7 +39,7 @@ function durationLabel(minutes: number) {
 // Show the last response at once when returning to this tab, then refresh it.
 let latest: DaysResponse | undefined;
 
-export default function PastDays() {
+export default function PastDays({ pending }: { pending: boolean }) {
   const [data, setData] = useState(() => latest?.today === parkToday() ? latest : null);
   const [error, setError] = useState<string | null>(null);
   const [metric, setMetric] = useState<Metric>("peakPeople");
@@ -72,6 +72,7 @@ export default function PastDays() {
   useEffect(() => {
     const request = new AbortController();
     const opened = parkToday();
+    let failed = false;
     fetch("/api/days?days=30", { cache: "no-store", signal: request.signal })
       .then((res) => (res.ok ? res.json() : Promise.reject()))
       .then((j: DaysResponse) => {
@@ -83,12 +84,14 @@ export default function PastDays() {
       })
       .catch(() => {
         if (request.signal.aborted) return;
+        failed = true;
         reportClientIssue("past_days_load");
         setError("Couldn’t load past days.");
       });
     // A tab left open overnight needs a fresh response with yesterday’s counts.
+    // After a failed refresh, keep trying.
     const refresh = () => {
-      if (!document.hidden && parkToday() !== opened) setAttempt(n => n + 1);
+      if (!document.hidden && (failed || parkToday() !== opened)) setAttempt(n => n + 1);
     };
     const timer = window.setInterval(refresh, 60_000);
     document.addEventListener("visibilitychange", refresh);
@@ -97,16 +100,16 @@ export default function PastDays() {
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", refresh);
     };
-  }, [attempt]);
+    // Refresh when a save finishes. Keep the chosen day, group and any open dialog.
+  }, [attempt, pending]);
 
   const retry = () => {
     trackAction("past_retry");
     setError(null);
-    setData(null);
     setAttempt((n) => n + 1);
   };
 
-  if (error) {
+  if (error && !data) {
     return (
       <section className="card message">
         <div role="alert"><h2>{error}</h2></div>
@@ -130,7 +133,7 @@ export default function PastDays() {
 
   return (
     <>
-      <Chart data={data} metric={metric} setMetric={setMetric} selected={selected} select={setSelected} />
+      <Chart data={data} retry={error ? retry : undefined} metric={metric} setMetric={setMetric} selected={selected} select={setSelected} />
       {data.days.some(day => day.entries.some(entry => entry.qualityFlagged)) && (
         <p className="count-note flag-legend">
           <Icon name="flagFilled" size={16} /> A red flag marks a report with questionable data quality.
@@ -145,8 +148,8 @@ export default function PastDays() {
   );
 }
 
-function Chart({ data, metric, setMetric, selected, select }: {
-  data: DaysResponse; metric: Metric; setMetric: (metric: Metric) => void;
+function Chart({ data, retry, metric, setMetric, selected, select }: {
+  data: DaysResponse; retry?: () => void; metric: Metric; setMetric: (metric: Metric) => void;
   selected: string | null; select: (date: string | null) => void;
 }) {
   const [preview, setPreview] = useState<string | null>(null);
@@ -168,7 +171,9 @@ function Chart({ data, metric, setMetric, selected, select }: {
       <div className="chart-head">
         <div>
           <h2>Highest counts</h2>
-          <p className="hint">Largest single report each day</p>
+          <p className="hint" role="status">{retry
+            ? <>Couldn’t refresh. <button type="button" className="refresh-retry" onClick={retry}>Try again</button></>
+            : "Largest single report each day"}</p>
         </div>
         <div className="metrics" role="group" aria-label="Show highest counts for">
           {(Object.keys(metrics) as Metric[]).map(key => (
@@ -270,6 +275,7 @@ function Chart({ data, metric, setMetric, selected, select }: {
 
 function ReportHint({ tipId, review }: { tipId: string; review?: () => void }) {
   const [open, setOpen] = useState(false);
+  const returning = useRef(false);
   useEffect(() => {
     if (!open) return;
     const dismiss = (event: KeyboardEvent) => { if (event.key === "Escape") setOpen(false); };
@@ -283,10 +289,15 @@ function ReportHint({ tipId, review }: { tipId: string; review?: () => void }) {
       onPointerLeave={event => { if (event.pointerType !== "touch") setOpen(false); }}>
       <button type="button" className={review ? "report-review" : "quality-flag"} aria-label={review ? undefined : "Flagged report"}
         aria-haspopup={review ? "dialog" : undefined} aria-describedby={tipId}
-        onFocus={() => setOpen(true)} onBlur={() => setOpen(false)}
+        onFocus={() => {
+          // Closing the form returns focus here. That isn't a request for the tip.
+          if (returning.current) returning.current = false;
+          else setOpen(true);
+        }} onBlur={() => setOpen(false)}
         onClick={event => {
           event.currentTarget.focus({ preventScroll: true });
           setOpen(!review);
+          returning.current = !!review;
           review?.();
         }}>
         {review ? "Flag" : <Icon name="flagFilled" size={16} />}

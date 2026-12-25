@@ -24,6 +24,7 @@ Design for one-handed use outdoors. Keep the time, counters, and **Save count** 
 ### Log a visit
 
 - Scroll slowly down and back up on a phone so the address bar shrinks and returns. Nothing on the page should resize, jump or flash. Don’t base phone layouts on the window’s height.
+- Keep the counters still. Changing the date, losing the connection or passing 5 PM must not move them. Give anything that loads, fails or expires a fixed space, on the saved screen too. Scroll to a new screen before it is drawn, not after.
 - Check desktop and narrow phone layouts. Rotate the phone with a picker open. Keep tap targets at least 44px tall. Leave **Save count** in the page flow so it cannot cover a field.
 - On an iPhone, tap **Now** while the picker shows another time. It should set the time and close. Tapping **From** or **To** again should also close the picker.
 - Open each time picker. The highlighted row should match the displayed time after a tap, scroll, keyboard change, or rotation. Check that minutes wrap from 55 to 00 and back. Turn the hour past 12 in both directions, slowly and with a fast flick. AM and PM should roll over once between 11 and 12, without flickering or stopping the hour wheel. Setting AM or PM by hand should leave the hour alone. **Now** belongs above the wheels for today only.
@@ -42,6 +43,9 @@ Design for one-handed use outdoors. Keep the time, counters, and **Save count** 
 ### Past Days and Admin
 
 - Delay `/api/coverage` between 8 AM and 5 PM Pacific. The placeholder should match the coverage card’s height, so the form doesn’t move when the card loads.
+- Keep the last data on screen when a refresh fails, with a short **Couldn’t refresh** note. Use a full error card only when there is nothing to show. A background refresh must not clear a chosen day, a chosen group or an open form.
+- Scroll down Past Days, then use Back, Forward and reload. Each should return to the same place. Tapping a tab starts at the top. On a slow connection, a Past Days link should mark Past Days from the first draw.
+- Close the flag form without sending. Its tip should stay hidden, and the message should be there on return.
 - Check loading, empty, and error states. Respect reduced motion. Distinguish a reported zero from a day with no reports.
 - Show **Submitted** for today’s visits and a check mark in the chart until midnight Pacific time. Keep their counts out of public chart scaling, previews, labels, and collapsed headings. Use the visit date for late reports.
 - Keep the same scale across past days’ bars. Hover or focus to preview a peak. Select a day to see its reports. Keep the chosen measure when returning to **All days**.

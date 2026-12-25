@@ -163,7 +163,7 @@ function PhotoImage({ photo, small = false, alt }: { photo: Photo; small?: boole
           reportClientIssue("photo_load");
         }} />
       {state === "loading" && !small && (
-        <span className="photo-wait" role="status">
+        <span className="photo-wait photo-loading" role="status">
           <span className="spinner" aria-hidden="true" /> Loading photo…
         </span>
       )}

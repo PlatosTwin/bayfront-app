@@ -76,8 +76,11 @@ async function open(t, { size = phone, textSize = 17, location, shared = false, 
     if (shared) localStorage.setItem("bayfront-details", JSON.stringify({ location: true }));
     if (draft) sessionStorage.setItem("bayfront-draft", JSON.stringify(draft));
   }, [shared, draft]);
-  await page.route("**/api/coverage", route => route.fulfill({ json: dailyCoverage(today, 14 * 60 + 3, []) }));
-  await page.route("**/api/days?*", route => route.fulfill({ json: { today, from: "2026-05-17", days: [yesterday] } }));
+  // Tests change these to fail a request or change its answer.
+  const api = { offline: false, coverage: dailyCoverage(today, 14 * 60 + 3, []), days: [yesterday] };
+  const answer = json => route => api.offline ? route.abort() : route.fulfill({ json: json(route) });
+  await page.route("**/api/coverage", answer(() => api.coverage));
+  await page.route("**/api/days?*", answer(() => ({ today, from: "2026-05-17", days: api.days })));
   const saves = [];
   await page.route("**/api/entries", route => {
     saves.push(route.request().postDataJSON());
@@ -87,7 +90,7 @@ async function open(t, { size = phone, textSize = 17, location, shared = false, 
   await page.locator(view ? "main .card:visible" : "#people").first().waitFor();
   // iOS sets this unit from the phone's text size.
   await page.addStyleTag({ content: `:root { --type-unit: ${textSize / 17}px !important; }` });
-  return { page, saves, dialog: page.getByRole("dialog", { name: /^Check/ }), save: page.locator("button.save") };
+  return { page, api, saves, dialog: page.getByRole("dialog", { name: /^Check/ }), save: page.locator("button.save") };
 }
 
 async function count(page, people) {
@@ -442,5 +445,240 @@ describe("the app in a browser", { concurrency: 4 }, () => {
       const { top } = document.querySelector(".time-panel").getBoundingClientRect();
       return top >= 0 && top < innerHeight;
     });
+  });
+
+  const topOf = locator => locator.evaluate(element => Math.round(element.getBoundingClientRect().top + scrollY));
+  // Ask for fresh data, as coming back to the tab does.
+  const refresh = async (page, path) => {
+    const settled = Promise.race([page.waitForResponse(path), page.waitForEvent("requestfailed")]);
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await settled;
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  };
+  // Enough days to scroll through.
+  const manyDays = Array.from({ length: 20 }, (_, i) => {
+    const date = new Date(Date.UTC(2026, 5, 14 - i)).toISOString().slice(0, 10);
+    return { ...yesterday, date, entries: [{ ...yesterday.entries[0], reportId: String(i + 1) }] };
+  });
+
+  test("Past Days keeps its choices and an open flag form when Undo ends", async t => {
+    const { page, save } = await open(t);
+    await count(page, 2);
+    await save.click();
+    await savedHeading(page).waitFor();
+    await page.getByRole("link", { name: "See past days" }).click();
+    await page.getByRole("button", { name: "Dogs", exact: true }).click();
+    await page.locator(".chart button:enabled").click();
+    await page.getByRole("button", { name: "Flag", exact: true }).click();
+    const message = page.getByLabel("What do you think is wrong with this report?");
+    await message.fill("This looks too high");
+    const refreshed = page.waitForResponse("**/api/days?days=30");
+    await page.clock.fastForward(11_000);
+    await refreshed;
+    await page.waitForTimeout(100);
+    assert.equal(await message.inputValue(), "This looks too high");
+    assert.equal(await page.locator(".metrics [aria-pressed=true]").innerText(), "Dogs");
+    assert.equal(await page.locator(".chart [aria-pressed=true]").count(), 1);
+  });
+
+  for (const [size, textSize] of [[phone, 17], [{ width: 320, height: 568 }, 17], [phone, 28]]) {
+    test(`the counters stay put when coverage fails, recovers or ends at ${size.width}px and ${textSize}pt`, async t => {
+      const { page, api } = await open(t, { size, textSize });
+      const hint = page.locator("a.coverage-hint");
+      await hint.getByText("No reports yet for 2–3 PM").waitFor();
+      const top = await topOf(page.locator("#people"));
+      api.offline = true;
+      await refresh(page, "**/api/coverage");
+      assert.equal(await topOf(page.locator("#people")), top, "after a failed refresh");
+      api.offline = false;
+      api.coverage = dailyCoverage(today, 17 * 60, []);
+      await refresh(page, "**/api/coverage");
+      assert.equal(await topOf(page.locator("#people")), top, "after 5 PM");
+    });
+  }
+
+  test("the counters stay put when coverage never loads", async t => {
+    const { page, api } = await open(t, { view: "#coverage" });
+    const top = await (async () => {
+      await page.locator(".tabs a").first().click();
+      await page.locator("a.coverage-hint").waitFor();
+      return topOf(page.locator("#people"));
+    })();
+    api.offline = true;
+    await page.reload();
+    await page.locator("#people").waitFor();
+    await page.waitForFunction(() => !document.querySelector(".coverage-hint-loading"));
+    await page.locator(".tabs a").first().click();
+    assert.equal(await topOf(page.locator("#people")), top);
+  });
+
+  test("choosing another date leaves the counters in place", async t => {
+    const { page } = await open(t);
+    await page.locator("a.coverage-hint").waitFor();
+    const top = await topOf(page.locator("#people"));
+    for (const day of ["2026-06-14", "2026-06-13", today]) {
+      await page.locator("select[name=date]").selectOption(day);
+      assert.equal(await topOf(page.locator("#people")), top, day);
+    }
+    await page.locator("select[name=date]").selectOption("2026-06-14");
+    assert.equal(await page.getByRole("button", { name: "Last 30 minutes" }).count(), 0);
+  });
+
+  test("the saved screen is never drawn at the form's scroll position", async t => {
+    const { page, save } = await open(t);
+    await count(page, 2);
+    await page.evaluate(() => {
+      scrollTo(0, 9999);
+      // Runs after React changes the page and before the browser draws it.
+      new MutationObserver((_, observer) => {
+        const receipt = document.querySelector(".visit-receipt");
+        if (!receipt) return;
+        window.firstTop = Math.round(receipt.getBoundingClientRect().top);
+        observer.disconnect();
+      }).observe(document.querySelector("main"), { childList: true, subtree: true });
+    });
+    await save.click();
+    await savedHeading(page).waitFor();
+    await page.waitForFunction(() => window.firstTop !== undefined);
+    assert.ok(await page.evaluate(() => window.firstTop) >= 0, "the receipt first appeared cut off at the top");
+  });
+
+  for (const [size, textSize] of [[phone, 17], [{ width: 320, height: 740 }, 34]]) {
+    test(`buttons on the saved screen stay put at ${size.width}px and ${textSize}pt`, async t => {
+      const { page, api, save } = await open(t, { size, textSize });
+      // Hold the coverage answer until the screen is up.
+      let release;
+      const held = new Promise(resolve => { release = resolve; });
+      const earlier = { ...yesterday, date: today, entries: [{ ...yesterday.entries[0], start: "13:05", end: "13:20" }] };
+      api.days = [earlier];
+      await page.route("**/api/days?days=1", async route => { await held; await route.fallback(); });
+      await count(page, 2);
+      await save.click();
+      await savedHeading(page).waitFor();
+      const undo = page.locator(".save-toast"), feedback = page.getByRole("button", { name: "Leave feedback" });
+      const before = [await topOf(undo), await topOf(feedback)];
+      release();
+      await page.getByText("1–2 PM is now covered").or(page.getByText("1–2 PM is covered")).waitFor();
+      assert.deepEqual([await topOf(undo), await topOf(feedback)], before, "when coverage arrives");
+      await page.clock.fastForward(11_000);
+      await page.waitForFunction(() => !document.querySelector(".save-toast .btn")?.checkVisibility({ visibilityProperty: true }));
+      assert.equal(await topOf(feedback), before[1], "when Undo ends");
+    });
+  }
+
+  test("a failed refresh keeps Coverage and Past Days on screen", async t => {
+    const { page, api } = await open(t, { view: "#coverage" });
+    await page.getByText("No reports").first().waitFor();
+    api.offline = true;
+    await refresh(page, "**/api/coverage");
+    await page.getByText("Couldn’t refresh").waitFor();
+    assert.ok(await page.locator(".coverage-board li").count() === 9);
+
+    api.offline = false;
+    await page.locator(".tabs a").nth(2).click();
+    await page.locator(".day-card").waitFor();
+    await page.locator(".tabs a").first().click();
+    api.offline = true;
+    await page.locator(".tabs a").nth(2).click();
+    const retry = page.getByRole("button", { name: "Try again" });
+    await retry.waitFor();
+    assert.equal(await page.locator(".day-card").count(), 1);
+    api.offline = false;
+    await retry.click();
+    await page.getByText("Largest single report each day").waitFor();
+    await retry.waitFor({ state: "detached" });
+  });
+
+  test("Back and a reload return to the same place, and a tapped tab starts at the top", async t => {
+    const { page, api } = await open(t);
+    api.days = manyDays;
+    const place = () => page.evaluate(() => Math.round(scrollY));
+    const past = page.locator(".tabs a").nth(2);
+    await past.evaluate(link => link.click());
+    await page.locator(".day-card").nth(19).waitFor();
+    assert.equal(await place(), 0);
+    await page.evaluate(() => scrollTo(0, 1500));
+    await page.waitForTimeout(100);
+    await page.reload();
+    await page.locator(".day-card").nth(19).waitFor();
+    assert.equal(await place(), 1500);
+    await page.evaluate(() => document.querySelector(".tabs a").click());
+    await page.locator("#people").waitFor();
+    assert.equal(await place(), 0);
+    await page.goBack();
+    await page.locator(".day-card").nth(19).waitFor();
+    assert.equal(await place(), 1500);
+    // The browser can restore it alone in Chromium. The app must not depend on that.
+    assert.equal(await page.evaluate(() => history.scrollRestoration), "manual");
+  });
+
+  test("closing the flag form hides the tip and keeps the message", async t => {
+    const { page } = await open(t, { view: "#past" });
+    const flag = page.getByRole("button", { name: "Flag", exact: true });
+    const message = page.getByLabel("What do you think is wrong with this report?");
+    await flag.tap();
+    await message.fill("Too high");
+    await page.getByRole("button", { name: "Close review request" }).tap();
+    await message.waitFor({ state: "hidden" });
+    assert.equal((await focused(page)).name, "report-review");
+    assert.equal(await page.locator("[role=tooltip]:visible").count(), 0);
+    await flag.tap();
+    assert.equal(await message.inputValue(), "Too high");
+    await page.keyboard.press("Escape");
+    // A keyboard visitor still gets the tip.
+    await page.keyboard.press("Shift+Tab");
+    await page.keyboard.press("Tab");
+    await page.getByText("Flagging asks the organizers").waitFor();
+  });
+
+  for (const [view, name] of [["#past", "Past Days"], ["#coverage", "Coverage"], ["", "Log a visit"]]) {
+    test(`${name} is the marked tab before the app starts`, async t => {
+      const context = await browser.newContext({ viewport: phone });
+      t.after(() => context.close());
+      const page = await context.newPage();
+      await page.route("**/*.js", route => route.abort());
+      await page.goto(`${origin}/${view}`, { waitUntil: "commit" });
+      await page.locator(".foot").waitFor();
+      assert.deepEqual((await page.locator(".tabs [aria-current]").allInnerTexts()).map(text => text.trim()), [name]);
+      const photo = await page.locator("link[rel=preload][as=image]").evaluateAll(links =>
+        links.filter(link => matchMedia(link.media).matches).map(link => link.getAttribute("href")));
+      assert.deepEqual(photo, ["/bayfront-park-small.webp"]);
+    });
+  }
+
+  test("a photo that is ready shows no loading label", async t => {
+    const { page, api } = await open(t);
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    api.days = [{ ...yesterday, entries: [{ ...yesterday.entries[0], photos: ["a", "b"] }] }];
+    await page.route("**/api/photos/*", route => route.fulfill({ path: "public/icon-192.png", contentType: "image/png" }));
+    await page.locator(".tabs a").nth(2).click();
+    await page.getByRole("button", { name: /^View photo 1/ }).click();
+    await page.waitForFunction(() => document.querySelector(".photo-viewer img")?.complete);
+    const flashed = await page.evaluate(async () => {
+      document.querySelector('[aria-label="Next photo"]').click();
+      await new Promise(resolve => setTimeout(resolve, 500));
+      let seen = false;
+      new MutationObserver(() => {
+        seen ||= !!document.querySelector(".photo-viewer .photo-wait")?.checkVisibility({ visibilityProperty: true });
+      }).observe(document.querySelector(".photo-viewer"), { childList: true, subtree: true });
+      document.querySelector('[aria-label="Previous photo"]').click();
+      await new Promise(resolve => setTimeout(resolve, 100));
+      return seen;
+    });
+    assert.equal(flashed, false);
+  });
+
+  test("opening Feedback on a desktop doesn't shift the page", async t => {
+    const desktop = await chromium.launch({ ignoreDefaultArgs: ["--hide-scrollbars"] });
+    t.after(() => desktop.close());
+    const page = await desktop.newPage({ viewport: { width: 1200, height: 700 } });
+    await page.goto(origin);
+    await page.locator("#people").waitFor();
+    const left = () => page.locator(".shell").evaluate(element => element.getBoundingClientRect().left);
+    assert.ok(await page.evaluate(() => innerWidth > document.documentElement.clientWidth), "a scrollbar should take up space");
+    const before = await left();
+    await page.locator(".feedback-open").click();
+    await page.getByRole("dialog", { name: "Share feedback" }).waitFor();
+    assert.equal(await left(), before);
   });
 });
