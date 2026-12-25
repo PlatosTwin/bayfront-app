@@ -31,7 +31,7 @@ For a visit that overlaps today’s coverage hours, the confirmation shows progr
 
 ## What people can see
 
-**Past Days** shows 30 days of visit times and shared photos. Today’s visits show **Submitted**. We hide their counts until midnight Pacific time to help everyone count independently. After the Undo window closes, a report for an earlier date shows its counts even if someone logged it today.
+**Past Days** shows 30 days of visit times and shared photos. Each day’s timeline runs from 6 AM to 10 PM, or midnight to midnight if a visit falls outside those hours. Today’s visits show **Submitted**. We hide their counts until midnight Pacific time to help everyone count independently. After the Undo window closes, a report for an earlier date shows its counts even if someone logged it today.
 
 The 14-day **Highest counts** chart shows each past day’s highest single report for **People**, **People with dogs**, or **Dogs**. A check mark means someone reported a visit today. Select a day to see its reports.
 
@@ -39,7 +39,7 @@ The 14-day **Highest counts** chart shows each past day’s highest single repor
 
 Each report covers a whole visit. For example, ten people might leave before another ten arrive, giving a count of 20. Longer visits can capture more people. Different reports can supply the highest count for each group. People with dogs are part of the total people count.
 
-Visits can overlap. Adding reports can count the same people and dogs twice. A missing day means nobody reported. The park may still have been busy. Flagged reports still contribute to the chart. You can request a review of a report from Past Days.
+Visits can overlap. Adding reports can count the same people and dogs twice. A missing day means nobody reported. The park may still have been busy. Flagged reports still contribute to the chart. To ask the organizers to review a report, tap **Flag** beside it in Past Days.
 
 ### Download the data
 

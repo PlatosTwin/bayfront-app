@@ -392,7 +392,7 @@ export default function LogForm({ view, onNewVisit, draft, setDraft, feedback }:
           <a className="btn primary" href="#past" onClick={() => trackAction("past_open")}>See past days</a>
           {showCoverage && <a className="btn" href="#coverage" onClick={() => trackAction("coverage_open")}>See today’s coverage</a>}
           {saved && undoWindow && (
-            <SaveToast windowInfo={undoWindow} testVisit={testVisit} onUndo={undoSave}
+            <SaveToast windowInfo={undoWindow} onUndo={undoSave}
               busy={status === "undoing"} error={undoError} />
           )}
           <div className="receipt-feedback">

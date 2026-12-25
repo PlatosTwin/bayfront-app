@@ -44,8 +44,8 @@ export function ReceiptImpact({ date, start, end }: { date: string; start: strin
   );
 }
 
-export function SaveToast({ windowInfo, testVisit, onUndo, busy, error }: {
-  windowInfo: UndoWindow; testVisit: boolean; onUndo: () => void; busy: boolean; error: string;
+export function SaveToast({ windowInfo, onUndo, busy, error }: {
+  windowInfo: UndoWindow; onUndo: () => void; busy: boolean; error: string;
 }) {
   const toast = useRef<HTMLDivElement>(null);
   const [dismissed, setDismissed] = useState(false);
@@ -96,7 +96,7 @@ export function SaveToast({ windowInfo, testVisit, onUndo, busy, error }: {
         <div id="save-toast-message">
           {error ? <p role="alert">{error}</p> : busy ? <p role="status">Undoing…</p> : (
             <>
-              <p><Icon name="check" size={22} /> {testVisit ? "Test visit saved" : "Count saved"}</p>
+              <p>Need to change something?</p>
               <p aria-hidden="true">Undo to edit · {seconds}s</p>
               <span className="sr-only">Undo within {Math.ceil(duration / 1000)} seconds to edit.</span>
             </>
