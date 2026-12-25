@@ -23,6 +23,7 @@ Design for one-handed use outdoors. Keep the time, counters, and **Save count** 
 
 ### Log a visit
 
+- Scroll slowly down and back up on a phone so the address bar shrinks and returns. Nothing on the page should resize, jump or flash. Don’t base phone layouts on the window’s height.
 - Check desktop and narrow phone layouts. Rotate the phone with a picker open. Keep tap targets at least 44px tall. Leave **Save count** in the page flow so it cannot cover a field.
 - On an iPhone, tap **Now** while the picker shows another time. It should set the time and close. Tapping **From** or **To** again should also close the picker.
 - Open each time picker. The highlighted row should match the displayed time after a tap, scroll, keyboard change, or rotation. Check that minutes wrap from 55 to 00 and back. **Now** belongs above the wheels for today only.

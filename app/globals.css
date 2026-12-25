@@ -787,7 +787,7 @@ summary::-webkit-details-marker { display: none; }
 @container visit (width < 12em) {
   .save-toast-content p:has(+ p) { display: none; }
 }
-@media (max-height: 709px) {
+@media (max-width: 599px), (max-height: 709px) {
   .message.visit-receipt { padding-block: 16px; }
   .message.visit-receipt .primary { margin-top: 0; }
 }
@@ -938,32 +938,38 @@ summary::-webkit-details-marker { display: none; }
   .counter { padding-block: 5px; }
   .save { margin-top: 0; min-height: 50px; }
 }
+/* Don't size phone layouts by height. The browser's bars change it while scrolling,
+   so the page would jump. */
 @media (max-width: 599px) {
-  :root { --pad: 16px; --gap: 10px; --overlap: 10px; }
+  :root { --pad: 16px; --gap: 9px; --overlap: 10px; }
   .park-header {
     --park-image: url("/bayfront-park-small.webp");
     background-position: 84% bottom;
-    --scene-height: calc(20vw + 84px);
-    min-height: calc(var(--scene-height) + env(safe-area-inset-top));
-    padding-top: 14px;
+    --scene-height: calc(20vw + 69px);
+    padding-top: 10px;
   }
-  body > .park-header { border-top: env(safe-area-inset-top) solid #c8e0f6; }
   .park-header h1 { font-size: clamp(var(--text-28), 8.45vw, var(--text-38)); }
   .park-header p { font-size: var(--text-11); margin-top: 5px; }
   .tabs a { gap: 7px; }
-  .when { margin-inline: -7px; padding-block: 6px; }
+  .when { margin-inline: -7px; padding-block: 4px; }
   .field { font-size: var(--text-13); gap: 5px; }
   .picker > span { font-size: var(--text-12); }
   h2 { font-size: var(--text-20); }
   .tally h2, .chart-head h2, .coverage-board h2, .message h2, .feedback h2 { font-size: var(--text-23); }
-  .tally { padding-block: 13px 12px; }
+  .tally { padding-block: 11px 9px; }
   .tally header { gap: 2px 10px; margin-bottom: 5px; }
   .counter label { gap: 9px; }
   .counter label svg { width: 23px; }
-  .counter { padding-block: 6px; }
+  .counter { padding-block: 5px; }
   .stepper { gap: 6px; }
   .stepper input { width: 58px; font-size: var(--text-22); }
-  .save { min-height: 50px; font-size: var(--text-17); margin-top: 0; }
+  .save { min-height: 48px; font-size: var(--text-17); margin-top: 0; }
+}
+/* Only the installed app draws under the status bar at rest. In a browser this
+   inset can appear partway through a scroll. */
+@media (max-width: 599px) and (display-mode: standalone) {
+  .park-header { min-height: calc(var(--scene-height) + env(safe-area-inset-top)); }
+  body > .park-header { border-top: env(safe-area-inset-top) solid #c8e0f6; }
 }
 @media (max-width: 399px) {
   :root { --pad: 14px; }
@@ -974,14 +980,6 @@ summary::-webkit-details-marker { display: none; }
   .stepper { gap: 5px; }
   .stepper input { width: 54px; }
   .extra-button, .photo-actions button { font-size: var(--text-14); gap: 5px; }
-}
-@media (max-width: 599px) and (max-height: 749px) {
-  :root { --gap: 9px; }
-  .park-header { padding-top: 10px; --scene-height: calc(20vw + 69px); }
-  .when { padding-block: 4px; }
-  .tally { padding-block: 11px 9px; }
-  .counter { padding-block: 5px; }
-  .save { min-height: 48px; }
 }
 @container visit (width < 21em) {
   .when { grid-template-columns: repeat(2, minmax(0, 1fr)); padding-block: 0 4px; }

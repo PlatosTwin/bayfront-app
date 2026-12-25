@@ -139,8 +139,15 @@ export default function TimePicker({ name, label, date, value, invalid, onChange
     const reveal = () => panel.current?.scrollIntoView({ block: "nearest" });
     reveal();
     panel.current?.querySelector<HTMLElement>('[role="spinbutton"]')?.focus({ preventScroll: true });
-    window.addEventListener("resize", reveal);
-    return () => window.removeEventListener("resize", reveal);
+    // Follow a rotation. A phone's address bar changes only the height, often mid-scroll.
+    let width = window.innerWidth;
+    const resized = () => {
+      if (window.innerWidth === width) return;
+      width = window.innerWidth;
+      reveal();
+    };
+    window.addEventListener("resize", resized);
+    return () => window.removeEventListener("resize", resized);
   }, [open]);
 
   useEffect(() => {
