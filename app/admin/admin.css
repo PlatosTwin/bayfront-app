@@ -86,7 +86,7 @@
 .record summary svg { margin-left: auto; }
 .record details[open] summary svg { transform: rotate(180deg); }
 .record details p, .record .record-email { color: var(--muted); font-size: var(--text-14); }
-.record-email { padding-top: 12px; }
+.record .record-email { padding-top: 6px; margin-bottom: -6px; }
 .record details p + p { margin-top: 4px; }
 .record-empty { padding-block: 44px; text-align: center; }
 .record-empty svg { color: var(--green); margin-bottom: 8px; }
@@ -181,7 +181,7 @@
 .text-action[aria-disabled=true] { opacity: .5; cursor: default; }
 .admin-select {
   appearance: none;
-  min-height: 40px;
+  min-height: 44px;
   max-width: 100%;
   border-radius: 10px;
   border: 1px solid var(--control-edge);
@@ -244,13 +244,14 @@
 .record-tools { justify-content: flex-start; gap: 10px 16px; }
 .record-tools[role=search] > .filters:has(.date-filter) { flex-basis: 100%; }
 .record-search { flex: 1 1 22em; width: 100%; min-width: 0; max-width: 28em; }
-.date-filter { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; color: var(--green); }
-.admin-input { color: var(--ink); min-width: 0; }
+.filters { min-width: 0; max-width: 100%; }
+.date-filter { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; max-width: 100%; font-weight: 600; color: var(--green); }
+.admin-input { color: var(--ink); min-width: 0; max-width: 100%; }
 .record-exports { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 20px; margin-left: auto; }
 .record-tools .error { flex-basis: 100%; }
 .record-contact { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px; }
-.record-contact a, .record-email a { color: var(--green); }
-.record-contact .text-action { min-height: 0; }
+.record-contact a, .record-email a { display: inline-flex; align-items: center; min-height: 44px; color: var(--green); }
+.record-contact .text-action { min-width: 44px; min-height: 44px; }
 .record-contact .text-action span { font-size: inherit; }
 
 /* Narrow screens show whole cards. The one-line rows need a wide window. */
