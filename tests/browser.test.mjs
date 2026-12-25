@@ -684,6 +684,59 @@ describe("the app in a browser", { concurrency: 4 }, () => {
     assert.equal(flashed, false);
   });
 
+  test("What we store opens by keyboard, fits large text and returns focus", async t => {
+    for (const [size, textSize] of [[{ width: 320, height: 640 }, 17], [{ width: 320, height: 640 }, 53], [{ width: 1280, height: 800 }, 17]]) {
+      const { page } = await open(t, { size, textSize });
+      const link = page.getByRole("button", { name: "What we store" });
+      assert.ok((await link.boundingBox()).height >= 44);
+      await link.focus();
+      await page.keyboard.press("Enter");
+      const dialog = page.getByRole("dialog", { name: "What we store" });
+      await dialog.waitFor();
+      const extra = await dialog.evaluate(element => element.scrollWidth - element.clientWidth);
+      assert.ok(extra <= 0, `${extra}px too wide at ${textSize}pt`);
+      if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/store-${size.width}-${textSize}.png` });
+      await page.keyboard.press("Escape");
+      assert.equal((await focused(page)).name, "what-we-store");
+    }
+  });
+
+  test("the sign links only to this site", async t => {
+    const { page } = await open(t);
+    const poster = query => page.goto(`${origin}/poster${query}`);
+    for (const url of ["https://example.org/", "//example.org", "javascript:alert(1)", "https://bayfront-app.vercel.app@example.org/"]) {
+      await poster("?url=" + encodeURIComponent(url));
+      await page.getByText("This sign can only link to Bayfront Park Count.").waitFor();
+      assert.equal(await page.locator(".url a").count(), 0);
+      assert.equal(await page.getByRole("button", { name: "Print this sign" }).isDisabled(), true);
+    }
+    for (const [query, href] of [["", `${origin}/#qr`], ["?url=" + encodeURIComponent("https://bayfront-app.vercel.app/#past"), "https://bayfront-app.vercel.app/#past"]]) {
+      await poster(query);
+      assert.equal(await page.locator(".url a").getAttribute("href"), href);
+    }
+  });
+
+  test("pages run without loading scripts from other sites", async t => {
+    const { page } = await open(t);
+    for (const path of ["/", "/admin", "/poster"]) {
+      const blocked = [];
+      page.removeAllListeners("console");
+      page.on("console", message => { if (/Content Security Policy/.test(message.text())) blocked.push(message.text()); });
+      await page.goto(origin + path);
+      await page.locator("main").waitFor();
+      assert.deepEqual(blocked, [], path);
+      await page.route("https://scripts.example/**", route => route.fulfill({ contentType: "text/javascript", body: "window.outside = true" }));
+      const loaded = await page.evaluate(() => new Promise(resolve => {
+        const script = document.createElement("script");
+        script.src = "https://scripts.example/x.js";
+        script.onload = () => resolve(true);
+        script.onerror = () => resolve(false);
+        document.head.append(script);
+      }));
+      assert.equal(loaded, false, path);
+    }
+  });
+
   test("opening Feedback on a desktop doesn't shift the page", async t => {
     const desktop = await chromium.launch({ ignoreDefaultArgs: ["--hide-scrollbars"] });
     t.after(() => desktop.close());
@@ -935,5 +988,30 @@ describe("Admin on a desktop", () => {
       assert.equal(short, 0, `touch targets at ${width}px`);
       if (process.env.SHOTS) await report.locator(".report-editor").screenshot({ path: `${process.env.SHOTS}/form-${width}-${textSize}.png` });
     }
+  });
+
+  test("an organizer can erase contact details by keyboard", async t => {
+    const { page, section, row } = await admin(t);
+    await section("Reports");
+    await page.getByRole("searchbox").fill("dana@example.org");
+    const report = page.locator(".record-row", { hasText: "Dana Ortiz" });
+    await report.locator(".record-line").focus();
+    const id = await report.getAttribute("data-id");
+    await page.keyboard.press("Enter");
+    await row(id).getByRole("button", { name: "Erase contact details" }).focus();
+    await page.keyboard.press("Enter");
+    await row(id).getByText("This permanently removes").waitFor();
+    await page.keyboard.press("Escape");
+    assert.equal(await page.evaluate(() => document.activeElement.dataset.change), "erase_contact");
+    // A search for the erased address would hide the row, so open the report itself.
+    await page.goto(`${origin}/admin?report=${id}`);
+    await page.getByRole("button", { name: "Erase contact details" }).click();
+    await page.getByLabel("Your name").fill("Pat");
+    await page.getByLabel("Reason for change").fill("Visitor asked");
+    await page.keyboard.press("Enter");
+    await page.locator(".edit-status", { hasText: "Contact details erased" }).waitFor();
+    await page.getByText("dana@example.org").waitFor({ state: "detached" });
+    assert.equal(await page.evaluate(() => document.activeElement.textContent), "Edit report");
+    assert.equal(await page.getByRole("button", { name: "Erase contact details" }).count(), 0);
   });
 });

@@ -10,7 +10,9 @@ export const FIELD_LABELS: Record<EditField, string> = {
 };
 
 // Changes to what the public sees. The report itself stays as it was sent.
-export type StatusChanges = { excluded?: [boolean, boolean]; count_approved?: [boolean, boolean]; public_photos?: [number, number] };
+export type StatusChanges = { excluded?: [boolean, boolean]; count_approved?: [boolean, boolean]; public_photos?: [number, number];
+  // Set on the edit that erased contact details, and on earlier edits that lost their old values.
+  contact_erased?: true; erased?: true };
 
 export type ReportEdit = {
   at: string; editor: string; reason: string; feedback: string | null;

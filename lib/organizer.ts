@@ -2,6 +2,8 @@ import "server-only";
 import { createHash, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { db, type Query } from "@/lib/db";
+import { reserve } from "@/lib/limits";
+import { LIMITS } from "@/lib/park";
 import { ipHashFor } from "@/lib/submission";
 
 const COOKIE = process.env.VERCEL ? "__Host-bayfront" : "bayfront-session";
@@ -99,5 +101,6 @@ export async function allowAttempt(q: Query, req: NextRequest) {
        started_at = case when a.started_at <= now() - interval '15 minutes' then now() else a.started_at end
      where a.attempts < 8 or a.started_at <= now() - interval '15 minutes'
      returning attempts`, [ip]);
-  return rows.length > 0;
+  // Someone using many addresses shares one more limit. Organizers already signed in stay in.
+  return rows.length > 0 && reserve(q, "signin", { max: LIMITS.signInsPer15Minutes, seconds: 900 });
 }

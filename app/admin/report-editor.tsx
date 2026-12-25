@@ -131,7 +131,7 @@ function shown(key: EditField, value: string | number | null) {
   return String(value);
 }
 
-export type StatusChange = "exclude" | "restore" | "approve_count" | "hide_photos";
+export type StatusChange = "exclude" | "restore" | "approve_count" | "hide_photos" | "erase_contact";
 const statusForms: Record<StatusChange, { label: string; effect: string; done: string }> = {
   exclude: { label: "Exclude from public results", done: "Excluded from public results",
     effect: "This report and its photos will leave Past Days, coverage, the highest counts and public downloads. You can restore it later." },
@@ -141,11 +141,13 @@ const statusForms: Record<StatusChange, { label: string; effect: string; done: s
     effect: "This count will be included in the day’s highest counts." },
   hide_photos: { label: "Make photos private", done: "Photos are private",
     effect: "All photos on this report will leave Past Days. Organizers can still see them. You can’t make them public again." },
+  erase_contact: { label: "Erase contact details", done: "Contact details erased",
+    effect: "This permanently removes the name, email, phone, location and linked device details. It also removes old names, contact details and notes from Edit history. The counts, photos and current notes stay. Don’t repeat personal details in the reason." },
 };
 export const statusLabel = (change: StatusChange) => statusForms[change].label;
 
-export function StatusForm({ id, change, feedback, onClose, onSaved }: {
-  id: string; change: StatusChange; feedback?: string; onClose: () => void; onSaved: (message: string) => void;
+export function StatusForm({ id, revision, change, feedback, onClose, onSaved, onConflict }: {
+  id: string; revision: number; change: StatusChange; feedback?: string; onClose: () => void; onSaved: (message: string) => void; onConflict: () => void;
 }) {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
@@ -166,7 +168,7 @@ export function StatusForm({ id, change, feedback, onClose, onSaved }: {
     setBusy(true);
     setProblem("");
     try {
-      const res = await sendAdmin("PATCH", { action: "change_report_status", id, change,
+      const res = await sendAdmin("PATCH", { action: "change_report_status", id, revision, change,
         editor: text("editor"), reason: text("reason"), feedback: text("feedback") });
       if (res.ok) {
         saveName(text("editor"));
@@ -174,6 +176,7 @@ export function StatusForm({ id, change, feedback, onClose, onSaved }: {
       }
       if (res.status === 401) setProblem("Sign in again to update this report.");
       else setProblem((await res.json()).error ?? "Couldn’t update this report. Please try again.");
+      if (res.status === 409) onConflict();
     } catch {
       setProblem("Couldn’t update this report. Please try again.");
     }
@@ -208,6 +211,8 @@ export function EditHistory({ edits, open }: { edits: ReportEdit[]; open: (feedb
           {edit.changes.excluded && <li>{edit.changes.excluded[1] ? "Excluded from public results" : "Restored to public results"}</li>}
           {edit.changes.count_approved && <li>Large count approved</li>}
           {edit.changes.public_photos && <li>{plural(edit.changes.public_photos[0], "public photo")} made private</li>}
+          {edit.changes.contact_erased && <li>Contact details erased</li>}
+          {edit.changes.erased && <li>Old contact details or notes erased</li>}
           {EDIT_FIELDS.map(key => {
             const change = edit.changes[key];
             return change && <li key={key}>

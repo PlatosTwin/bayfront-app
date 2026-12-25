@@ -9,7 +9,7 @@ import {
 import { boundedPayload, isJson } from "@/lib/submission";
 import { checkBrowser } from "@/lib/bots";
 import { overview, coverage, quality } from "@/lib/insights";
-import { hasRecentErrors, readHealth } from "@/lib/monitor";
+import { hasRecentErrors, readHealth, recordAfter } from "@/lib/monitor";
 import { checkReport, editReport } from "@/lib/report-edit";
 import { changeReportStatus } from "@/lib/report-status";
 import { isRecordId } from "@/lib/validate";
@@ -160,8 +160,10 @@ export async function POST(req: NextRequest) {
     return privateJson({ error: "Enter your password." }, 400);
 
   const q = await db();
-  if (!await allowAttempt(q, req))
+  if (!await allowAttempt(q, req)) {
+    recordAfter(req, "signin_limit");
     return privateJson({ error: "Too many attempts. Try again in 15 minutes." }, 429);
+  }
   const account = credentials();
   if (!account) return privateJson({ error: "Sign-in is unavailable." }, 503);
   const hash = await passwordHash(password, account.salt);

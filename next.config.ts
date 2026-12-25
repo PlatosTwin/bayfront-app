@@ -1,5 +1,11 @@
 import type { NextConfig } from "next";
 
+// Scripts load only from this site, including Vercel's bot check. Next.js needs its inline scripts.
+const scripts = ["script-src 'self' 'unsafe-inline'",
+  process.env.NODE_ENV === "development" && "'unsafe-eval'",
+  // The comment toolbar on preview deployments.
+  process.env.VERCEL_ENV === "preview" && "https://vercel.live"].filter(Boolean).join(" ");
+
 const nextConfig: NextConfig = {
   // A local production build has no Vercel challenge service.
   env: { NEXT_PUBLIC_BOT_CHECKS: process.env.VERCEL ? "1" : "0" },
@@ -12,7 +18,7 @@ const nextConfig: NextConfig = {
     return [{
       source: "/:path*",
       headers: [
-        { key: "Content-Security-Policy", value: "frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'self'; img-src 'self' blob: data:" },
+        { key: "Content-Security-Policy", value: scripts + "; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'self'; img-src 'self' blob: data:" },
         { key: "Referrer-Policy", value: "no-referrer" },
         { key: "X-Content-Type-Options", value: "nosniff" },
         { key: "X-Frame-Options", value: "DENY" },

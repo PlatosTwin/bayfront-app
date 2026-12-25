@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import type { BitMatrix } from "qrcode";
+import { SITE_URL } from "@/lib/park";
 import ParkHeader from "../park-header";
 import { Icon } from "../icons";
 import "./poster.css";
@@ -45,15 +46,19 @@ function VisitCode({ grid, url }: { grid: BitMatrix; url: string }) {
 export default function Poster() {
   const [url, setUrl] = useState("");
   const [grid, setGrid] = useState<BitMatrix | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState("");
 
   useEffect(() => {
     const override = new URLSearchParams(location.search).get("url");
-    const target = override || `${location.origin}/#qr`;
+    // Anyone can share a link to this sign, so its code opens only this site.
     import("qrcode").then(({ default: QRCode }) => {
+      const link = URL.canParse(override || "/#qr", location.origin) ? new URL(override || "/#qr", location.origin) : null;
+      if (!link || ![location.origin, SITE_URL].includes(link.origin))
+        return setFailed("This sign can only link to Bayfront Park Count.");
+      const target = link.href;
       setGrid(QRCode.create(target, { errorCorrectionLevel: "Q" }).modules);
       setUrl(target);
-    }).catch(() => setFailed(true));
+    }).catch(() => setFailed("We couldn’t create the code. Try a shorter link."));
   }, []);
 
   const shown = url.replace(/^https?:\/\//, "").replace(/\/#(?:log|qr)$/, "");
@@ -66,14 +71,12 @@ export default function Poster() {
           <h2>Who’s at the park?</h2>
           <p>Scan to log how many people and dogs you see. Include yourself, too.</p>
           {failed ? (
-            <p className="error" role="alert">We couldn’t create the code. Try a shorter link.</p>
+            <p className="error" role="alert">{failed}</p>
           ) : (
             <>
               <div className="qr">{grid && <VisitCode grid={grid} url={url} />}</div>
               <p className="url">
-                {/^https?:\/\//i.test(url)
-                  ? <a href={url}>{shown}<span className="sr-only"> (open visit form)</span></a>
-                  : shown}
+                {url && <a href={url}>{shown}<span className="sr-only"> (open visit form)</span></a>}
               </p>
               <p className="fine">No account needed. Your contact information and location are optional and stay private.</p>
             </>

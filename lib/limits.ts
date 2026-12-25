@@ -19,3 +19,20 @@ export async function reserve(q: Query, key: string, { max, seconds }: Limit, am
      returning used`, [key, amount, max, seconds]);
   return rows.length > 0;
 }
+
+// Count a use of a limit, even past its end, so the caller can tell the first use over it.
+export async function tally(q: Query, key: string, seconds: number) {
+  const [row] = await q(
+    `insert into limit_usage as u (key, started_at, used) values ($1, now(), 1)
+     on conflict (key) do update set
+       used = case when u.started_at <= now() - $2 * interval '1 second' then 0 else u.used end + 1,
+       started_at = case when u.started_at <= now() - $2 * interval '1 second' then now() else u.started_at end
+     returning used::int, extract(epoch from started_at)::float8 as started`, [key, seconds]);
+  return { used: Number(row.used), ends: new Date((Number(row.started) + seconds) * 1000) };
+}
+
+// Saved reports and messages keep the sender's IP hash for a month, to trace abuse.
+export async function forgetOldAddresses(q: Query) {
+  for (const table of ["entries", "feedback"])
+    await q(`update ${table} set ip_hash = null where ip_hash is not null and created_at < now() - interval '30 days'`);
+}

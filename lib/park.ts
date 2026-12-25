@@ -20,6 +20,10 @@ export const LIMITS = {
   largeCount: 150, // above this, flag "large_count" and hold the count for approval
   perIpPerHour: 20, // simple spam limit
   feedbackPerIpPerHour: 10,
+  sessionsPerIpPerHour: 60, // new activity sessions, not taps within one
+  signInsPer15Minutes: 100, // organizer sign-in attempts from everyone together
+  alertsPerHour: 20,
+  alertsPerDay: 80, // Resend's free plan sends 100 a day
   name: 120,
   email: 200,
   phone: 40,

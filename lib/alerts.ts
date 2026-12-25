@@ -1,8 +1,10 @@
 import "server-only";
 import type { Query } from "./db";
 import { dayTotals } from "./insights";
+import { tally } from "./limits";
 import { writeDiagnostic } from "./monitor";
-import { SITE_URL } from "./park";
+import { LIMITS, parkClock, SITE_URL } from "./park";
+import { fmtTime } from "./visit-time";
 import { reportEmail, type ReportSummary } from "./report-email";
 
 // Email the organizer through Resend. Leave out names, contact details, visit
@@ -29,15 +31,37 @@ async function sendAlert(subject: string, record: string, lines: string[], html?
   await writeDiagnostic("alert_failed");
 }
 
+const configured = () => !!process.env.RESEND_API_KEY && !!process.env.ALERT_EMAIL;
+
+// A flood of reports would use up the day's emails and bury the inbox. The first alert past
+// a limit becomes one notice, and the rest are skipped. Everything is still in Admin.
+async function withinLimit(q: Query) {
+  const { alertsPerHour, alertsPerDay } = LIMITS;
+  const hour = await tally(q, "alerts-hour", 3600);
+  if (hour.used > alertsPerHour + 1) return false;
+  const day = await tally(q, "alerts-day", 86_400);
+  if (day.used > alertsPerDay + 1) return false;
+  const daily = day.used > alertsPerDay;
+  if (!daily && hour.used <= alertsPerHour) return true;
+  const resume = parkClock.format((daily ? day : hour).ends);
+  await writeDiagnostic("alert_limit");
+  await sendAlert("Email alerts paused: many new reports and messages", "view=overview", [
+    `You’ve had ${daily ? `${alertsPerDay} alerts in a day` : `${alertsPerHour} alerts in an hour`}, so alerts are paused until ${fmtTime(resume)} Pacific time${daily ? " tomorrow" : ""}.`,
+    "Reports and messages still arrive in Admin. Check there for anything sent during the pause.",
+  ]);
+  return false;
+}
+
 export async function alertReport(q: Query, report: ReportSummary) {
-  if (!process.env.RESEND_API_KEY || !process.env.ALERT_EMAIL) return;
+  if (!configured() || !await withinLimit(q)) return;
   // The report is already saved, so the day's totals include it. Send without them if this fails.
   const totals = await dayTotals(q, report.date).catch(() => null);
   const { subject, lines, html } = reportEmail(report, totals);
   return sendAlert(subject, `report=${report.id}`, lines, html);
 }
 
-export function alertFeedback(id: string, category: string, message: string, reply: boolean) {
+export async function alertFeedback(q: Query, id: string, category: string, message: string, reply: boolean) {
+  if (!configured() || !await withinLimit(q)) return;
   return sendAlert(`New message #${id}: ${category}`, `feedback=${id}`, [
     ...(reply ? ["They left an email address for a reply. Find it in Admin.", ""] : []),
     // Quote every line so a message cannot pass for the alert's own text or link.

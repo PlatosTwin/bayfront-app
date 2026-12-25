@@ -58,6 +58,6 @@ export async function POST(req: Request) {
       reportId ?? null, parkToday()],
   );
   if (!result) return bad("This report is no longer available.", 404);
-  after(() => alertFeedback(String(result.saved), category, message, !!email));
+  after(() => alertFeedback(q, String(result.saved), category, message, !!email));
   return Response.json({ ok: true }, { status: 201 });
 }
