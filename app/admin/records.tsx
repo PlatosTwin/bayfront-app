@@ -1,0 +1,427 @@
+import { useEffect, useRef, useState } from "react";
+import { Icon } from "../icons";
+import { PhotoGrid } from "../visit-photos";
+import { INBOX_CATEGORIES } from "@/lib/park";
+import { fmtDate, fullDate, plural } from "@/lib/format";
+import { fmtRange } from "@/lib/visit-time";
+import { FLAG_LABELS, type ReportEdit } from "@/lib/report-fields";
+import { Pages, parkFormat, parkTimestamp } from "./charts";
+import { sendAdmin } from "./send";
+import { EditHistory, ReportEditor } from "./report-editor";
+import { RecordId } from "./record-id";
+import { RecordList, RecordRow } from "./record-list";
+import { adminRequest, views, type Load, type Open, type Target } from "./target";
+
+export type Report = {
+  id: string; created_at: string; visit_date: string; start_time: string; end_time: string;
+  people: number; people_with_dogs: number; dogs: number; photos: number; shared: number;
+  name: string | null; email: string | null; phone: string | null; notes: string | null;
+  flags: string[]; quality_flagged: boolean; distance_m: number | null; is_test: boolean;
+  revision: number; edits: ReportEdit[];
+};
+export type Message = {
+  id: string; category: string; created_at: string; email: string | null; message: string;
+  is_read: boolean; resolved: boolean; archived: boolean; report_entry_id: string | null;
+};
+export function ReportCard({ report: r, feedback, matching = [], open, refresh }: {
+  report: Report; feedback?: string; matching?: string[]; open: Open; refresh: () => void;
+}) {
+  const flagged = r.quality_flagged;
+  const [editing, setEditing] = useState(false);
+  const [saved, setSaved] = useState("");
+  const editButton = useRef<HTMLButtonElement>(null);
+  const returnFocus = useRef(false);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState("");
+  const hasContact = Boolean(r.name || r.email || r.phone);
+
+  useEffect(() => {
+    if (editing || !returnFocus.current) return;
+    returnFocus.current = false;
+    editButton.current?.focus();
+  }, [editing]);
+
+  function closeEditor(message = "") {
+    returnFocus.current = true;
+    setSaved(message);
+    setEditing(false);
+  }
+
+  async function changeFlag() {
+    if (busy) return;
+    setBusy(true);
+    setProblem("");
+    try {
+      const res = await sendAdmin("PATCH", { id: r.id, action: "set_quality_flag", flagged: !flagged });
+      if (res.status === 401) {
+        setProblem("Sign in again to update this report.");
+        return;
+      }
+      if (!res.ok) throw Error();
+      refresh();
+    } catch {
+      setProblem("Couldn’t update the report flag. Please try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <article className="card record">
+      <header>
+        <h2>{fullDate(r.visit_date)}
+          {r.is_test && <span className="test-label">Test data</span>}
+          {r.edits.length > 0 && <span className="edited-label">Edited</span>}
+        </h2>
+        <span>{fmtRange(r.start_time, r.end_time)}</span>
+      </header>
+      <RecordId kind="Report" id={r.id} />
+      <div className="record-counts">
+        <span><Icon name="people" size={18}/>{plural(r.people, "person", "people")}</span>
+        <span><Icon name="walker" size={19}/>{r.people_with_dogs} with dogs</span>
+        <span><Icon name="paw" size={17}/>{plural(r.dogs, "dog")}</span>
+        {r.distance_m !== null && <span><Icon name="pin" size={17}/>Location attached</span>}
+      </div>
+      {r.notes && <div className="record-note">
+        <strong><Icon name="note" size={16} /> Visit notes</strong>
+        <p>{r.notes}</p>
+      </div>}
+      {r.photos > 0 && <section className="record-photos">
+        <strong><Icon name="camera" size={17} />
+          {plural(r.photos, "photo")}
+          <span className="privacy">{r.shared === r.photos ? "Public" : r.shared ? `${r.shared} public` : "Private"}</span>
+        </strong>
+        <PhotoGrid context={`Report #${r.id}`} photos={Array.from({ length: r.photos }, (_, i) => ({ entry: r.id, position: i + 1 }))} />
+      </section>}
+      <details open>
+        <summary>{hasContact ? "Contact & report details" : "Report details"}<Icon name="down" size={17} /></summary>
+        {hasContact && <p className="record-contact">
+          {r.name && <span>{r.name}</span>}
+          {r.email && <a href={`mailto:${r.email}`}>{r.email}</a>}
+          {r.phone && <a href={`tel:${r.phone.replace(/[^\d+]/g, "")}`}>{r.phone}</a>}
+        </p>}
+        <p>Submitted {parkTimestamp.format(new Date(r.created_at))}</p>
+        {r.distance_m !== null && <p>{r.distance_m.toLocaleString("en-US")} m from park center</p>}
+        {r.flags.length > 0 && <p>Review · {r.flags.map(f => FLAG_LABELS[f] ?? f).join(", ")}</p>}
+        {matching.length > 0 && <p className="record-contact">
+          <span>Same date, times and counts as</span>
+          {matching.map(id => <button type="button" className="text-action" key={id} onClick={() => open("Report", id)}>
+            <span className="sr-only">report </span>#{id}
+          </button>)}
+        </p>}
+      </details>
+      {r.edits.length > 0 && <details>
+        <summary>Edit history ({r.edits.length})<Icon name="down" size={17} /></summary>
+        <EditHistory edits={r.edits} open={id => open("Feedback", id)} />
+      </details>}
+      {editing && <ReportEditor report={r} feedback={feedback} onClose={() => closeEditor()} onConflict={refresh}
+        onSaved={() => { closeEditor("Changes saved"); refresh(); }} />}
+      <div className="record-actions">
+        {!editing && <button type="button" className="text-action" ref={editButton}
+          aria-label={`Edit report #${r.id}`} onClick={() => { setSaved(""); setEditing(true); }}>
+          Edit report
+        </button>}
+        <span role="status" className="edit-status">{saved}</span>
+        <button type="button" className="text-action" aria-disabled={busy} aria-busy={busy} onClick={changeFlag}>
+          <Icon name={flagged ? "flagFilled" : "flag"} size={17} />
+          {flagged ? "Remove quality flag" : "Flag for questionable data quality"}
+        </button>
+        <span role="status" className="quality-flag">{flagged ? "Flagged for questionable data quality" : ""}</span>
+      </div>
+      {problem && <p role="alert" className="error">{problem}</p>}
+    </article>
+  );
+}
+
+export function FeedbackCard({ message: m, refresh, open }: { message: Message; refresh: () => void; open: Open }) {
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState("");
+  const reportId = m.report_entry_id;
+  async function change(action: string) {
+    if (busy) return;
+    setBusy(true);
+    setProblem("");
+    try {
+      const res = await sendAdmin("PATCH", { id: m.id, action });
+      if (!res.ok && res.status !== 401) throw Error();
+      refresh();
+    } catch {
+      setProblem("Couldn’t update the message. Please try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <article className="card record feedback-card" data-unread={!m.is_read}>
+      <header>
+        <h2>{m.category}
+          {!m.is_read && <mark>Unread</mark>}
+          {m.resolved && <mark className="resolved">Resolved</mark>}
+        </h2>
+        <span>{parkTimestamp.format(new Date(m.created_at))}</span>
+      </header>
+      <RecordId kind="Feedback" id={m.id} />
+      <p>{m.message}</p>
+      {m.email && <p className="record-email">
+        <a href={`mailto:${m.email}?subject=${encodeURIComponent("Your message about Bayfront Park Count")}`}>{m.email}</a>
+      </p>}
+      <div className="record-actions">
+        {reportId && <button className="text-action" onClick={() => open("Report", reportId, m.id)}>
+          View report #{reportId} →
+        </button>}
+        <button className="text-action" aria-disabled={busy} onClick={() => change(m.is_read ? "unread" : "read")}>
+          {m.is_read ? "Mark unread" : "Mark read"}
+        </button>
+        <button className="text-action" aria-disabled={busy} onClick={() => change(m.resolved ? "reopen" : "resolve")}>
+          {m.resolved ? "Reopen" : "Resolve"}
+        </button>
+        <button className="text-action" aria-disabled={busy} onClick={() => change(m.archived ? "unarchive" : "archive")}>
+          {m.archived ? "Unarchive" : "Archive"}
+        </button>
+      </div>
+      {problem && <p role="alert" className="error">{problem}</p>}
+    </article>
+  );
+}
+
+const received = parkFormat({ month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+
+function Chips({ items }: { items: (string | false | 0 | null)[] }) {
+  return <span className="chips">{items.map(item => item && <span key={item}>{item}</span>)}</span>;
+}
+
+export function ReportRows({ label, rows, request, matching, open, refresh }: {
+  label: string; rows: Report[]; request: Target; matching?: Map<string, string[]>; open: Open; refresh: () => void;
+}) {
+  return <RecordList label={label} kind="reports"
+    columns={["Report", "Date", "Time", "People", "With dogs", "Dogs", "Name and notes", "Photos", matching ? "Reason to check" : "Status"]}>
+    {rows.map(r => {
+      const same = matching?.get(r.id) ?? [];
+      return <RecordRow key={r.id} id={r.id} name="Report" startOpen={request.opened === r.id} cells={<>
+        <span>{fmtDate(r.visit_date, { weekday: "short", month: "short", day: "numeric" })}</span>
+        <span>{fmtRange(r.start_time, r.end_time)}</span>
+        <span>{r.people}<span className="sr-only"> people</span></span>
+        <span>{r.people_with_dogs}<span className="sr-only"> with dogs</span></span>
+        <span>{r.dogs}<span className="sr-only"> dogs</span></span>
+        <span className="excerpt">{[r.name, r.notes].filter(Boolean).join(" · ")}</span>
+        <span>{r.photos > 0 && <>{r.photos}<span className="sr-only"> photos</span></>}</span>
+        <Chips items={[r.is_test && "Test data", ...r.flags.map(f => FLAG_LABELS[f] ?? f),
+          same.length > 0 && `Same as ${same.map(id => "#" + id).join(", ")}`,
+          r.quality_flagged && "Flagged", r.edits.length > 0 && "Edited"]} />
+      </>}>
+        <ReportCard report={r} matching={same} open={open} refresh={refresh} />
+      </RecordRow>;
+    })}
+  </RecordList>;
+}
+
+function FeedbackRows({ rows, archived, request, open, refresh }: {
+  rows: Message[]; archived: boolean; request: Target; open: Open; refresh: () => void;
+}) {
+  const [picked, setPicked] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState("");
+  const [problem, setProblem] = useState("");
+  // A message can leave the list after an update or a filter change.
+  const chosen = rows.filter(m => picked.includes(m.id));
+  const all = chosen.length === rows.length;
+
+  async function change(action: string, done: string) {
+    if (busy || !chosen.length) return;
+    setBusy(true);
+    setProblem("");
+    try {
+      const res = await sendAdmin("PATCH", { ids: chosen.map(m => m.id), action });
+      if (!res.ok && res.status !== 401) throw Error();
+      if (res.ok) setStatus(`${plural(chosen.length, "message")} ${done}`);
+      setPicked([]);
+      refresh();
+    } catch {
+      setProblem("Couldn’t update the messages. Please try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  const unread = chosen.some(m => !m.is_read), unresolved = chosen.some(m => !m.resolved);
+  const button = (label: string, action: string, done: string) =>
+    <button type="button" className="text-action" aria-disabled={busy} onClick={() => change(action, done)}>{label}</button>;
+
+  return <>
+    <div className="bulk-actions">
+      {chosen.length > 0 ? <>
+        <span>{chosen.length} selected</span>
+        {unread ? button("Mark read", "read", "marked read") : button("Mark unread", "unread", "marked unread")}
+        {unresolved ? button("Resolve", "resolve", "resolved") : button("Reopen", "reopen", "reopened")}
+        {archived ? button("Unarchive", "unarchive", "unarchived") : button("Archive", "archive", "archived")}
+      </> : <span>{status || "Select messages to update them together."}</span>}
+      <span className="sr-only" role="status">{chosen.length ? `${chosen.length} selected` : status}</span>
+      {problem && <p role="alert" className="error">{problem}</p>}
+    </div>
+    <RecordList label="Messages" kind="feedback"
+      columns={["ID", "Received", "Category", "Message", "Reply to", "Report", "Status"]}
+      select={<label className="pick"><input type="checkbox" aria-label="Select all messages on this page" checked={all}
+        ref={box => { if (box) box.indeterminate = chosen.length > 0 && !all; }}
+        onChange={() => { setStatus(""); setPicked(all ? [] : rows.map(m => m.id)); }} /></label>}>
+      {rows.map(m => <RecordRow key={m.id} id={m.id} name="Feedback" startOpen={request.opened === m.id} unread={!m.is_read}
+        select={<label className="pick"><input type="checkbox" aria-label={`Select feedback #${m.id}`} checked={picked.includes(m.id)}
+          onChange={e => {
+            setStatus("");
+            setPicked(e.target.checked ? [...picked, m.id] : picked.filter(id => id !== m.id));
+          }} /></label>}
+        cells={<>
+          <span>{received.format(new Date(m.created_at))}</span>
+          <span>{m.category}</span>
+          <span className="excerpt">{m.message}</span>
+          <span className="excerpt">{m.email}</span>
+          <span>{m.report_entry_id && "#" + m.report_entry_id}</span>
+          <Chips items={[!m.is_read && "Unread", m.resolved && "Resolved"]} />
+        </>}>
+        <FeedbackCard message={m} open={open} refresh={refresh} />
+      </RecordRow>)}
+    </RecordList>
+  </>;
+}
+
+type Choice = [value: string, label: string];
+const reportTypes: Choice[] = [["all", "All report types"], ["public", "Public reports"], ["test", "Test reports"]];
+const reportFlags: Choice[] = [["all", "Any flag status"], ["flagged", "Flagged by an organizer"],
+  ["unflagged", "Not flagged by an organizer"], ["automatic", "Any automatic flag"],
+  ...Object.entries(FLAG_LABELS)];
+const attached: Choice[] = [["all", "Any details"], ["photos", "With photos"], ["notes", "With notes"],
+  ["contact", "With contact details"], ["edited", "Edited"]];
+const sorts: Choice[] = [["newest", "Newest visit first"], ["oldest", "Oldest visit first"],
+  ["submitted", "Newest submission first"], ["people", "Most people first"], ["dogs", "Most dogs first"]];
+const statuses: Choice[] = [["all", "All messages"], ["unread", "Unread"], ["open", "Unresolved"],
+  ["resolved", "Resolved"], ["archived", "Archived"]];
+const categories: Choice[] = [["", "All categories"], ...INBOX_CATEGORIES.map(name => [name, name] as Choice)];
+
+function Filters({ request, load, matches, total }: { request: Target; load: Load; matches: number; total: number }) {
+  const reports = request.view === "reports";
+  const [typed, setTyped] = useState({ search: request.search ?? "", from: request.from ?? "", to: request.to ?? "" });
+  const timer = useRef(0);
+  const [exporting, setExporting] = useState(false);
+  const [problem, setProblem] = useState("");
+  useEffect(() => () => clearTimeout(timer.current), []);
+
+  function apply(changes: Partial<Target>, text = typed) {
+    clearTimeout(timer.current);
+    // A year being typed passes through dates such as 0002-12-25.
+    const day = (value: string) => value > "2000" ? value : undefined;
+    load({ ...request, page: undefined, opened: undefined, search: text.search.trim() || undefined,
+      from: day(text.from), to: day(text.to), ...changes }, { keep: true, history: "replace" });
+  }
+  function type(change: Partial<typeof typed>) {
+    const next = { ...typed, ...change };
+    setTyped(next);
+    clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => apply({}, next), 300);
+  }
+  const select = (key: "reportType" | "reportFlag" | "has" | "sort" | "status" | "category", label: string, choices: Choice[]) =>
+    <select aria-label={label} className="admin-select" value={request[key] ?? choices[0][0]}
+      onChange={e => apply({ [key]: e.target.value })}>
+      {choices.map(([value, name]) => <option key={value} value={value}>{name}</option>)}
+    </select>;
+  const active = (["search", "from", "to", "reportType", "reportFlag", "has", "status", "category"] as const)
+    .some(key => request[key] && request[key] !== "all");
+
+  async function exportShown() {
+    if (exporting) return;
+    setExporting(true);
+    setProblem("");
+    try {
+      const { params, headers } = adminRequest(request);
+      params.set("filtered", "1");
+      if (!reports) params.set("type", "feedback");
+      const res = await fetch("/api/export?" + params, { headers, cache: "no-store" });
+      if (!res.ok) throw Error();
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(await res.blob());
+      link.download = `bayfront-${reports ? "entries" : "feedback"}-filtered.csv`;
+      link.click();
+      // Give the browser time to start the download.
+      setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
+    } catch {
+      setProblem("Couldn’t export these records. Please try again.");
+    }
+    setExporting(false);
+  }
+
+  return <form className="record-tools" role="search" onSubmit={e => { e.preventDefault(); apply({}); }}>
+    <div className="filters">
+      <input type="search" className="admin-input record-search" maxLength={200} autoComplete="off" value={typed.search}
+        aria-label={reports ? "Search reports" : "Search messages"}
+        placeholder={reports ? "Search names, contact details, notes or ID" : "Search messages, email or ID"}
+        onChange={e => type({ search: e.target.value })} />
+      {reports && <>
+        <label className="date-filter">From <input type="date" className="admin-input" value={typed.from}
+          onChange={e => type({ from: e.target.value })} /></label>
+        <label className="date-filter">To <input type="date" className="admin-input" value={typed.to}
+          onChange={e => type({ to: e.target.value })} /></label>
+      </>}
+    </div>
+    <div className="filters">
+      {reports ? <>
+        {select("reportType", "Report type", reportTypes)}
+        {select("reportFlag", "Flags", reportFlags)}
+        {select("has", "Details", attached)}
+        {select("sort", "Sort reports", sorts)}
+      </> : <>
+        {select("status", "Message status", statuses)}
+        {select("category", "Message category", categories)}
+      </>}
+      <span role="status">{matches} of {total} {reports ? "reports" : "messages"}</span>
+      {active && <button type="button" className="text-action" onClick={() => {
+        clearTimeout(timer.current);
+        setTyped({ search: "", from: "", to: "" });
+        load({ view: request.view, sort: request.sort }, { keep: true, history: "replace" });
+      }}>Clear filters</button>}
+    </div>
+    <div className="record-exports">
+      {active && matches > 0 && <button type="button" className="text-action" aria-disabled={exporting} onClick={exportShown}>
+        <Icon name="download" size={17} /> Export {matches} shown
+      </button>}
+      <a href={reports ? "/api/export" : "/api/export?type=feedback"} download
+        aria-label={reports ? "Export all CSV reports" : "Export all CSV feedback"}>
+        <Icon name="download" size={17} /> Export all CSV
+      </a>
+    </div>
+    {problem && <p role="alert" className="error">{problem}</p>}
+  </form>;
+}
+
+export type RecordsData = { id: string | null; page: number; pages: number; matches: number;
+  totals: Record<"reports" | "feedback" | "archived" | "tests", number> } &
+  ({ view: "reports"; rows: Report[] } | { view: "feedback"; rows: Message[] });
+
+export function RecordsPanel({ data, load, request, open, refresh }: {
+  data: RecordsData; load: Load; request: Target; open: Open; refresh: () => void;
+}) {
+  const { totals, page, pages } = data;
+  const reports = data.view === "reports";
+  const archived = request.status === "archived";
+  const total = reports ? totals.reports + totals.tests : archived ? totals.archived : totals.feedback;
+  const back = request.back ?? request.view;
+  return <>
+    {data.id ? <div className="record-tools">
+      <button className="text-action" onClick={() => request.back ? window.history.back() : load({ view: back })}>
+        ← Back to {views[back]}</button>
+    </div> : <Filters request={request} load={load} matches={data.matches} total={total} />}
+    {data.rows.length === 0 ? (
+      <div className="card record-empty">
+        <Icon name={reports ? "log" : "message"} size={28} />
+        <h2>{data.id ? `${reports ? "Report" : "Message"} unavailable`
+          : reports ? total ? "No matching reports" : "No reports yet" : "No messages here"}</h2>
+        <p className="hint">{data.id ? `${reports ? "Report" : "Feedback"} #${data.id} could not be found.`
+          : reports ? total ? "Try changing the search, dates or filters." : "Visits will appear here when someone saves a count."
+          : archived && !total ? "Archived messages appear here."
+          : total ? "Try another search, status or category."
+          : totals.archived ? "Choose Archived to see older messages." : "New messages will appear here."}</p>
+      </div>
+    ) : data.id ? data.view === "reports"
+      ? <ReportCard key={data.id} report={data.rows[0]} feedback={request.feedback} open={open} refresh={refresh} />
+      : <FeedbackCard key={data.id} message={data.rows[0]} open={open} refresh={refresh} />
+      : data.view === "reports" ? <ReportRows label="Reports" rows={data.rows} request={request} open={open} refresh={refresh} />
+      : <FeedbackRows rows={data.rows} archived={archived} request={request} open={open} refresh={refresh} />}
+    <Pages page={page} pages={pages} change={n => load({ ...request, opened: undefined, page: n })} />
+  </>;
+}

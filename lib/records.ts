@@ -1,0 +1,106 @@
+import "server-only";
+import { FINAL_ENTRIES, IS_TEST_VISIT, type Query } from "./db";
+import { INBOX_CATEGORIES, TEST_VISIT_MARKER } from "./park";
+import { parseRef } from "./record-ref";
+import { isDate, isRecordId } from "./validate";
+
+// The filters behind the Reports and Feedback lists. Exports use the same ones,
+// so a filtered download always matches the list on screen.
+type Filter = { where: string; values: unknown[] };
+
+const MAX_SEARCH = 200;
+
+// Searches can hold a name or an email address, so they travel in a header.
+// Addresses end up in server logs and browser history.
+export function searchText(req: Request) {
+  try {
+    const text = decodeURIComponent(req.headers.get("x-search") ?? "").trim();
+    return text.length > MAX_SEARCH || text.includes("\0") ? null : text;
+  } catch {
+    return null;
+  }
+}
+
+const reportTypes = ["all", "public", "test"];
+const organizerFlags: Record<string, string> = {
+  all: "true", flagged: "quality_flagged", unflagged: "not quality_flagged",
+  automatic: "cardinality(flags) > 0",
+  outside_park: "'outside_park' = any(flags)", odd_hour: "'odd_hour' = any(flags)", large_count: "'large_count' = any(flags)",
+};
+const attachments: Record<string, string> = {
+  all: "true",
+  photos: "exists (select 1 from entry_photos where entry_id = entries.id)",
+  notes: "coalesce(notes, '') <> ''",
+  contact: "coalesce(name, email, phone, '') <> ''",
+  edited: "revision > 0",
+};
+
+// $1 is always the test marker, as IS_TEST_VISIT expects. Returns null for an unknown filter.
+export function reportFilter(params: URLSearchParams, search: string | null): Filter | null {
+  const id = params.get("id");
+  if (id !== null) return isRecordId(id)
+    ? { where: `from ${FINAL_ENTRIES} where $1::text is not null and entries.id = $2::bigint`, values: [TEST_VISIT_MARKER, id] } : null;
+  const type = params.get("reportType") ?? "all";
+  const flag = params.get("reportFlag") ?? "all";
+  const has = params.get("has") ?? "all";
+  const from = params.get("from") || null, to = params.get("to") || null;
+  if (search === null || !reportTypes.includes(type) || !Object.hasOwn(organizerFlags, flag) ||
+    !Object.hasOwn(attachments, has) || (from && !isDate(from)) || (to && !isDate(to))) return null;
+  const ref = parseRef(search, "Report");
+  // Match a phone number however it was typed, but only when the search looks like one.
+  const digits = /^[\d\s().+-]{4,}$/.test(search) ? search.replace(/\D/g, "") : "";
+  return {
+    where: `from ${FINAL_ENTRIES} where ($2::text = 'all' or (${IS_TEST_VISIT}) = ($2 = 'test'))
+      and ${organizerFlags[flag]} and ${attachments[has]}
+      and ($3::date is null or visit_date >= $3) and ($4::date is null or visit_date <= $4)
+      and ($5::text = '' or strpos(lower(concat_ws(' ', name, email, phone, notes)), lower($5)) > 0
+        or entries.id = $6::bigint
+        or ($7::text <> '' and strpos(regexp_replace(coalesce(phone, ''), '\\D', '', 'g'), $7) > 0))`,
+    values: [TEST_VISIT_MARKER, type, from, to, search, ref?.kind === "Report" ? ref.id : null, digits],
+  };
+}
+
+const statuses: Record<string, string> = {
+  all: "not archived", unread: "not is_read and not archived", open: "not resolved and not archived",
+  resolved: "resolved and not archived", archived: "archived",
+};
+
+export function feedbackFilter(params: URLSearchParams, search: string | null): Filter | null {
+  // Opening one message by ID ignores the filters, so archived messages open too.
+  const id = params.get("id");
+  if (id !== null) return isRecordId(id) ? { where: "from feedback where id = $1::bigint", values: [id] } : null;
+  const status = params.get("status") || "all";
+  const category = params.get("category") || "";
+  if (search === null || !Object.hasOwn(statuses, status) || (category && !INBOX_CATEGORIES.includes(category))) return null;
+  const ref = parseRef(search, "Feedback");
+  return {
+    where: `from feedback where ${statuses[status]} and ($1::text = '' or category = $1)
+      and ($2::text = '' or strpos(lower(concat_ws(' ', message, email)), lower($2)) > 0 or feedback.id = $3::bigint)`,
+    values: [category, search, ref?.kind === "Feedback" ? ref.id : null],
+  };
+}
+
+export async function countRows(q: Query, { where, values }: Filter) {
+  return Number((await q(`select count(*)::int as n ${where}`, values))[0].n);
+}
+
+// One report as Admin shows it. The order and page are the caller's own SQL, never a visitor's text.
+export function readReports(q: Query, { where, values }: Filter, order: string, limit: number, offset = 0) {
+  const n = values.length;
+  return q(`select id::text, created_at, visit_date::text, start_time, end_time, people,
+    people_with_dogs, dogs, notes, name, email, phone, flags, quality_flagged, distance_m,
+    (select count(*)::int from entry_photos where entry_id = entries.id) as photos,
+    case when ${IS_TEST_VISIT} then 0 else
+      (select count(public_id)::int from entry_photos where entry_id = entries.id) end as shared,
+    ${IS_TEST_VISIT} as is_test, revision,
+    coalesce((select json_agg(json_build_object('at', edited_at, 'editor', editor, 'reason', reason,
+      'changes', changes, 'feedback', feedback_id::text) order by entry_edits.id desc) from entry_edits where entry_id = entries.id), '[]') as edits
+    ${where} order by ${order} limit $${n + 1} offset $${n + 2}`, [...values, limit, offset]);
+}
+
+export async function reportsById(q: Query, ids: string[]) {
+  const rows = await readReports(q, {
+    where: `from ${FINAL_ENTRIES} where $1::text is not null and entries.id = any($2::bigint[])`, values: [TEST_VISIT_MARKER, ids],
+  }, "entries.id", ids.length);
+  return ids.flatMap(id => rows.filter(row => row.id === id));
+}

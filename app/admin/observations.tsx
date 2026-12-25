@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { Overview, Coverage, Quality } from "@/lib/insights";
 import { addDays, trimLeadingEmptyDays } from "@/lib/park";
 import { Icon } from "../icons";
@@ -8,8 +8,8 @@ import { Metrics, Pages, Trend, parkTimestamp, useChartKeys } from "./charts";
 
 type OpenReport = { open: (id: string) => void };
 
-export function OverviewPanel({ summary, open, inbox, unread, pending }: OpenReport & {
-  summary: Overview; inbox: () => void; unread: number; pending: number;
+export function OverviewPanel({ summary, open, openDay, inbox, unread, pending }: OpenReport & {
+  summary: Overview; inbox: () => void; openDay: (day: string, sort: string) => void; unread: number; pending: number;
 }) {
   const { days, latest } = summary;
   const [metric, setMetric] = useState<"reports" | "people" | "withDogs" | "dogs">("reports");
@@ -42,11 +42,12 @@ export function OverviewPanel({ summary, open, inbox, unread, pending }: OpenRep
         </header>
         {observed.length
           ? <Trend points={observed.map(d => ({ day: d.day, value: d[metric] }))}
-              unit={metric === "withDogs" ? "people with dogs" : metric} />
+              unit={metric === "withDogs" ? "people with dogs" : metric}
+              open={day => openDay(day, metric === "reports" ? "newest" : metric)} />
           : <p className="fine-print">No reports in the past 14 days.</p>}
         <p className="fine-print">
           {metric !== "reports" && "Each day shows the highest count for this category in a single report. "}
-          Includes flagged reports and excludes tests.
+          Includes flagged reports and excludes tests. Select a day to see its reports.
         </p>
       </article>
       <div className="admin-stack">
@@ -122,33 +123,22 @@ export function CoveragePanel({ summary, today }: { summary: Coverage; today: st
   </section>;
 }
 
-const flags: Record<string, string> = { outside_park: "Outside radius", odd_hour: "Unusual time", large_count: "Large count" };
-export function QualityPanel({ summary: q, open, page }: OpenReport & { summary: Quality; page: (n: number) => void }) {
+export function QualityPanel({ summary: q, page, children }: {
+  summary: Quality; page: (n: number) => void; children: ReactNode;
+}) {
   return <section className="admin-stack" aria-label="Data quality">
     <Metrics items={[
       ["Reports checked", q.reports, "Last 30 days · Tests excluded"],
-      ["Flagged reports", q.flagged, q.large + " large · " + q.odd + " at unusual times"],
+      ["Automatic flags", q.flagged, q.large + " large · " + q.odd + " at unusual times"],
       ["Possible duplicates", q.duplicates, plural(q.duplicateGroups, "matching group")],
       ["Within park radius", q.inside, q.outside + " outside · " + q.unknown + " without location"],
     ]} />
-    <article className="card pane">
-      <header className="pane-head">
-        <div><h2>Review queue</h2><p>{plural(q.review, "report")} to check · Last 30 days</p></div>
-      </header>
-      {!!q.review && <div className="table-scroll" role="region" aria-label="Review queue" tabIndex={0}>
-        <table className="admin-table" aria-label="Reports to review">
-          <thead><tr><th>Report</th><th>Visit</th><th>People</th><th>Dogs</th><th>Distance</th><th>Reason to check</th></tr></thead>
-          <tbody>{q.rows.map(r => <tr key={r.id}>
-            <th scope="row"><button className="text-action" onClick={() => open(r.id)}><span className="sr-only">View report </span>#{r.id} <span aria-hidden="true">→</span></button></th>
-            <td>{shortDate(r.visit_date)} · {fmtRange(r.start_time, r.end_time)}</td>
-            <td>{r.people}</td><td>{r.dogs}</td><td>{r.distance_m === null ? "Not shared" : r.distance_m.toLocaleString() + " m"}</td>
-            <td>{[...r.flags.map(f => flags[f] ?? "Flagged"), ...(r.matches > 1 ? [r.matches + " matching reports"] : [])].join(" · ")}</td>
-          </tr>)}</tbody>
-        </table>
-      </div>}
-      <Pages page={q.page} pages={q.pages} change={page} />
-      <p className="fine-print">Possible duplicates have identical dates, times, and all three counts. The distance uses the shared device location at submission.
-        Flags leave the original reports intact.</p>
-    </article>
+    <header className="pane-head">
+      <div><h2>Review queue</h2><p>{plural(q.review, "report")} to check · Last 30 days</p></div>
+    </header>
+    {children}
+    <Pages page={q.page} pages={q.pages} change={page} />
+    <p className="fine-print">Possible duplicates have identical dates, times, and all three counts. The distance uses the shared device location at submission.
+      Flags leave the original reports intact.</p>
   </section>;
 }

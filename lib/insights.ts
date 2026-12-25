@@ -75,7 +75,7 @@ export async function coverage(q: Query, today: string): Promise<Coverage> {
   return { weekdays, daysCovered: days.length, reports };
 }
 
-type ReviewRow = Submission & { flags: string[]; distance_m: number | null; matches: number };
+type ReviewRow = Submission & { flags: string[]; distance_m: number | null; matches: number; matching: string[] };
 export type Quality = {
   reports: number; flagged: number; inside: number; outside: number; unknown: number;
   large: number; odd: number; duplicateGroups: number; duplicates: number; review: number;
@@ -90,7 +90,8 @@ export async function quality(q: Query, today: string, requestedPage = 1): Promi
   const [summary] = await q(`with grouped as (
       select id, created_at, visit_date, start_time, end_time, people, people_with_dogs, dogs,
         flags, distance_m, cardinality(flags) > 0 as flagged, 'outside_park' = any(flags) as outside,
-        count(*) over same_count as matches, min(id) over same_count as first_id
+        count(*) over same_count as matches, min(id) over same_count as first_id,
+        array_agg(id::text) over same_count as same_ids
       from ${FINAL_ENTRIES} where ${inPeriod}
       window same_count as (partition by visit_date, start_time, end_time, people, people_with_dogs, dogs)
     ), totals as (
@@ -106,7 +107,8 @@ export async function quality(q: Query, today: string, requestedPage = 1): Promi
         count(*) filter (where flagged or matches > 1)::int as review
       from grouped
     ), review_page as (
-      select ${visitFields}, flags, distance_m, matches
+      select ${visitFields}, flags, distance_m, matches,
+        array_remove(same_ids, grouped.id::text) as matching
       from grouped where flagged or matches > 1
       order by visit_date desc, start_time desc, end_time desc, first_id desc, grouped.id desc
       limit $4 offset (select least($5::int - 1, greatest(0, review - 1) / $4::int) * $4 from totals)
