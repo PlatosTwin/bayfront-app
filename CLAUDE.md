@@ -7,4 +7,6 @@ For every UI change, run the relevant checks in [DESIGN.md](DESIGN.md#check-the-
 - Check overlays while open. In Past Days, try a two-line flag tooltip over the timeline and navigate a multi-photo visit. Check that zoomed dialogs keep their controls reachable and that Undo leaves receipt actions and footer links usable.
 - Use local test data for submissions. Report which checks ran, what was simulated and any gaps in device or assistive technology testing.
 
+Add a regression test in the same pull request for every bug you find and fix. Run it against the old code to check that it fails, then against the fix. Put server, data and shared-rule tests in [tests/photos.test.mjs](tests/photos.test.mjs) and anything that needs a page in [tests/browser.test.mjs](tests/browser.test.mjs). If a bug can't be tested automatically, say so in the pull request and add a manual check to DESIGN.md. Run both test commands before shipping.
+
 After a substantial change, update [README.md](README.md) in the same pull request. Cover changes to what people see or do, stored data and privacy, limits, the public API, settings and deployment. Check the lines it already has against the code, including file links. If the public API changes, update [public/AGENTS.md](public/AGENTS.md) too. Skip internal cleanup that changes none of these.
