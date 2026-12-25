@@ -172,7 +172,7 @@ Each tap on the **Coverage** or **Past Days** tab has a 10% chance of starting a
 
 ## Deployment
 
-Vercel deploys `main` from GitHub. The app creates its tables on first use. Keep production secrets separate from local and preview settings.
+Vercel deploys `main` from GitHub. The app creates its tables on first use. It records that setup in `schema_versions` and runs it again only when a release changes the tables. If you remove a table or column by hand, delete the rows in `schema_versions` too, and the next server to start will restore it, without its old data. Keep production secrets separate from local and preview settings.
 
 On Vercel, [BotID Basic](https://vercel.com/docs/botid) checks report, feedback, activity, diagnostic, and sign-in requests. These POST routes require a completed human check. They reject verified bots, other detected bots, skipped checks, and incomplete results. If verification fails, the server declines the request. Bots and agents can still read public pages, photos, and data through GET requests. Leave system environment variables and OIDC enabled. Local builds skip BotID.
 
@@ -231,7 +231,7 @@ Repeated events are limited. Older data expires from the 30-day view and is dele
 
 ### Review flags and storage
 
-[Review flags](app/api/entries/route.ts) never block a report.
+[Review flags](lib/park.ts) never block a report.
 
 | Flag | Default condition |
 | --- | --- |
