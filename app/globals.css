@@ -1023,9 +1023,9 @@ summary::-webkit-details-marker { display: none; }
   align-items: center;
   justify-content: space-between;
 }
-.chart-head { display: grid; gap: 12px; }
-.chart-head .metrics { display: grid; grid-template-columns: 1fr 2fr 1fr; }
-.chart-head .metrics button { padding: 5px 3px; overflow-wrap: anywhere; text-wrap: balance; }
+.chart-head { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.chart-head .metrics { display: grid; grid-template-columns: repeat(3, auto); justify-content: stretch; }
+.chart-head .metrics button { padding: 5px 8px; overflow-wrap: anywhere; text-wrap: balance; }
 @container visit (width < 17em) {
   .chart-head .metrics { grid-template-columns: 1fr; }
 }
@@ -1036,6 +1036,9 @@ summary::-webkit-details-marker { display: none; }
   font-size: var(--text-14);
   overflow-wrap: anywhere;
 }
+/* The closed row's tap area already leaves space below the text. */
+.chart-guide:not([open]) { margin-bottom: -13px; }
+.chart-guide summary:focus-visible { outline-offset: -2px; }
 .chart-guide summary {
   display: flex;
   align-items: center;
