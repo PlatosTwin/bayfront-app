@@ -1087,6 +1087,14 @@ test("time conversions preserve each field and existing reports with exact minut
   assert.equal(changeTimePart("00:47", "period", 1), "12:47");
 });
 
+test("turning the hour wheel carries AM and PM with it", async () => {
+  const { turnHours } = await import("../lib/visit-time.ts");
+  for (const [from, hours, to] of [
+    ["10:35", 1, "11:35"], ["11:35", 1, "12:35"], ["12:35", 1, "13:35"], ["12:35", -1, "11:35"],
+    ["23:05", 1, "00:05"], ["00:05", -1, "23:05"], ["10:00", 12, "22:00"], ["01:00", -30, "19:00"],
+  ]) assert.equal(turnHours(from, hours), to, `${from} turned ${hours}`);
+});
+
 test("typed counts and repeated steps respect the other fields in either edit order", async () => {
   const { changeCount } = await import("../lib/counter.ts");
   let counts = { people: 0, peopleWithDogs: 0, dogs: 0 };
