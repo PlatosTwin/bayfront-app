@@ -13,7 +13,7 @@ Neighbors count people and dogs at Bayfront Park in Mill Valley, California. No 
 
 **If the page reloads before you save,** the date, times, counts and notes come back. Add any photos again. Contact details you typed for the first time and an attached location aren’t kept. Choose **Start over** to clear the count.
 
-Visits must start within the past 48 hours and fit on one Pacific calendar date. Both times must be at or before now. A shortcut is unavailable if the full interval cannot be entered on that date. Visits over one hour need confirmation and the maximum is two hours. The app asks you to check counts over 50 people or 50 dogs. If you count only one person, it asks whether you were the only person there and reminds you to include everyone who passes through. If several of these apply, the app lists each one with its own icon. Each field allows up to 500.
+Visits must start within the past 48 hours and fit on one Pacific calendar date. Both times must be at or before now. The shortcuts appear only for today. One is unavailable if the full interval cannot be entered on that date. Visits over one hour need confirmation and the maximum is two hours. The app asks you to check counts over 50 people or 50 dogs. If you count only one person, it asks whether you were the only person there and reminds you to include everyone who passes through. If several of these apply, the app lists each one with its own icon. Each field allows up to 500.
 
 ## Find a time to help
 
@@ -25,7 +25,7 @@ Open [Coverage](https://bayfront-app.vercel.app/#coverage) to see nine hourly sl
 
 Overlapping minutes count once. Visits from 2:00 to 2:10 and 2:05 to 2:15 cover 15 minutes together. A visit from 2:50 to 3:10 contributes ten minutes to each hour.
 
-During coverage hours, the hint above today’s form shows the current hour’s reports and suggests how you can help. Tap it to open Coverage without losing your draft. The hint and board refresh every minute during those hours and when you return to the tab.
+During coverage hours, the hint above the form shows the current hour’s reports and suggests how you can help. Tap it to open Coverage without losing your draft. The hint and board refresh every minute during those hours and when you return to the tab. Once the hint appears, it stays while you count, even if coverage can’t load or the hours end. If a refresh fails, Coverage and Past Days keep the last numbers and say **Couldn’t refresh**.
 
 For a visit that overlaps today’s coverage hours, the confirmation shows progress for each hour it touches when coverage data is available. It includes your visit right away. The public board includes it after the ten-second Undo window closes. Flagged reports count toward coverage. Test visits stay private.
 
@@ -39,7 +39,7 @@ The 14-day **Highest counts** chart shows each past day’s highest single repor
 
 Each report covers a whole visit. For example, ten people might leave before another ten arrive, giving a count of 20. Longer visits can capture more people. Different reports can supply the highest count for each group. People with dogs are part of the total people count.
 
-Visits can overlap. Adding reports can count the same people and dogs twice. A missing day means nobody reported. The park may still have been busy. Flagged reports still contribute to the chart. To ask the organizers to review a report, tap **Flag** beside it in Past Days.
+Visits can overlap. Adding reports can count the same people and dogs twice. A missing day means nobody reported. The park may still have been busy. Flagged reports still contribute to the chart. To ask the organizers to review a report, tap **Flag** beside it in Past Days. If you close the form before sending, your message stays until you reload or close the page.
 
 ### Download the data
 
@@ -57,7 +57,7 @@ The CSV field `within_park` is `true` for a point inside or on the mapped bounda
 
 **Your device remembers your contact details.** After you save a visit, the browser keeps your name, email, and phone number for the next one. It keeps your choice to share location as soon as you make it, but never the location itself. If you shared last time, the form says so and requests a fresh location when you save. Opening the page or filling in the form never asks for access. If no location arrives within 15 seconds, the count saves without one and the confirmation says so. Tap **Forget** under **Contact & location** to clear all of this.
 
-**An unfinished visit stays in its browser tab.** The date, times, counts and notes are kept there until you save, choose **Start over** or close the tab. Some browsers bring them back when they reopen a closed tab.
+**An unfinished visit stays in its browser tab.** The date, times, counts and notes are kept there until you save, choose **Start over** or close the tab. Some browsers bring them back when they reopen a closed tab. The tab also remembers how far you scrolled in each section, so Back and a reload return to the same place.
 
 Send **Feedback** from any tab without losing your draft.
 
@@ -163,7 +163,7 @@ npx playwright install chromium
 npm run test:browser
 ```
 
-`npm test` covers the API, stored data and shared rules. `npm run test:browser` opens the built app in Chromium at phone sizes. It checks saving, the time picker, location prompts, focus, large text and scrolling. You need to install Chromium only once per Playwright version. The browser tests imitate iPhone taps and address bars, so still try changes on a real phone.
+`npm test` covers the API, stored data and shared rules. `npm run test:browser` opens the built app in Chromium at phone sizes. It checks saving, the time picker, location prompts, focus, large text, scrolling, failed connections and whether anything jumps or flashes. You need to install Chromium only once per Playwright version. The browser tests imitate iPhone taps and address bars, so still try changes on a real phone.
 
 GitHub [runs lint, the build, type checks and both test commands](.github/workflows/tests.yml) on every pull request and after each merge to `main`.
 

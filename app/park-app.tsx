@@ -1,9 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { browserVisit, trackAction } from "@/lib/browser-visit";
 import { readDraft } from "@/lib/draft";
+import { useViewScroll } from "@/lib/view-scroll";
 import { currentView, type View } from "@/lib/view";
 import DataExport from "./data-export";
 import { FeedbackButton, FeedbackDialog } from "./feedback";
@@ -53,10 +54,15 @@ export default function ParkApp({ buildVersion }: { buildVersion: string }) {
     };
   }, []);
 
+  useViewScroll(view);
+  // A new visit starts at the top. Another tab keeps its place.
+  useLayoutEffect(() => {
+    if (visit && currentView() === "log") window.scrollTo(0, 0);
+  }, [visit]);
+
   useEffect(() => {
-    window.scrollTo(0, 0);
     if (view) document.title = view === "log" ? "Bayfront Park Count" : viewNames[view] + " · Bayfront Park Count";
-  }, [view, visit]);
+  }, [view]);
 
   return (
     <>
@@ -69,15 +75,15 @@ export default function ParkApp({ buildVersion }: { buildVersion: string }) {
       {trail}
       <div className="shell">
         <nav className="tabs" aria-label="Park counts">
-          <a href="#log" aria-current={!view || view === "log" ? "page" : undefined}
+          <a href="#log" suppressHydrationWarning aria-current={!view || view === "log" ? "page" : undefined}
             onClick={() => { if (view !== "log") trackAction("log_open"); }}>
             <Icon name="log" /> Log a visit
           </a>
-          <a href="#coverage" aria-current={view === "coverage" ? "page" : undefined}
+          <a href="#coverage" suppressHydrationWarning aria-current={view === "coverage" ? "page" : undefined}
             onClick={() => { maybeWalk(); if (view !== "coverage") trackAction("coverage_open"); }}>
             <Icon name="calendar" /> Coverage
           </a>
-          <a href="#past" aria-current={view === "past" ? "page" : undefined}
+          <a href="#past" suppressHydrationWarning aria-current={view === "past" ? "page" : undefined}
             onClick={() => { maybeWalk(); if (view !== "past") trackAction("past_open"); }}>
             <Icon name="chart" /> Past Days
           </a>
@@ -88,11 +94,10 @@ export default function ParkApp({ buildVersion }: { buildVersion: string }) {
               {/* Keep the opening time and unfinished report intact across tab changes. */}
               <LogForm key={visit} view={view} onNewVisit={newVisit} draft={draft} setDraft={setDraft} feedback={feedback} />
               {view === "coverage" && <TodayCoverage key={`coverage-${visit}`} />}
-              {/* Refresh history if a pending save finishes while it is open. */}
               {view === "past" && (
                 <div className="stack history">
                   <DataExport />
-                  <PastDays key={draft ? "draft" : "saved"} />
+                  <PastDays pending={draft} />
                 </div>
               )}
             </>
