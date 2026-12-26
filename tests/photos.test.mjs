@@ -8,6 +8,7 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
+import { deflateSync, gzipSync } from "node:zlib";
 import { strFromU8, unzipSync } from "fflate";
 import next from "next";
 import sharp from "sharp";
@@ -20,6 +21,17 @@ function passwordSetting() {
   return salt + ":" + hash.toString("hex");
 }
 const headers = { authorization: `Bearer ${token}` };
+// Every CSV row ends with these. Most tests check only the columns before them.
+const conditionColumns = "temperature_f,cloud_cover_percent,wind_mph,wind_gust_mph,wind_from,rain_12h_in,rain_24h_in,weather_hour,sunrise,sunset,mars_light_seconds";
+const withoutConditions = csv => csv.replace(/(?:,[^,\r\n]*){11}(?=\r?$)/gm, "");
+// Stands in for the National Weather Service. No test reaches the real one.
+const weather = { requests: [], answer: () => new Response(null, { status: 404 }) };
+const realFetch = globalThis.fetch;
+globalThis.fetch = async (url, options) => {
+  if (!/^https:\/\/noaa-(rtma|mrms)-pds\.s3\.amazonaws\.com\//.test(url)) return realFetch(url, options);
+  weather.requests.push({ url: String(url), options });
+  return weather.answer(String(url), options);
+};
 let app, server, dir, origin, date, photo;
 
 before(async () => {
@@ -128,7 +140,8 @@ eveningTest("today’s public reports show times and location presence without c
   assert.ok(reportIds.every(id => /^[\da-f-]{36}$/i.test(id)));
   assert.deepEqual(result.days[0], {
     date, reports: 3,
-    entries: reportIds.map(reportId => ({ reportId, start: "08:00", end: "08:30", hasLocation: true, qualityFlagged: false, photos: [] })),
+    entries: result.days[0].entries.map(({ reportId, weather, sunrise, sunset, marsLightSeconds }) => ({ reportId, start: "08:00", end: "08:30",
+      hasLocation: true, qualityFlagged: false, photos: [], weather, sunrise, sunset, marsLightSeconds })),
   });
   assert.doesNotMatch(JSON.stringify(result), /Private name|private@|37\.89123|original-name/);
 
@@ -162,7 +175,7 @@ eveningTest("an explicit opt-in publishes thumbnails and photos in selection ord
     const thumb = await fetch(url + "?thumb");
     assert.equal((await checkCleanPhoto(thumb)).width, 240);
   }
-  const csv = await (await fetch(origin + "/api/export", { headers })).text();
+  const csv = withoutConditions(await (await fetch(origin + "/api/export", { headers })).text());
   assert.match(csv, /photo_count,public_photo_count,is_test,quality_flagged,excluded,awaiting_approval,within_park/);
   assert.match(csv, /"2","2","false","false","false","false","false"$/m);
   assert.match(csv, /"1","0","false","false","false","false","false"$/m);
@@ -387,8 +400,8 @@ eveningTest("test visits stay private and labeled in the dashboard, report CSV, 
   const image = await get(`/api/export?entry=${test.id}&photo=1`);
   assert.equal(image.status, 200);
   assert.match(image.headers.get("content-disposition"), /bayfront-test-/);
-  const csv = await (await get("/api/export")).text();
-  assert.equal(csv, await (await fetch(origin + "/api/export", { headers })).text());
+  const full = await (await get("/api/export")).text(), csv = withoutConditions(full);
+  assert.equal(full, await (await fetch(origin + "/api/export", { headers })).text());
   assert.equal(csv.split("\n").filter(line => line.endsWith(',"true","false","false","false",')).length, 2);
   assert.match(csv, /"phone ##314## camera".*"1","0","true","false","false","false",$/m);
   assert.match(csv, /"##314##".*"0","0","true","false","false","false",$/m);
@@ -841,7 +854,7 @@ test("a possible typing mistake is flagged for organizers and changes nothing el
   const filtered = await (await fetch(`${origin}/api/admin?view=reports&reportFlag=possible_typo${range}`, { headers: { cookie } })).json();
   assert.deepEqual(filtered.rows.map(row => row.id), [noDogs, lostDigit]);
   // The public sees the report and its counts as before.
-  const lines = (await (await fetch(origin + "/api/days?format=csv")).text()).split("\n");
+  const lines = withoutConditions(await (await fetch(origin + "/api/days?format=csv")).text()).split("\n");
   assert.ok(lines.some(line => line.startsWith("2020-04-21,14:35,15:05,30,14,1,12,false,") && line.trim().endsWith(",false,false")));
   assert.doesNotMatch(lines.join() + JSON.stringify(await history()), /typo|mistake/);
 });
@@ -1456,9 +1469,10 @@ test("visit counts become public at Pacific midnight, including a zero peak for 
   assert.equal((await fetch(origin + "/api/entries", {
     method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(entry),
   })).status, 201);
-  const reportId = (await history()).days[0].entries[0].reportId;
+  const { reportId, weather, sunrise, sunset, marsLightSeconds } = (await history()).days[0].entries[0];
   assert.match(reportId, /^[\da-f-]{36}$/i);
-  const report = { reportId, start: entry.start, end: entry.end, hasLocation: false, qualityFlagged: false, photos: [] };
+  const report = { reportId, start: entry.start, end: entry.end, hasLocation: false, qualityFlagged: false, photos: [],
+    weather, sunrise, sunset, marsLightSeconds };
   assert.deepEqual((await history()).days, [{ date: entry.date, reports: 1, entries: [report] }]);
   t.mock.timers.tick(1000);
   assert.deepEqual((await history()).days, [{
@@ -1553,7 +1567,7 @@ test("public CSV exports individual reports across all dates and keeps the Pacif
   // Use dates before the rest of the fixtures to test the exact file, including an empty history.
   t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2020-01-03T07:59:59Z") });
   const download = () => fetch(origin + "/api/days?format=csv&days=1");
-  const columns = "visit_date,start_time,end_time,duration_minutes,people,people_with_dogs,dogs,counts_hidden,has_location,public_photo_count,within_park,quality_flagged,awaiting_review";
+  const columns = "visit_date,start_time,end_time,duration_minutes,people,people_with_dogs,dogs,counts_hidden,has_location,public_photo_count,within_park,quality_flagged,awaiting_review," + conditionColumns;
   assert.equal(await (await download()).text(), columns + "\r\n");
   const q = await globalThis.__bayfrontDb;
   // An interior point, a nearby point in the map's concave gap, a missing
@@ -1600,7 +1614,7 @@ test("public CSV exports individual reports across all dates and keeps the Pacif
   const publicDay = (await history()).days[0];
   assert.equal(publicDay.entries[0].qualityFlagged, true);
   assert.equal(publicDay.entries[0].people, undefined);
-  const privateCsv = await (await fetch(origin + "/api/export", { headers })).text();
+  const privateCsv = withoutConditions(await (await fetch(origin + "/api/export", { headers })).text());
   assert.ok(privateCsv.split("\n").find(line => line.startsWith(`"${id}",`)).endsWith(',"true","false","false","true"'));
 
   const response = await download();
@@ -1611,12 +1625,14 @@ test("public CSV exports individual reports across all dates and keeps the Pacif
   assert.equal(response.headers.get("content-disposition"), 'attachment; filename="bayfront-count-data-01-02-2020.csv"');
   const csv = await response.text();
   const rows = csv.trimEnd().split("\r\n");
+  // Checked against another astronomy library. No weather was collected for these dates.
+  const sky = { 2020: ",,,,,,,,,07:26,17:02,1084", 2018: ",,,,,,,,,06:40,19:39,225" };
   assert.deepEqual(rows, [
     columns,
-    "2020-01-02,08:00,08:25,25,,,,true,true,1,true,true,",
-    "2018-09-01,09:00,10:30,90,4,0,0,false,true,0,false,false,false",
-    "2018-09-01,09:00,10:30,90,5,1,2,false,false,0,,false,false",
-    "2018-09-01,11:00,11:30,30,3,0,0,false,true,0,true,false,false",
+    "2020-01-02,08:00,08:25,25,,,,true,true,1,true,true," + sky[2020],
+    "2018-09-01,09:00,10:30,90,4,0,0,false,true,0,false,false,false" + sky[2018],
+    "2018-09-01,09:00,10:30,90,5,1,2,false,false,0,,false,false" + sky[2018],
+    "2018-09-01,11:00,11:30,30,3,0,0,false,true,0,true,false,false" + sky[2018],
   ]);
 
   async function checkArchive(stamp, expectedCsv) {
@@ -1644,7 +1660,7 @@ test("public CSV exports individual reports across all dates and keeps the Pacif
   const tomorrow = await download();
   assert.equal(tomorrow.headers.get("content-disposition"), 'attachment; filename="bayfront-count-data-01-03-2020.csv"');
   const updated = await tomorrow.text();
-  assert.equal(updated.split("\r\n")[1], "2020-01-02,08:00,08:25,25,121,23,34,false,true,1,true,true,false");
+  assert.equal(updated.split("\r\n")[1], "2020-01-02,08:00,08:25,25,121,23,34,false,true,1,true,true,false" + sky[2020]);
   assert.match(await checkArchive("01-03-2020", updated), /Downloaded 2020-01-03/);
   assert.equal((await history()).days[0].peakPeople, 121);
   const removed = await patch(false);
@@ -1652,6 +1668,234 @@ test("public CSV exports individual reports across all dates and keeps the Pacif
   assert.deepEqual(await removed.json(), { quality_flagged: false });
   assert.equal((await history()).days[0].entries[0].qualityFlagged, false);
   await auth("DELETE", null, cookie);
+});
+
+// Makes a GRIB2 record like the National Weather Service's, with the same number at every point.
+function gribRecord({ template, columns, rows, first, order }, packing, reference, decimals, bits, data) {
+  const section = (number, length, fill) => {
+    const bytes = Buffer.alloc(length);
+    bytes.writeUInt32BE(length);
+    bytes[4] = number;
+    fill(bytes);
+    return bytes;
+  };
+  const head = Buffer.alloc(16);
+  head.write("GRIB");
+  head[7] = 2;
+  return Buffer.concat([head, section(1, 21, () => {}), section(3, 81, bytes => {
+    bytes.writeUInt16BE(template, 12);
+    bytes.writeUInt32BE(columns, 30);
+    bytes.writeUInt32BE(rows, 34);
+    first.forEach((degrees, i) => bytes.writeUInt32BE(degrees, (template ? 38 : 46) + i * 4));
+    bytes[template ? 64 : 71] = order;
+  }), section(4, 34, () => {}), section(5, 21, bytes => {
+    bytes.writeUInt16BE(packing, 9);
+    bytes.writeFloatBE(reference, 11);
+    bytes.writeUInt16BE(decimals, 17);
+    bytes[19] = bits;
+  }), section(6, 6, bytes => { bytes[5] = 255; }), section(7, 5 + data.length, bytes => { data.copy(bytes, 5); }), Buffer.from("7777")]);
+}
+const airGrid = { template: 30, columns: 2345, rows: 1597, first: [19_228_976, 233_723_448], order: 0x40 };
+const rainGrid = { template: 0, columns: 7000, rows: 3500, first: [54_995_000, 230_005_000], order: 0 };
+const chunk = (name, data) => {
+  const bytes = Buffer.alloc(12 + data.length); // The app doesn't check the checksum at the end.
+  bytes.writeUInt32BE(data.length);
+  bytes.write(name, 4);
+  data.copy(bytes, 8);
+  return bytes;
+};
+function grayPicture(width, height, bits, rows) {
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width);
+  header.writeUInt32BE(height, 4);
+  header[8] = bits;
+  const data = deflateSync(rows);
+  return Buffer.concat([Buffer.from("89504e470d0a1a0a", "hex"), chunk("IHDR", header),
+    chunk("IDAT", data.subarray(0, 9)), chunk("IDAT", data.subarray(9)), chunk("IEND", Buffer.alloc(0))]);
+}
+
+test("one point is read from each kind of weather map, and an unknown kind is refused", async () => {
+  const { plainPoint, picturePoint } = await import("../lib/grib.ts");
+  const small = { kind: "lambert", columns: 4, rows: 2, first: [1_000_000, 2_000_000] };
+  const plain = { template: 30, ...small, order: 0x40 };
+  // Eight 11-bit numbers, so most of them share bytes with their neighbors.
+  const numbers = [0, 1, 1023, 2047, 700, 5, 1300, 64];
+  const packed = Buffer.from(numbers.map(n => n.toString(2).padStart(11, "0")).join("").match(/.{8}/g).map(bits => parseInt(bits, 2)));
+  const record = gribRecord(plain, 0, 24_898, 2, 11, packed);
+  numbers.forEach((number, point) => {
+    const place = plainPoint(record.subarray(0, 200), small, point);
+    assert.ok(place.last - place.first <= 2);
+    assert.equal(place.decode(record.subarray(place.first, place.last + 1)), (24_898 + number) / 100);
+  });
+  assert.throws(() => plainPoint(record, { ...small, first: [1_000_001, 2_000_000] }, 0), /Different grid/);
+  assert.throws(() => plainPoint(gribRecord(plain, 3, 0, 0, 11, packed), small, 0), /Different packing/);
+
+  // sharp writes the picture with a different filter on each row, as the weather service does.
+  const columns = 50, rows = 40, grid = { kind: "latitude", columns, rows, first: [3_000_000, 4_000_000] };
+  const pixels = Uint16Array.from({ length: columns * rows }, (_, i) => (i * 37 + Math.floor(i / columns) ** 2 * 11) % 3000);
+  const image = await sharp(pixels, { raw: { width: columns, height: rows, channels: 1 } }).toColourspace("grey16")
+    .png({ adaptiveFiltering: true, compressionLevel: 9 }).toBuffer();
+  const rain = { template: 0, ...grid, order: 0 };
+  const wet = gribRecord(rain, 41, -30, 1, 16, image);
+  for (const point of [0, 1, 49, 50, 777, 1234, 1999]) assert.equal(picturePoint(wet, grid, point), (pixels[point] - 30) / 10, String(point));
+
+  // Every filter, with one byte for each point. The numbers after each filter are what the format stores.
+  const tiny = { kind: "latitude", columns: 3, rows: 5, first: [0, 0] };
+  const stored = Buffer.from([0, 10, 20, 30, 1, 5, 5, 5, 2, 1, 1, 1, 3, 10, 10, 10, 4, 1, 1, 250]);
+  const dry = gribRecord({ template: 0, ...tiny, order: 0 }, 41, 0, 0, 8, grayPicture(3, 5, 8, stored));
+  assert.deepEqual(Array.from({ length: 15 }, (_, point) => picturePoint(dry, tiny, point)),
+    [10, 20, 30, 5, 10, 15, 6, 11, 16, 13, 22, 29, 14, 23, 23]);
+  assert.throws(() => picturePoint(gribRecord(rain, 40, 0, 0, 16, image), grid, 0), /Different packing/);
+});
+
+test("each report shows the weather halfway through the visit, and blanks when readings are missing", async t => {
+  const q = await globalThis.__bayfrontDb;
+  const { cookie } = await organizer("192.0.2.170");
+  const visits = [["08:00", "08:50"], ["12:00", "12:30"], ["18:00", "18:30"]];
+  const ids = [];
+  for (const [start, end] of visits) ids.push((await q(`insert into entries (visit_date, start_time, end_time, people, people_with_dogs, dogs)
+    values ('2017-12-04', $1, $2, 4, 0, 0) returning id::text`, [start, end]))[0].id);
+  // Halfway through the first visit is 8:25 AM, so its hour is 8 AM, or 16:00 UTC. An inch is 25.4 mm.
+  await q(`insert into park_weather (hour, rain_mm)
+    select hour, case when hour > '2017-12-04T04:00Z' then 0.508 else 0.254 end
+    from generate_series('2017-12-03T17:00Z'::timestamptz, '2017-12-04T16:00Z', '1 hour') as hour`);
+  await q(`insert into park_weather (hour, temperature_c, cloud_percent, wind_from, wind_ms, gust_ms, rain_mm) values
+    ('2017-12-04T15:00Z', 5, 0, 90, 0.1, 0.4, 0.508),
+    ('2017-12-04T16:00Z', 10, 98.46, 312, 5.2, 10.1, 0.508),
+    ('2017-12-04T17:00Z', 30, 50, 90, 20, 30, 25.4),
+    -- The hour of the second visit, asked for before the weather service published it.
+    ('2017-12-04T20:00Z', null, null, null, null, null, null)
+    on conflict (hour) do update set temperature_c = excluded.temperature_c, cloud_percent = excluded.cloud_percent,
+      wind_from = excluded.wind_from, wind_ms = excluded.wind_ms, gust_ms = excluded.gust_ms`);
+  t.after(async () => {
+    await q("delete from entries where id = any($1::bigint[])", [ids]);
+    await q("delete from park_weather where hour < '2018-01-01'");
+    await auth("DELETE", null, cookie);
+  });
+
+  const none = { temperatureF: null, cloudCoverPercent: null, windMph: null, windGustMph: null, windFrom: null,
+    rain12hIn: null, rain24hIn: null, hour: null };
+  const air = { temperatureF: 50, cloudCoverPercent: 98, windMph: 12, windGustMph: 23, windFrom: "NW", hour: "2017-12-04 08:00" };
+  const shown = async () => (await (await fetch(origin + "/api/admin?view=reports&from=2017-12-04&to=2017-12-04&sort=oldest",
+    { headers: { cookie } })).json()).rows.map(row => row.conditions);
+  let [first, second, third] = await shown();
+  assert.deepEqual(first.weather, { ...air, rain12hIn: 0.24, rain24hIn: 0.36 });
+  assert.deepEqual(second.weather, none);
+  assert.deepEqual(third.weather, none);
+  assert.equal(second.sunrise, first.sunrise);
+  assert.ok(second.marsLightSeconds > 0);
+
+  // One missing hour leaves only the totals that need it blank. It never counts as no rain.
+  await q("update park_weather set rain_mm = null where hour = '2017-12-03T20:00Z'");
+  [first] = await shown();
+  assert.deepEqual([first.weather.rain12hIn, first.weather.rain24hIn], [0.24, null]);
+  await q("delete from park_weather where hour = '2017-12-04T12:00Z'");
+  [first] = await shown();
+  assert.deepEqual([first.weather.rain12hIn, first.weather.rain24hIn], [null, null]);
+
+  const row = `50,98,12,23,NW,,,2017-12-04 08:00,${first.sunrise},${first.sunset},${first.marsLightSeconds}`;
+  const csv = await (await fetch(origin + "/api/days?format=csv")).text();
+  assert.ok(csv.split("\r\n").find(line => line.startsWith("2017-12-04,08:00")).endsWith("," + row));
+  const exported = await (await fetch(origin + "/api/export", { headers })).text();
+  assert.ok(exported.split("\n").find(line => line.startsWith(`"${ids[0]}",`)).replaceAll('"', "").endsWith("," + row));
+
+  // A corrected time gets the weather for the new time. Air this still has no direction.
+  await q("update entries set start_time = '06:30', end_time = '07:30' where id = $1", [ids[0]]);
+  const { temperatureF, windMph, windFrom } = (await shown())[0].weather;
+  assert.deepEqual([temperatureF, windMph, windFrom], [41, 0, null]);
+});
+
+test("weather is collected for every hour, says nothing about visits, and picks up after a failure", async t => {
+  const q = await globalThis.__bayfrontDb;
+  const until = async check => {
+    for (let i = 0; i < 400 && !await check(); i++) await new Promise(resolve => setTimeout(resolve, 25));
+    assert.ok(await check());
+  };
+  // A refresh has finished once no request arrives for a while.
+  const refresh = async () => {
+    await q("delete from limit_usage where key = 'weather'");
+    weather.requests = [];
+    assert.equal((await fetch(origin + "/api/days")).status, 200);
+    let seen = -1;
+    await until(async () => {
+      const count = weather.requests.length;
+      if (!count || count !== seen) { seen = count; await new Promise(resolve => setTimeout(resolve, 400)); return false; }
+      return true;
+    });
+  };
+  await until(async () => (await q("select 1 from limit_usage where key = 'weather'")).length === 1);
+  const kept = await q("select id, visit_date::text from entries");
+  const [{ id: visit }] = await q(`insert into entries (visit_date, start_time, end_time, people, people_with_dogs, dogs)
+    values (current_date, '08:00', '08:30', 1, 0, 0) returning id::text`);
+  await q("update entries set visit_date = current_date");
+  await q("delete from park_weather");
+  t.after(async () => {
+    weather.answer = () => new Response(null, { status: 404 });
+    await q("delete from entries where id = $1", [visit]);
+    for (const { id, visit_date } of kept) await q("update entries set visit_date = $2 where id = $1", [id, visit_date]);
+    await q("delete from park_weather");
+    await q("delete from diagnostic_totals where code = 'weather_error'");
+  });
+
+  // The same number at every point: 9.85 degrees, 98.46% clouds, wind of 5 with gusts of 9 from 270, and 1.4 mm of rain.
+  const field = value => gribRecord(airGrid, 0, value * 100, 2, 0, Buffer.alloc(0));
+  const fields = { "TMP:2 m above ground": 283, "WDIR:10 m above ground": 270, "WIND:10 m above ground": 5,
+    "GUST:10 m above ground": 9, "TCDC:entire atmosphere (considered as a single layer)": 98.46 };
+  const records = Object.values(fields).map(value => Buffer.concat([field(value), Buffer.alloc(300)]));
+  const starts = records.map((_, i) => records.slice(0, i).reduce((sum, record) => sum + record.length, 0));
+  const contents = Object.keys(fields).map((name, i) => `${i + 1}:${starts[i]}:d=2026010100:${name}:anl:`).join("\n");
+  const map = Buffer.concat(records);
+  const rain = gzipSync(gribRecord(rainGrid, 41, -30, 1, 8, grayPicture(7000, 3500, 8,
+    Buffer.alloc(3500 * 7001, Buffer.concat([Buffer.from([0]), Buffer.alloc(7000, 44)])))));
+  const latest = Math.floor(Date.now() / 3_600_000) * 3_600_000;
+  const pending = new Date(latest).toISOString().slice(0, 13).replace("T", "").replaceAll("-", "");
+  let working = false;
+  weather.answer = (url, { headers }) => {
+    const [, day, hour] = url.match(/rtma2p5\.(\d{8})\/rtma2p5\.t(\d\d)z/) ?? url.match(/_(\d{8})-(\d\d)0000/);
+    // The newest hour isn't published yet.
+    if (day + hour === pending) return new Response(null, { status: 404 });
+    if (!working) throw new Error("No answer");
+    if (url.endsWith(".idx")) return new Response(contents);
+    if (url.endsWith(".gz")) return new Response(rain);
+    const [, from, to] = headers.range.match(/^bytes=(\d+)-(\d+)$/).map(Number);
+    return new Response(map.subarray(from, to + 1), { status: 206 });
+  };
+  const stored = async () => (await q(`select count(*)::int as hours, count(temperature_c)::int as air, count(rain_mm)::int as rain,
+    count(distinct (temperature_c, cloud_percent, wind_from, wind_ms, gust_ms, rain_mm)) filter (where rain_mm is not null)::int as kinds from park_weather`))[0];
+
+  await refresh();
+  assert.deepEqual(await stored(), { hours: 1, air: 0, rain: 0, kinds: 0 });
+  assert.equal((await q("select 1 from diagnostic_totals where code = 'weather_error'")).length, 1);
+
+  working = true;
+  await refresh();
+  const asked = weather.requests.filter(({ url }) => url.endsWith(".gz")).map(({ url }) => url.match(/(\d{8})-(\d\d)/).slice(1).join(""));
+  assert.equal(new Set(asked).size, asked.length);
+  assert.ok(asked.length > 24 && asked.length <= 48, String(asked.length));
+  // A second refresh finishes a gap of more than 48 hours.
+  const first = weather.requests;
+  await refresh();
+  const { hours, air, rain: wet, kinds } = await stored();
+  assert.deepEqual([air, wet, kinds], [hours - 1, hours - 1, 1]);
+  const [{ expected }] = await q("select ((extract(epoch from max(hour) - min(hour)) / 3600) + 1)::int as expected from park_weather");
+  assert.equal(hours, expected);
+  const [reading] = await q("select * from park_weather where rain_mm is not null limit 1");
+  assert.deepEqual([reading.temperature_c.toFixed(2), reading.cloud_percent.toFixed(2), reading.wind_from, reading.wind_ms, reading.gust_ms, reading.rain_mm],
+    ["9.85", "98.46", 270, 5, 9, 1.4]);
+  // Each request has only a time and a place on the map.
+  for (const { url, options } of first) {
+    assert.match(url, /^https:\/\/noaa-(rtma-pds\.s3\.amazonaws\.com\/rtma2p5\.\d{8}\/rtma2p5\.t\d\dz\.2dvaranl_ndfd\.grb2_wexp(\.idx)?|mrms-pds\.s3\.amazonaws\.com\/CONUS\/MultiSensor_QPE_01H_Pass2_00\.00\/\d{8}\/MRMS_MultiSensor_QPE_01H_Pass2_00\.00_\d{8}-\d\d0000\.grib2\.gz)$/);
+    assert.deepEqual(Object.keys(options.headers).filter(name => name !== "range"), ["user-agent"]);
+    assert.equal(options.headers["user-agent"], "park-weather/1.0");
+  }
+
+  // Many readers cause no more requests. Ten minutes later, only the hour that was missing is asked for again.
+  weather.requests = [];
+  await Promise.all(Array.from({ length: 5 }, () => fetch(origin + "/api/days")));
+  await new Promise(resolve => setTimeout(resolve, 100));
+  assert.equal(weather.requests.length, 0);
+  await refresh();
+  assert.deepEqual([...new Set(weather.requests.map(({ url }) => url.match(/(\d{8})\/rtma2p5\.t(\d\d)|(\d{8})-(\d\d)/).slice(1).join("")))], [pending]);
 });
 
 eveningTest("a saved count survives closing the page and Undo withdraws only its own count and photos", async t => {
@@ -1977,7 +2221,7 @@ test("an organizer can exclude a report from every public result and restore it"
   assert.deepEqual((await get("reportFlag=excluded")).rows.map(r => r.id), [fake.id]);
   const listed = (await get("reportType=public&from=2017-02-10&to=2017-02-10")).rows.map(r => r.id);
   assert.deepEqual(listed, [real.id]);
-  const csv = await (await fetch(origin + "/api/export", { headers })).text();
+  const csv = withoutConditions(await (await fetch(origin + "/api/export", { headers })).text());
   assert.match(csv.split("\n").find(line => line.startsWith(`"${fake.id}",`)), /"true","false",$/);
 
   assert.equal((await change(fake.id, "restore")).status, 200);
@@ -2004,7 +2248,7 @@ test("a very large count stays out of the daily highs until an organizer approve
   assert.equal(alone.entries[0].dogs, 151);
   // Today's label would hint at the hidden count.
   assert.equal("awaitingReview" in (await day("2016-02-11")).entries[0], false);
-  const csv = (await (await fetch(origin + "/api/days?format=csv")).text()).split("\r\n");
+  const csv = withoutConditions(await (await fetch(origin + "/api/days?format=csv")).text()).split("\r\n");
   assert.ok(csv.find(line => line.startsWith("2016-02-11")).endsWith(",false,"));
   assert.ok(csv.find(line => line.startsWith("2016-02-10,09:00")).endsWith(",false,true"));
   assert.deepEqual((await get("reportFlag=held&from=2016-02-09&to=2016-02-11&sort=oldest")).rows.map(r => r.id), [ids[2], ids[0], ids[4]]);

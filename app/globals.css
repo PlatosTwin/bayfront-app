@@ -1360,7 +1360,7 @@ summary::-webkit-details-marker { display: none; }
 .time-range, .time-range span, .submitted { display: flex; align-items: center; gap: 5px; }
 .time-range span, .submitted { color: var(--green); }
 .time-range { position: relative; }
-.flag-help button { display: flex; padding-block: 3px; background: transparent; border-radius: 4px; cursor: help; }
+.icon-hint button { display: flex; padding-block: 3px; background: transparent; border-radius: 4px; cursor: help; }
 .report-hint [role="tooltip"] {
   position: absolute;
   left: 0;
@@ -1415,8 +1415,8 @@ summary::-webkit-details-marker { display: none; }
 }
 @media (pointer: coarse) {
   .submitted::after { content: ""; position: absolute; inset: -10px 0; }
-  .flag-help button, .report-review { position: relative; }
-  .flag-help button::after, .report-review::after {
+  .icon-hint button, .report-review { position: relative; }
+  .icon-hint button::after, .report-review::after {
     content: "";
     position: absolute;
     inset: 50% auto auto 50%;
@@ -1453,9 +1453,29 @@ summary::-webkit-details-marker { display: none; }
 .counts { flex-wrap: wrap; justify-content: start; color: var(--muted); font-size: var(--text-15); gap: 4px 0; margin-top: 5px; }
 .counts b { font-weight: 620; color: var(--ink); }
 .counts span + span::before { content: "·"; margin-inline: 8px; }
+.conditions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 16px;
+  position: relative;
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: var(--text-13);
+}
+.conditions .icon-hint { display: inline-block; margin-left: 7px; vertical-align: middle; }
+/* The planet is always on the last line. Keep its tip off the counts. */
+.conditions [role="tooltip"] { bottom: 1.8em; }
+/* Just for fun, so paler than the text around it. */
+.conditions .planet { color: #a5b3ab; }
+.conditions .planet:focus-visible { color: var(--green); }
+.weather-sources { margin: var(--gap) calc(var(--pad) + 1px) 0; text-wrap: wrap; }
+.weather-sources svg { flex: none; }
+.weather-sources a { color: var(--green); }
 @media (hover: hover) {
   .metrics button[aria-pressed="false"]:hover, .feedback-types label:hover { color: var(--deep); }
   .chart-caption button:hover { text-decoration: underline; text-underline-offset: 3px; }
+  .conditions .planet:hover { color: var(--green); }
   .day-head:hover { color: var(--green); background: color-mix(in srgb, var(--tint), var(--green) 12%); }
   /* The highlight is wider than the dividers. Round it and hide the dividers it touches. */
   .entries li:hover::before {

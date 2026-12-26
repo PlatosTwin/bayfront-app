@@ -65,6 +65,25 @@ If two visits overlap, the shared minutes count once. Visits from 2:00 to 2:10 a
 
 The **Highest counts** chart covers 14 days. For each past day, it shows the largest number from any single report. Choose **People**, **People with dogs** or **Dogs**. A check mark means someone reported a visit today. Select a day to see its reports.
 
+### Weather, sun and Mars
+
+Each report in Past Days and Admin shows the weather at the park halfway between the start and end of the visit, with that day’s sunrise and sunset. A small, pale planet at the end shows how far Mars was from Earth, just for fun. Point at the planet, tap it or reach it with the Tab key.
+
+| Detail | Where it comes from |
+| --- | --- |
+| Temperature, clouds and wind | The National Weather Service’s [Real-Time Mesoscale Analysis (RTMA)](https://emc.ncep.noaa.gov/emc/pages/numerical_forecast_systems/rtma.php), for a point 0.4 miles from the park |
+| Rain in the last 12 and 24 hours | The National Weather Service’s [Multi-Radar/Multi-Sensor System (MRMS)](https://www.nssl.noaa.gov/projects/mrms/), for a point 0.2 miles from the park |
+| Sunrise and sunset | Calculated for the park with [Astronomy Engine](https://github.com/cosinekitty/astronomy), for a flat horizon without the hills |
+| Distance to Mars | Calculated with Astronomy Engine, in light seconds |
+
+- **The weather is an official estimate, not a reading from a sensor at the park.** Every hour the National Weather Service combines readings from weather stations, radar and satellites, and estimates the weather between them. The temperature, cloud and wind estimates are for points about 1.6 miles apart. The rain estimates are for points about 0.6 miles apart.
+- **Why an estimate?** We found no official station in Mill Valley that measures temperature, clouds, wind and rain. The nearest airports with working sensors are 18 and 20 miles away.
+- **How close is the rain?** We compared the 12 wettest days from October 20 to December 4, 2026 with a volunteer’s rain gauge 1.3 miles from the park. The estimates for the gauge’s spot missed its daily total by 0.16 inches on average. Oakland airport’s gauge missed the total by 0.38 inches on average. The estimates added up to about a fifth less rain than the volunteer’s gauge caught.
+- **Hours.** The weather is for the hour nearest the middle of the visit. The rain periods end at the same hour, so they can start and end up to 30 minutes early or late. Less than 0.01 inch counts as 0.
+- **Missing readings** say **not available** on the page and are blank in downloads. They never show as zero. One missing hour leaves that rain total blank.
+- **New reports** can show **not available** for an hour or two, until the estimates arrive.
+- **Privacy.** The site asks the weather service for every hour of the day, whether or not anyone visited. The request says nothing about a visit or a visitor. The site stores the hourly weather in its own table, and saves no weather with a report.
+
 ### How to interpret these counts
 
 - **Each report covers a whole visit.** A count of 20 could mean that ten people left before another ten arrived. Longer visits can include more people.
@@ -87,7 +106,7 @@ On a computer, open **Data export** above **Highest counts** and choose **Export
 - `bayfront-count-data-mm-dd-yyyy.csv`, a spreadsheet file with one row for each public report. The file always covers all dates, even if you selected one day.
 - `README.md`, which explains the columns and what is left out for privacy.
 
-Each row has the visit date and times, the length in minutes, the three counts, whether a location was attached, whether that location was inside the park, the number of shared photos, and whether the report is flagged or awaiting review.
+Each row has the visit date and times, the length in minutes, the three counts, whether a location was attached, whether that location was inside the park, the number of shared photos, whether the report is flagged or awaiting review, and the [weather, sunrise, sunset and distance to Mars](#weather-sun-and-mars).
 
 - Dates and times are Pacific. Visit dates look like `YYYY-MM-DD`, and times use a 24-hour clock. The date in the filename is the day you downloaded it.
 - Today’s counts are blank, with `counts_hidden=true`, until midnight Pacific time. To get today’s counts, download again after midnight.
@@ -303,7 +322,7 @@ To make a sign for another page on this site, add `?url=` and the page’s URL-e
 
 ## Run locally
 
-You need Node.js 24 and npm. Run these commands from the repository’s top folder. The commands use a local Postgres database (PGlite) in `.data/pglite` and turn off email alerts, even if `.env.local` holds real keys.
+You need Node.js 24 and npm. Run these commands from the repository’s top folder. The commands use a local Postgres database (PGlite) in `.data/pglite` and turn off email alerts, even if `.env.local` holds real keys. The app still asks the National Weather Service for the weather.
 
 ```sh
 npm ci
@@ -448,6 +467,8 @@ The app clears old details whenever someone saves a visit or opens the site. The
 Change these numbers in [`LIMITS`](lib/park.ts).
 
 To take photos down, use **Make photos private** in Admin.
+
+**Weather readings.** The `park_weather` table has one short row for each hour, starting 24 hours before the first visit. When someone opens the site or reads the public data, the server reads the hours it lacks from the National Weather Service’s free public files on Amazon ([RTMA](https://registry.opendata.aws/noaa-rtma/) and [MRMS](https://registry.opendata.aws/noaa-mrms-pds/)), at most 48 hours of weather every ten minutes. The files need no key. A missing hour is tried again for three days. For temperature, clouds and wind, the server downloads only the few bytes for one point on the map. Each hour of rain is a file of about 0.3 to 0.6 MB. [`lib/grib.ts`](lib/grib.ts) reads the file format, and [`lib/weather.ts`](lib/weather.ts) sets the two points. The table is never cleared, so old visits keep their weather. The app works out the weather each time someone reads a report, so a corrected visit time also corrects the weather. If the weather service doesn’t answer or changes its files, System health shows **Weather readings unavailable**, and the app tries again later.
 
 ### Browser IDs
 

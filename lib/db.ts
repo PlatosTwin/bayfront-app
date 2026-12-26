@@ -188,6 +188,17 @@ const SCHEMA = [
   )`,
   `alter table entries add column if not exists excluded boolean not null default false,
       add column if not exists count_approved boolean not null default false`,
+  // The weather at the park for each hour, matched to visits by time when a report is read. Nothing about visitors.
+  `create table if not exists park_weather (
+    hour timestamptz primary key,
+    temperature_c double precision,
+    cloud_percent double precision,
+    wind_from double precision,
+    wind_ms double precision,
+    gust_ms double precision,
+    rain_mm double precision,
+    fetched_at timestamptz not null default now()
+  )`,
   `create table if not exists entry_photos (
     entry_id bigint not null references entries(id) on delete cascade,
     position smallint not null,

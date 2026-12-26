@@ -6,6 +6,7 @@ import { forgetOldDetails, reserve } from "@/lib/limits";
 import { recordAfter } from "@/lib/monitor";
 import { LIMITS } from "@/lib/park";
 import { boundedPayload, ipHashFor, isJson } from "@/lib/submission";
+import { refreshWeather } from "@/lib/weather";
 import { recordActions, recordVisit, visitActions, visitDetails, visitInfo } from "@/lib/traffic";
 
 export async function POST(req: NextRequest) {
@@ -43,6 +44,6 @@ export async function POST(req: NextRequest) {
   if (!await allowed(q, visit.id)) return new Response(null, { status: 429 });
   await recordVisit(q, visit, data.stage, req, visitDetails(data.details));
   // Saving a report does this too. Without it, old details would stay through a quiet spell.
-  if (data.stage === "open") after(() => forgetOldDetails(q));
+  if (data.stage === "open") after(() => Promise.all([forgetOldDetails(q), refreshWeather(q)]));
   return new Response(null, { status: 204 });
 }

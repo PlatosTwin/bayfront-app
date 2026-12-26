@@ -80,6 +80,41 @@ and a volunteer can send a report after leaving the park.
 
 \`public_photo_count\` is the number of photos the volunteer made public.
 
+## Weather, sun and Mars
+
+The weather is for the hour nearest the middle of the visit, halfway between
+\`start_time\` and \`end_time\`. A blank means the weather was not available. A
+blank never means zero.
+
+- \`temperature_f\` is the temperature in degrees Fahrenheit.
+- \`cloud_cover_percent\` is how much of the sky clouds covered, from 0 to 100.
+- \`wind_mph\` is the wind speed and \`wind_gust_mph\` is the speed of gusts, in
+  miles per hour.
+- \`wind_from\` is the direction the wind came from, such as \`NW\`. The column
+  is blank when the wind speed is 0.
+- \`rain_12h_in\` and \`rain_24h_in\` are the inches of rain in the 12 and 24
+  hours before \`weather_hour\`. Less than 0.01 inch counts as 0. If one hour is
+  missing, the total is blank.
+- \`weather_hour\` is the hour that the weather is for (YYYY-MM-DD HH:MM).
+- \`sunrise\` and \`sunset\` are the times at the park on the visit date
+  (HH:MM). They are calculated for a flat horizon, without the hills.
+- \`mars_light_seconds\` is the distance from Earth to Mars in light seconds,
+  at the middle of the visit.
+  One light second is the distance light travels in a second, about 186,000
+  miles. This column is just for fun.
+
+The weather is an official estimate, not a reading from a sensor at the park.
+Every hour the National Weather Service combines readings from weather
+stations, radar and satellites, and estimates the weather between them.
+Temperature, clouds and wind come from the
+[Real-Time Mesoscale Analysis (RTMA)](https://emc.ncep.noaa.gov/emc/pages/numerical_forecast_systems/rtma.php),
+for a point 0.4 miles from the park. Rain comes from the
+[Multi-Radar/Multi-Sensor System (MRMS)](https://www.nssl.noaa.gov/projects/mrms/),
+for a point 0.2 miles from the park.
+
+Sunrise, sunset and the distance to Mars are calculated with
+[Astronomy Engine](https://github.com/cosinekitty/astronomy).
+
 This file leaves out exact locations, names, contact details, notes and photos.
 `;
 }
