@@ -17,6 +17,10 @@ export const LIMITS = {
   warnCount: 50,
   confirmMinutes: 60,
   maxMinutes: 120,
+  // Signs of a possible typing mistake. Mill Valley allows one person at most six dogs.
+  dogsPerPerson: 6,
+  missedDogs: 10, // a report of no dogs beside another that counted at least this many
+  sameTimeMinutes: 10, // how long the two visits must overlap
   largeCount: 150, // above this, flag "large_count" and hold the count for approval
   perIpPerHour: 20, // simple spam limit
   feedbackPerIpPerHour: 10,
@@ -138,8 +142,8 @@ export function countError(people: number, withDogs: number, dogs: number) {
   return null;
 }
 
-// Quality flags for later review. They never block a report. The location flag comes
-// from the park's boundary when a report is read. See REVIEW_FLAGS in db.ts.
+// Quality flags for later review. They never block a report. The location and
+// typing mistake flags are worked out when a report is read. See REVIEW_FLAGS in db.ts.
 export function reviewFlags(visit: { start: string; end: string; people: number; dogs: number }) {
   const flags: string[] = [];
   if (visit.start < "05:00" || visit.end > "22:00") flags.push("odd_hour");

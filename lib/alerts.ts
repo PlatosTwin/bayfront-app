@@ -1,6 +1,6 @@
 import "server-only";
 import type { Query } from "./db";
-import { dayTotals } from "./insights";
+import { dayTotals, typoNotes } from "./insights";
 import { tally } from "./limits";
 import { writeDiagnostic } from "./monitor";
 import { LIMITS, parkClock, SITE_URL } from "./park";
@@ -55,8 +55,10 @@ async function withinLimit(q: Query) {
 export async function alertReport(q: Query, report: ReportSummary) {
   if (!configured() || !await withinLimit(q)) return;
   // The report is already saved, so the day's totals include it. Send without them if this fails.
-  const totals = await dayTotals(q, report.date).catch(() => null);
-  const { subject, lines, html } = reportEmail(report, totals);
+  const [totals, notes] = await Promise.all([
+    dayTotals(q, report.date).catch(() => null), typoNotes(q, report.id).catch(() => []),
+  ]);
+  const { subject, lines, html } = reportEmail(report, totals, notes);
   return sendAlert(subject, `report=${report.id}`, lines, html);
 }
 

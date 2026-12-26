@@ -2,7 +2,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { PARK_AREAS } from "./boundary";
 import { MONITOR_SCHEMA } from "./monitor-schema";
-import { LIMITS } from "./park";
+import { LIMITS, TEST_VISIT_MARKER } from "./park";
 
 // One small query function. In production it talks to Postgres through
 // DATABASE_URL (Neon on Vercel, or Fly Postgres). Without DATABASE_URL it
@@ -29,10 +29,29 @@ export const COUNT_IS_HELD = `(not count_approved and greatest(people, dogs) > $
 // the boundary, false outside, null without a location.
 export const WITHIN_PARK = `(${PARK_AREAS.map(area =>
   `'(${area.map(([x, y]) => `(${x},${y})`).join(",")})'::polygon @> point(entries.lng, entries.lat)`).join(" or ")})`;
-// The time and count flags are saved with a report. Work out the location flag from the
-// boundary instead, so it always agrees with within_park, for older reports too.
+
+// True when one report has no dogs, but another real report from the same time counted many.
+// Both arguments are table names. A count awaiting approval is no basis for doubting another.
+export const missedDogs = (report: string, other: string) => `(${report}.dogs = 0 and ${other}.dogs >= ${LIMITS.missedDogs}
+  and ${other}.visit_date = ${report}.visit_date and ${other}.id <> ${report}.id
+  and least(${report}.end_time, ${other}.end_time)::time - greatest(${report}.start_time, ${other}.start_time)::time
+    >= interval '${LIMITS.sameTimeMinutes} minutes'
+  and (${other}.undo_until is null or ${other}.undo_until <= now()) and not ${other}.excluded
+  and (${other}.count_approved or greatest(${other}.people, ${other}.dogs) <= ${LIMITS.largeCount})
+  and strpos(coalesce(${other}.notes, ''), '${TEST_VISIT_MARKER}') = 0)`;
+// The report that makes a count of no dogs look like a possible mistake, or null.
+export const SAME_TIME_DOGS = `(select json_build_object('id', other.id::text, 'dogs', other.dogs)
+  from entries as other where ${missedDogs("entries", "other")} order by other.dogs desc, other.id limit 1)`;
+// A possible typing mistake, never proof of one. It doesn't change the report or what the public sees.
+export const POSSIBLE_TYPO = `(entries.dogs > ${LIMITS.dogsPerPerson} * entries.people_with_dogs
+  or exists (select 1 from entries as other where ${missedDogs("entries", "other")}))`;
+
+// The time and count flags are saved with a report. Work out the other two when it is read.
+// The location flag then always agrees with within_park, for older reports too, and a
+// later report can show that an earlier one may have missed its dogs.
 export const REVIEW_FLAGS = `(case when not ${WITHIN_PARK} then array['outside_park'] else '{}'::text[] end
-  || array_remove(entries.flags, 'outside_park'))`;
+  || array_remove(entries.flags, 'outside_park')
+  || case when ${POSSIBLE_TYPO} then array['possible_typo'] else '{}'::text[] end)`;
 
 const SCHEMA = [
   `create table if not exists schema_versions (version text primary key)`,

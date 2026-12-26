@@ -54,6 +54,7 @@ Design for one-handed use outdoors. Keep the time, counters, and **Save count** 
 - Keep Admin’s record lists to one line per record in wide windows, with full cards in narrow ones. Open a row, start an edit, then narrow the window. The edit should stay. Check that Escape, another tab and Back all ask before discarding it.
 - Check Admin in WebKit as well as Chromium, from 1000px up. Buttons should stay beside their fields. Keep amber labels for reports that need a look, and quiet ones for the rest.
 - In Data quality, mark a report checked. It should leave the queue, focus should move to the next one, and **Checked** should list it with a name and time.
+- In Data quality, open a report marked **Possible typing mistake**. It should give the reason and say the count could be right. If it was compared with another report, the button should open that one. Never call the count wrong, and never show the flag to visitors.
 - In Feedback, resolve a message with the **Unread** filter on. Focus should move to the next message. Open a report from a message, then go Back. The same row should be open at the same scroll position.
 - For a past day whose only count awaits review, show a clock in the chart instead of a zero. Label the report **Awaiting review**.
 - Open **What we store** with a keyboard and at the largest text size. The whole note should scroll inside its dialog, the close button should stay reachable, and focus should return to the link.

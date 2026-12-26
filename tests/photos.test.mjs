@@ -778,6 +778,114 @@ test("a checked report leaves the review queue until it is edited", async t => {
   assert.deepEqual([await inQueue(), await inQueue("checked")], [true, false]);
 });
 
+// Reports from the site's first week. The first two looked like typing mistakes. The others were
+// unusual but plausible, and must not be flagged.
+test("a possible typing mistake is flagged for organizers and changes nothing else", async t => {
+  const login = await auth("POST", password);
+  const cookie = login.headers.get("set-cookie").split(";")[0];
+  const q = await globalThis.__bayfrontDb;
+  const ids = [];
+  const add = async (day, start, end, people, withDogs, dogs, extra = {}) => {
+    const [{ id }] = await q(`insert into entries (visit_date, start_time, end_time, people, people_with_dogs, dogs, notes, excluded, undo_until)
+      values ($1, $2, $3, $4, $5, $6, $7, $8, $9) returning id::text`,
+    [day, start, end, people, withDogs, dogs, extra.notes ?? null, extra.excluded ?? false, extra.undoUntil ?? null]);
+    ids.push(id);
+    return id;
+  };
+  t.after(async () => {
+    await q("delete from entries where id = any($1::bigint[])", [ids]);
+    await auth("DELETE", null, cookie);
+  });
+  const admin = async (id, query = "") => (await (await fetch(`${origin}/api/admin?view=reports&id=${id}${query}`, { headers: { cookie } })).json()).rows[0];
+  const typo = async id => (await admin(id)).flags.includes("possible_typo");
+
+  const lostDigit = await add("2020-04-21", "14:35", "15:05", 14, 1, 12);
+  await add("2020-04-21", "14:45", "15:15", 12, 10, 12);
+  const noDogs = await add("2020-04-24", "08:30", "08:45", 13, 0, 0);
+  assert.equal(await typo(noDogs), false, "nothing to compare with yet");
+  const beside = await add("2020-04-24", "08:20", "08:50", 12, 11, 13);
+  const normal = [beside,
+    await add("2020-04-24", "10:35", "11:05", 45, 20, 10),
+    await add("2020-04-24", "11:00", "11:30", 10, 9, 7),
+    await add("2020-04-24", "09:20", "10:20", 1, 0, 0),
+    await add("2020-04-24", "08:55", "09:25", 6, 6, 8),
+    await add("2020-04-22", "15:15", "15:45", 24, 22, 34),
+    await add("2020-04-22", "07:00", "08:00", 1, 1, 2),
+    // A dog walker with the most dogs Mill Valley allows.
+    await add("2020-04-22", "09:00", "09:30", 1, 1, 6),
+  ];
+  assert.equal(await typo(lostDigit), true);
+  assert.equal(await typo(noDogs), true);
+  assert.deepEqual((await admin(noDogs)).same_time, { id: beside, dogs: 13 });
+  for (const id of normal) assert.equal(await typo(id), false, id);
+
+  // The exact limits: over six dogs a person, and ten dogs over ten shared minutes.
+  assert.equal(await typo(await add("2020-04-25", "07:00", "07:30", 1, 1, 7)), true);
+  for (const [i, [start, dogs, extra, expected]] of [
+    ["09:20", 10, {}, true], ["09:21", 10, {}, false], ["09:20", 9, {}, false],
+    ["09:20", 12, { notes: "Practice ##314##" }, false], ["09:20", 12, { excluded: true }, false],
+    ["09:20", 12, { undoUntil: new Date(Date.now() + 60_000) }, false], ["09:20", 151, {}, false],
+  ].entries()) {
+    const day = `2020-05-0${i + 1}`;
+    const id = await add(day, "09:00", "09:30", 4, 0, 0);
+    await add(day, start, "10:00", 160, 100, dogs, { ...extra });
+    // More than 150 people also waits for approval, so approve all but the case that tests it.
+    if (dogs <= 150) await q("update entries set count_approved = true where visit_date = $1", [day]);
+    assert.equal(await typo(id), expected, JSON.stringify([start, dogs, extra]));
+  }
+
+  const range = "&from=2020-04-21&to=2020-04-24";
+  const filtered = await (await fetch(`${origin}/api/admin?view=reports&reportFlag=possible_typo${range}`, { headers: { cookie } })).json();
+  assert.deepEqual(filtered.rows.map(row => row.id), [noDogs, lostDigit]);
+  // The public sees the report and its counts as before.
+  const lines = (await (await fetch(origin + "/api/days?format=csv")).text()).split("\n");
+  assert.ok(lines.some(line => line.startsWith("2020-04-21,14:35,15:05,30,14,1,12,false,") && line.trim().endsWith(",false,false")));
+  assert.doesNotMatch(lines.join() + JSON.stringify(await history()), /typo|mistake/);
+});
+
+test("a possible typing mistake adds a line to the usual alert, never another email", async t => {
+  const real = globalThis.fetch, mail = [], ids = [];
+  t.mock.method(globalThis, "fetch", (url, options) => {
+    if (String(url) !== "https://api.resend.com/emails") return real(url, options);
+    mail.push(JSON.parse(options.body));
+    return Promise.resolve(new Response("{}"));
+  });
+  const q = await globalThis.__bayfrontDb;
+  Object.assign(process.env, { RESEND_API_KEY: "test-key", ALERT_EMAIL: "organizer@example.org" });
+  t.after(async () => {
+    for (const name of ["RESEND_API_KEY", "ALERT_EMAIL"]) delete process.env[name];
+    await q("delete from entries where id = any($1::bigint[])", [ids]);
+    await q("delete from limit_usage where key like 'alerts-%'");
+  });
+  const yesterday = new Date(Date.parse(date) - 864e5).toISOString().slice(0, 10);
+  const send = async (people, peopleWithDogs, dogs, start = "05:10", end = "05:40") => {
+    const before = mail.length;
+    const res = await real(origin + "/api/entries", {
+      method: "POST", headers: { "content-type": "application/json", "fly-client-ip": "192.0.2.97" },
+      body: JSON.stringify({ date: yesterday, start, end, people, peopleWithDogs, dogs }),
+    });
+    assert.equal(res.status, 201);
+    for (let i = 0; i < 100 && mail.length === before; i++) await new Promise(resolve => setTimeout(resolve, 20));
+    await new Promise(resolve => setTimeout(resolve, 100));
+    assert.equal(mail.length, before + 1);
+    assert.deepEqual(mail[before].to, ["organizer@example.org"]);
+    const id = mail[before].subject.match(/#(\d+)/)[1];
+    ids.push(id);
+    return { id, notes: mail[before].text.match(/Possible typing mistake.*/g), ...mail[before] };
+  };
+  const lost = await send(14, 1, 12, "06:10", "06:40");
+  assert.deepEqual(lost.notes, ["Possible typing mistake: 12 dogs for 1 person with dogs."]);
+  assert.match(lost.html, /12 dogs for 1 person with dogs[^]*These counts could still be right/);
+  const missed = await send(13, 0, 0);
+  assert.equal(missed.notes, null);
+  // The comparison often arrives second, so its alert names the earlier report, once.
+  const beside = await send(12, 11, 13);
+  assert.deepEqual(beside.notes, [`Possible typing mistake in report #${missed.id}: no dogs there, but this report counted 13 at the same time.`]);
+  assert.equal((await send(12, 10, 12)).notes, null);
+  const late = await send(9, 0, 0);
+  assert.deepEqual(late.notes, [`Possible typing mistake: no dogs here, but report #${beside.id} counted 13 at the same time.`]);
+});
+
 eveningTest("report edits are validated, audited, and reflected in public data", async () => {
   const login = await auth("POST", password);
   const cookie = login.headers.get("set-cookie").split(";")[0];

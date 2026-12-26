@@ -1,3 +1,6 @@
+import { plural } from "./format";
+import { LIMITS } from "./park";
+
 // The report fields an organizer can correct, shared by the editor and the server.
 export const EDIT_FIELDS = [
   "visit_date", "start_time", "end_time", "people", "people_with_dogs", "dogs", "notes", "name", "email", "phone",
@@ -22,4 +25,11 @@ export type ReportEdit = {
 // The automatic review flags, in the organizers' words.
 export const FLAG_LABELS: Record<string, string> = {
   outside_park: "Outside park", odd_hour: "Unusual time", large_count: "Large count",
+  possible_typo: "Possible typing mistake",
 };
+
+// Why a report has the possible typing mistake flag, for Admin and the alert email.
+export function typoReason(withDogs: number, dogs: number, sameTime: { id: string; dogs: number } | null) {
+  if (dogs > LIMITS.dogsPerPerson * withDogs) return `${plural(dogs, "dog")} for ${plural(withDogs, "person", "people")} with dogs`;
+  return sameTime && `no dogs here, but report #${sameTime.id} counted ${sameTime.dogs} at the same time`;
+}
