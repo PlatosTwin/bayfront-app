@@ -167,7 +167,7 @@ Overview, Coverage and Data quality leave out test reports, and go by the date o
 On a wide window, Reports, Data quality and Feedback show one line per record. Select a line to open it in place. Up, Down, Home and End move between lines, and Enter opens or closes one. Narrow windows and very large text show full cards instead.
 
 - **Search** looks through names, email addresses, phone numbers, notes and report IDs. In Feedback, it looks through messages, email addresses and IDs. What you search for never appears in the page address.
-- **Any date** filters reports by visit date. Pick a recent range, or **Choose dates…** to set your own. You can also filter by tests, flags, location, photos, notes, contact details and edits. **Flagged by organizers** finds reports where someone chose **Flag for questionable data quality**. **Any automatic flag** finds reports with a [review flag](#review-flags-and-storage) that the app added.
+- **Any date** filters reports by visit date. Pick a recent range, or **Choose dates…** to set your own. You can also filter by tests, flags, location, photos, notes, contact details and edits. **Flagged by organizers** finds reports where someone chose **Flag as possibly inaccurate**. **Any automatic flag** finds reports with a [review flag](#review-flags-and-storage) that the app added.
 - **Export shown** downloads every record that matches, not just the page you see.
 - In Feedback, tick several messages to mark them read, resolve them or archive them together. This needs a wide window.
 

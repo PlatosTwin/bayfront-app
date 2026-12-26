@@ -11,7 +11,7 @@ type Slot = DailyCoverage["hours"][number];
 
 const reports = (n: number) => plural(n, "report");
 
-const failedNote = { title: "Today’s coverage", text: "Can’t load it now. You can keep counting." };
+const failedNote = { title: "Today’s coverage", text: "Coverage didn’t load. You can keep counting." };
 const closedNote = { title: "Coverage runs 8 AM to 5 PM", text: "You can log a visit at any time." };
 // The longest wording of each kind. Every hint holds room for all of them, so the
 // form below stays put when the text changes or a refresh fails.
@@ -84,7 +84,7 @@ function CoverageSkeleton() {
 }
 
 function CoverageGoal() {
-  return <p>An hour is covered after {COVERAGE_GOAL} minutes of observation. Overlapping minutes count once.</p>;
+  return <p>An hour is covered once reports include {COVERAGE_GOAL} different minutes of that hour.</p>;
 }
 
 function CoverageResults({ data, stale }: { data: DailyCoverage; stale: boolean }) {

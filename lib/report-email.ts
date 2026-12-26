@@ -30,7 +30,7 @@ export function reportEmail(r: ReportSummary, totals: DayTotals | null, typos: s
   const testNote = "Test reports are not included.";
   const heldNote = "This count stays out of the highest counts until you approve it.";
   // Built from checked numbers and IDs, like everything else here.
-  const typoNotes = typos.length ? [...typos, "These counts could still be right. They stay as they were sent."] : [];
+  const typoNotes = typos.length ? [...typos, "These counts could still be right. The app didn’t change any counts."] : [];
   const peak = (n: number | null) => n ?? "–";
 
   // Leave more room for the middle label, especially "Peak people" on a phone.

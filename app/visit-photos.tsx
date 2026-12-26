@@ -130,7 +130,7 @@ export function PhotoPicker({ value, testVisit, onChange }: {
             </div>
             <p className="hint" id="share-hint" role="status">
               {testVisit ? "Test photos are always private." : shared
-                ? `The ${one ? "photo" : "photos"} will be visible publicly under the Past Days tab.`
+                ? `Everyone will see ${one ? "this photo" : "these photos"} in Past Days.`
                 : `Only organizers can see ${one ? "this photo" : "these photos"}.`}
             </p>
           </div>

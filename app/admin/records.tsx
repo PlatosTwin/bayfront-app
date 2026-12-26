@@ -183,14 +183,14 @@ export function ReportCard({ report: r, feedback, matching = [], open, refresh }
           : `Location about ${(r.meters_outside ?? 0).toLocaleString("en-US")} m outside the park`}</p>
         {otherFlags.length > 0 && <p>Review · {otherFlags.map(f => FLAG_LABELS[f] ?? f).join(", ")}</p>}
         {r.flags.includes("possible_typo") && <p className="record-contact">
-          <span>Possible typing mistake: {typoReason(r.people_with_dogs, r.dogs, r.same_time)}. It could still be right.</span>
+          <span>Possible typing mistake: {typoReason(r.people_with_dogs, r.dogs, r.same_time)}. The count could still be right.</span>
           {r.dogs === 0 && r.same_time && <button type="button" className="text-action" onClick={() => open("Report", r.same_time!.id)}>
             Open report #{r.same_time.id}
           </button>}
         </p>}
         {r.checked_at && <p>Checked by {r.checked_by} · {parkTimestamp.format(new Date(r.checked_at))}</p>}
         {r.same_browser.total > 0 && <p className="record-contact">
-          <span>Same browser profile as {plural(r.same_browser.total, "other report")}. This doesn’t prove the same person or device.</span>
+          <span>Same browser profile as {plural(r.same_browser.total, "other report")}. Sharing a browser profile doesn’t prove the same person or device.</span>
           {r.same_browser.ids.map(id => <button type="button" className="text-action" key={id} onClick={() => open("Report", id)}>
             <span className="sr-only">report </span>#{id}
           </button>)}
@@ -221,11 +221,11 @@ export function ReportCard({ report: r, feedback, matching = [], open, refresh }
           data-change={change} onClick={() => { setSaved(""); setChanging(change); }}>{statusLabel(change)}</button>)}
         <button type="button" className="text-action" aria-disabled={busy} aria-busy={busy} onClick={changeFlag}>
           <Icon name={flagged ? "flagFilled" : "flag"} size={17} />
-          {flagged ? "Remove quality flag" : "Flag for questionable data quality"}
+          {flagged ? "Remove flag" : "Flag as possibly inaccurate"}
         </button>
         {!editing && !changing && (r.flags.length > 0 || matching.length > 0 || r.checked_at) &&
           <CheckReport report={r} refresh={refresh} />}
-        <span role="status" className="quality-flag">{flagged ? "Flagged for questionable data quality" : ""}</span>
+        <span role="status" className="quality-flag">{flagged ? "Flagged as possibly inaccurate" : ""}</span>
       </div>
       {problem && <p role="alert" className="error">{problem}</p>}
     </article>
