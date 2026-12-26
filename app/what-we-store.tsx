@@ -4,10 +4,14 @@ import { Icon } from "./icons";
 
 export function WhatWeStore() {
   const dialog = useRef<HTMLDialogElement>(null);
+  const details = useRef<HTMLDivElement>(null);
   return <>
     <button type="button" className="what-we-store" aria-haspopup="dialog" onClick={event => {
       event.currentTarget.focus({ preventScroll: true });
       dialog.current?.showModal();
+      // Start at the top each time. The arrow keys scroll the note right away.
+      details.current?.scrollTo(0, 0);
+      details.current?.focus({ preventScroll: true });
     }}>What we store</button>
     <dialog ref={dialog} className="card feedback" aria-labelledby="store-title">
       <div className="feedback-heading">
@@ -15,7 +19,7 @@ export function WhatWeStore() {
         <button type="button" aria-label="Close" onClick={() => dialog.current?.close()}><Icon name="close" size={23} /></button>
       </div>
       {/* Each line must make sense to someone who reads only that line and its heading. */}
-      <div className="stack store-details">
+      <div className="stack store-details dialog-scroll" ref={details} role="region" aria-labelledby="store-title" tabIndex={0}>
         <h3>Reports you send</h3>
         <ul>
           <li>Everyone can see the date, times and counts of your visit. Counts for today stay hidden from the public until midnight.</li>

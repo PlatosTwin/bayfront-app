@@ -645,7 +645,7 @@ export default function LogForm({ view, onNewVisit, draft, setDraft, feedback }:
       {form}
       <dialog className="card feedback" ref={review} onClose={() => setWarnings([])}
         aria-labelledby="review-title" aria-describedby="review-reasons">
-        <div className="stack">
+        <div className="stack dialog-scroll">
           <h2 id="review-title" ref={reviewHeading} tabIndex={-1}>
             {warnings.length > 1 ? `Check ${warnings.length} things` : "Check your visit"}
           </h2>
