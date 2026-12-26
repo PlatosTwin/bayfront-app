@@ -249,7 +249,7 @@ fieldset { min-inline-size: 0; padding: 0; border: 0; }
   text-decoration: none;
   text-underline-offset: 3px;
 }
-.privacy-note svg { margin-right: 6px; vertical-align: -2px; }
+.privacy-note svg { margin-right: 4px; vertical-align: -2px; }
 .what-we-store:focus-visible { outline-offset: 1px; }
 @media (min-width: 430px) { .privacy-line { column-gap: 14px; } }
 .what-we-store {
