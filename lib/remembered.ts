@@ -1,3 +1,4 @@
+import { forgetBrowserId, hasBrowserId } from "./browser-id.ts";
 import { LIMITS } from "./park.ts";
 
 // Contact details and the location choice from the last visit. They stay in this
@@ -21,7 +22,9 @@ export function recall(): Remembered {
   return result;
 }
 
-// Returns whether this browser now holds any details.
+// Whether this browser holds anything that Forget clears.
+export const remembers = () => saved(recall()) || hasBrowserId();
+
 export function remember(change: Partial<Remembered>) {
   const next = { ...recall(), ...change };
   for (const field of fields) next[field] = next[field].trim();
@@ -29,9 +32,10 @@ export function remember(change: Partial<Remembered>) {
     if (saved(next)) localStorage.setItem(key, JSON.stringify(next));
     else localStorage.removeItem(key);
   } catch { /* Storage disabled. */ }
-  return saved(recall());
+  return remembers();
 }
 
 export function forget() {
+  forgetBrowserId();
   try { localStorage.removeItem(key); } catch { /* Storage disabled. */ }
 }

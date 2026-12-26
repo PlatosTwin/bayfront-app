@@ -7,11 +7,12 @@ import { COVERAGE_END, COVERAGE_START } from "@/lib/coverage";
 import { keepDraft, readDraft } from "@/lib/draft";
 import { fmtDate, plural, shortDate } from "@/lib/format";
 import { locate, type LocationResult } from "@/lib/locate";
+import { STORAGE_NOTICE } from "@/lib/notice";
 import {
   addDays, LIMITS, oldestVisitDate, recentVisit, TEST_VISIT_MARKER, VISIT_AGE_MESSAGE,
   visitCheck, visitTimes, visitWarnings, type VisitWarning,
 } from "@/lib/park";
-import { forget, recall, remember, type Contact } from "@/lib/remembered";
+import { forget, recall, remember, remembers, type Contact } from "@/lib/remembered";
 import { isEmail } from "@/lib/validate";
 import { currentView, type View } from "@/lib/view";
 import { fmtRange, fmtTime, minutes } from "@/lib/visit-time";
@@ -76,7 +77,7 @@ export default function LogForm({ view, onNewVisit, draft, setDraft, feedback }:
   const [photos, setPhotos] = useState<VisitPhotos>({ files: [], shared: false, busy: false });
   const [last] = useState(recall);
   const [contact, setContact] = useState<Contact>({ name: last.name, email: last.email, phone: last.phone });
-  const [remembered, setRemembered] = useState(!!(last.name || last.email || last.phone || last.location));
+  const [remembered, setRemembered] = useState(remembers);
   const [cleared, setCleared] = useState(false);
   const contactButton = useRef<HTMLButtonElement>(null);
   const hasContact = !!(contact.name.trim() || contact.email.trim() || contact.phone.trim());
@@ -318,6 +319,7 @@ export default function LogForm({ view, onNewVisit, draft, setDraft, feedback }:
         name: contact.name, email, phone: contact.phone,
         location: place.kind === "on" ? place.loc : null,
         sharePhotos: photos.shared && !testVisit, notes, visit: browserVisit("save"),
+        storageNotice: STORAGE_NOTICE,
       });
       const payload = new FormData();
       payload.set("entry", entry);
@@ -594,9 +596,9 @@ export default function LogForm({ view, onNewVisit, draft, setDraft, feedback }:
               </>}
             </div>
             <div className="remembered">
-              <p className="hint" role="status">{cleared && !remembered && !hasContact ? "Saved details cleared."
-                : "This device keeps these choices for your next visit."}</p>
-              {remembered && <button type="button" onClick={forgetDetails}>Forget<span className="sr-only"> saved contact and location preferences</span></button>}
+              <p className="hint" role="status">{cleared && !remembered && !hasContact ? "Saved details and browser ID cleared."
+                : "This browser keeps these choices for your next visit, and a random ID once you save."}</p>
+              {remembered && <button type="button" onClick={forgetDetails}>Forget<span className="sr-only"> saved contact details, location choice and browser ID</span></button>}
             </div>
           </div>
           {panel !== "contact" && (loc.kind === "later" || loc.kind === "on" && !testVisit) && (

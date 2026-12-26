@@ -1,5 +1,5 @@
 import "server-only";
-import type { Query } from "./db";
+import { BROWSER_ID_LASTS, type Query } from "./db";
 
 type Limit = { max: number; seconds: number };
 
@@ -31,8 +31,18 @@ export async function tally(q: Query, key: string, seconds: number) {
   return { used: Number(row.used), ends: new Date((Number(row.started) + seconds) * 1000) };
 }
 
-// Saved reports and messages keep the sender's IP hash for a month, to trace abuse.
-export async function forgetOldAddresses(q: Query) {
+// Activity, and what ties a report or message to it, is kept for two years.
+export const ACTIVITY_DAYS = 730;
+
+// "What we store" (app/what-we-store.tsx) promises these limits. The reports and messages stay.
+export async function forgetOldDetails(q: Query) {
+  // Reports and messages keep the sender's IP hash for a month, to trace abuse.
   for (const table of ["entries", "feedback"])
     await q(`update ${table} set ip_hash = null where ip_hash is not null and created_at < now() - interval '30 days'`);
+  await q(`update entries set user_agent = null, site_visit_id = null
+    where (user_agent is not null or site_visit_id is not null) and created_at < now() - interval '${ACTIVITY_DAYS} days'`);
+  // Reads already ignore an expired browser ID. See SAME_BROWSER in lib/db.ts.
+  await q(`update entries set browser_id = null where browser_id is not null and created_at <= now() - ${BROWSER_ID_LASTS}`);
+  await q(`update feedback set site_visit_id = null
+    where site_visit_id is not null and created_at < now() - interval '${ACTIVITY_DAYS} days'`);
 }

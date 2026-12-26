@@ -7,7 +7,9 @@ import { recordVisit, visitInfo } from "@/lib/traffic";
 import { createHash, randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import { db, type Query } from "@/lib/db";
-import { forgetOldAddresses, reserve } from "@/lib/limits";
+import { forgetOldDetails, reserve } from "@/lib/limits";
+import { browserIdCookie, requestBrowserId } from "@/lib/browser-id";
+import { STORAGE_NOTICE } from "@/lib/notice";
 import { LIMITS, PARK, TEST_VISIT_MARKER, VISIT_AGE_MESSAGE, countError, distanceM, parkToday, reviewFlags, visitCheck } from "@/lib/park";
 import { isDate, isEmail, isTime, isUuid } from "@/lib/validate";
 
@@ -15,10 +17,13 @@ const MAX_REQUEST_BYTES = 4_000_000;
 const UNDO_MS = 10_000;
 type Rejection = "report_rejected" | "report_limit" | "upload_rejected" | "upload_size" | "photo_storage";
 
+const withBrowserId = (id: unknown) => typeof id === "string" ? { headers: { "set-cookie": browserIdCookie(id) } } : {};
+
 async function savedUndoWindow(q: Query, undoHash: string | null) {
-  const [existing] = await q(`select greatest(0, extract(epoch from undo_until - clock_timestamp()) * 1000)::int as remaining
+  const [existing] = await q(`select greatest(0, extract(epoch from undo_until - clock_timestamp()) * 1000)::int as remaining, browser_id
     from entries where undo_hash = $1`, [undoHash]);
-  return existing ? Response.json({ ok: true, undoMs: existing.remaining }) : null;
+  // The first response may have been lost with its cookie, so send the same ID again.
+  return existing ? Response.json({ ok: true, undoMs: existing.remaining }, withBrowserId(existing.browser_id)) : null;
 }
 
 function int(v: unknown) {
@@ -184,15 +189,17 @@ export async function POST(req: Request) {
     return bad("We can’t store more photos today. Remove the photos to save your count.", 429, "photo_storage");
 
   const visit = visitInfo(body.visit);
+  // A page opened before the notice about browser IDs gets none, even if the browser already has one.
+  const browserId = body.storageNotice === STORAGE_NOTICE ? requestBrowserId(req) ?? randomUUID() : null;
   const insert = `insert into entries
       (visit_date, start_time, end_time, people, people_with_dogs, dogs,
        name, email, phone, lat, lng, accuracy_m, distance_m, ip_hash, user_agent, flags, notes, site_visit_id,
-       undo_hash, undo_until)
+       undo_hash, undo_until, browser_id)
      values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,
-       case when $19::text is not null then clock_timestamp() + $20 * interval '1 millisecond' end)
+       case when $19::text is not null then clock_timestamp() + $20 * interval '1 millisecond' end, $21)
      on conflict (undo_hash) do nothing returning id`;
   const fields = [date, start, end, people, withDogs, dogs, name, email, phone,
-    lat, lng, accuracy, distance, ipHash, ua, flags, notes, visit?.id ?? null, undoHash, UNDO_MS];
+    lat, lng, accuracy, distance, ipHash, ua, flags, notes, visit?.id ?? null, undoHash, UNDO_MS, browserId];
   let saved;
   if (!photos.length) {
     [saved] = await q(insert, fields);
@@ -228,7 +235,7 @@ export async function POST(req: Request) {
       if (!kept) return;
     }
     await Promise.all([
-      forgetOldAddresses(q),
+      forgetOldDetails(q),
       visit && recordVisit(q, visit, stage, req),
       alertReport(q, {
         id: String(saved.id), date, today: date === parkToday(), start, end, people, withDogs, dogs, test: stage === "test",
@@ -237,5 +244,5 @@ export async function POST(req: Request) {
       }),
     ]);
   });
-  return Response.json(undoHash ? { ok: true, undoMs: UNDO_MS } : { ok: true }, { status: 201 });
+  return Response.json(undoHash ? { ok: true, undoMs: UNDO_MS } : { ok: true }, { status: 201, ...withBrowserId(browserId) });
 }
