@@ -94,7 +94,9 @@ export default function LogForm({ view, onNewVisit, draft, setDraft, feedback }:
   const saveKey = useRef(restored?.saveKey ?? null);
   // The photos last sent with that key, and whether any later choice still has to reach the report.
   const sentPhotos = useRef(photos);
-  const photosChanged = useRef(false);
+  // A restored visit without photos may have had them removed after an earlier try.
+  const photosChanged = useRef(!!restored?.saveKey && !restored.photos);
+  const attempts = useRef(restored?.attempts ?? 0);
   const [savedPhotos, setSavedPhotos] = useState({ count: 0, shared: false });
   const [undoWindow, setUndoWindow] = useState<UndoWindow | null>(null);
   const [undoError, setUndoError] = useState("");
@@ -109,7 +111,7 @@ export default function LogForm({ view, onNewVisit, draft, setDraft, feedback }:
   // Phones often reload a background tab. Keep the visit until it is saved.
   useEffect(() => {
     keepDraft(started && !saved && status !== "done"
-      ? { date, start, end, counts, notes, photos: photosToAdd, saveKey: saveKey.current } : null);
+      ? { date, start, end, counts, notes, photos: photosToAdd, attempts: attempts.current, saveKey: saveKey.current } : null);
   }, [started, saved, status, date, start, end, counts, notes, photosToAdd]);
 
   useEffect(() => {
@@ -316,6 +318,7 @@ export default function LogForm({ view, onNewVisit, draft, setDraft, feedback }:
       } else if (photos.shared !== sentPhotos.current.shared || photos.files.length !== sentPhotos.current.files.length
         || photos.files.some((file, i) => file !== sentPhotos.current.files[i])) photosChanged.current = true;
       sentPhotos.current = photos;
+      attempts.current++;
       if (loc.kind === "later") {
         if (recall().location) {
           trackAction("location_remembered");
@@ -324,7 +327,7 @@ export default function LogForm({ view, onNewVisit, draft, setDraft, feedback }:
         } else setLoc({ kind: "off" }); // Another tab turned it off.
       }
       const entry = JSON.stringify({
-        saveKey: saveKey.current, photosChanged: photosChanged.current,
+        saveKey: saveKey.current, photosChanged: photosChanged.current, attempt: attempts.current,
         date, start, end, people, peopleWithDogs: withDogs, dogs, confirmed,
         name: contact.name, email, phone: contact.phone,
         location: place.kind === "on" ? place.loc : null,

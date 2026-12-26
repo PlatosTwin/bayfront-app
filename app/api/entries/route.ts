@@ -6,7 +6,7 @@ import { after } from "next/server";
 import { recordVisit, visitInfo } from "@/lib/traffic";
 import { createHash, randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
-import { db, type Query } from "@/lib/db";
+import { db, PHOTOS_FIXED, type Query } from "@/lib/db";
 import { forgetOldDetails, reserve } from "@/lib/limits";
 import { browserIdCookie, requestBrowserId } from "@/lib/browser-id";
 import { STORAGE_NOTICE } from "@/lib/notice";
@@ -19,13 +19,20 @@ type Rejection = "report_rejected" | "report_limit" | "upload_rejected" | "uploa
 
 const withBrowserId = (id: unknown) => typeof id === "string" ? { headers: { "set-cookie": browserIdCookie(id) } } : {};
 
-async function savedUndoWindow(q: Query, undoHash: string | null) {
-  const [existing] = await q(`select greatest(0, extract(epoch from undo_until - clock_timestamp()) * 1000)::int as remaining, browser_id,
+type Saved = { remaining: number; browser_id: string | null; photo_attempt: number; photos: { count: number; shared: boolean } };
+
+async function savedReport(q: Query, undoHash: string | null) {
+  const [existing] = await q(`select greatest(0, extract(epoch from undo_until - clock_timestamp()) * 1000)::int as remaining,
+      browser_id, photo_attempt,
       (select json_build_object('count', count(*)::int, 'shared', count(public_id) > 0) from entry_photos where entry_id = entries.id) as photos
     from entries where undo_hash = $1`, [undoHash]);
-  // The first response may have been lost with its cookie, so send the same ID again.
-  return existing ? Response.json({ ok: true, undoMs: existing.remaining, photos: existing.photos }, withBrowserId(existing.browser_id)) : null;
+  return existing as Saved | undefined;
 }
+
+// The first response may have been lost with its cookie, so send the same ID again. The first save may
+// also have kept photos that the page no longer has, so say which photos the report holds.
+const alreadySaved = ({ remaining, photos, browser_id }: Saved) =>
+  Response.json({ ok: true, undoMs: remaining, photos }, withBrowserId(browser_id));
 
 type Photo = { jpeg: Buffer; thumbnail: Buffer | null; publicId: string | null };
 
@@ -39,20 +46,25 @@ function photoRows(photos: Photo[], params: unknown[]) {
 
 // The first save may have worked although its answer never arrived. If the person chose photos again
 // since, give that report the latest ones. A report an organizer has handled stays as it is.
-async function replacePhotos(q: Query, undoHash: string | null, photos: Photo[]) {
-  const params: unknown[] = [undoHash, photos.length];
-  const [kept] = await q(`with kept as (
-      select id from entries where undo_hash = $1 and revision = 0 and not excluded and checked_at is null
-        and not exists (select 1 from entry_edits where entry_id = entries.id) for update
+async function replacePhotos(q: Query, undoHash: string | null, attempt: number, photos: Photo[]) {
+  // Claim the report first. An older attempt that arrives late then can't replace newer photos, and
+  // the second statement sees every photo that an attempt before this one saved.
+  const [claimed] = await q(`update entries set photo_attempt = $2
+    where undo_hash = $1 and photo_attempt <= $2 and revision = 0 and not excluded and checked_at is null
+      and not exists (select 1 from entry_edits where entry_id = entries.id) returning id`, [undoHash, attempt]);
+  if (!claimed) return false;
+  const params: unknown[] = [claimed.id, attempt, photos.length];
+  await q(`with kept as (
+      select id from entries where id = $1 and photo_attempt = $2 for update
     ), extra as (
-      delete from entry_photos using kept where entry_id = kept.id and position > $2::int
+      delete from entry_photos using kept where entry_id = kept.id and position > $3::int
     )${photos.length ? `, added as (
       insert into entry_photos (entry_id, position, jpeg, thumbnail, public_id)
       select kept.id, photo.* from kept cross join (values ${photoRows(photos, params)}) as photo
       on conflict (entry_id, position) do update
         set jpeg = excluded.jpeg, thumbnail = excluded.thumbnail, public_id = excluded.public_id
     )` : ""} select id from kept`, params);
-  return !!kept;
+  return true;
 }
 
 function int(v: unknown) {
@@ -145,15 +157,18 @@ export async function POST(req: Request) {
 
   // Set when the photos differ from those sent before with this key.
   const photosChanged = body.photosChanged === true;
+  // Counts the tries to save this visit, so the latest one wins. Older pages don't send it.
+  const attempt = int(body.attempt);
+  if (body.attempt !== undefined && !(attempt > 0 && attempt < PHOTOS_FIXED)) return bad("Invalid visit.");
   const { date, start, end } = body;
   if (!isDate(date)) return bad("Pick a date.");
   if (!isTime(start) || !isTime(end)) return bad("Enter a start and end time.");
   const check = visitCheck(date, start, end, new Date());
   if (check.error) {
     // A lost response can be retried after the visit crosses the cutoff.
-    const existing = check.error === VISIT_AGE_MESSAGE && undoHash ? await savedUndoWindow(await db(), undoHash) : null;
+    const existing = check.error === VISIT_AGE_MESSAGE && undoHash ? await savedReport(await db(), undoHash) : undefined;
     if (!existing) return bad(check.error);
-    if (!photosChanged) return existing;
+    if (!photosChanged) return alreadySaved(existing);
   }
   if (check.duration > LIMITS.confirmMinutes && body.confirmed !== true)
     return bad("Please confirm that your visit lasted more than 1 hour.");
@@ -200,8 +215,8 @@ export async function POST(req: Request) {
   const q = await db();
 
   // A retry after a lost response is already saved. It needs no new share of the limits.
-  const retried = undoHash && await savedUndoWindow(q, undoHash);
-  if (retried && !photosChanged) return retried;
+  const retried = undoHash && await savedReport(q, undoHash);
+  if (retried && !photosChanged) return alreadySaved(retried);
 
   if (!retried && ipHash && !await reserve(q, "report:" + ipHash, { max: LIMITS.perIpPerHour, seconds: 3600 }))
     return bad("Lots of reports from this device in the last hour. Try again later.", 429, "report_limit");
@@ -215,13 +230,21 @@ export async function POST(req: Request) {
   }
   const photoBytes = photos.reduce((sum, { jpeg, thumbnail }) => sum + jpeg.length + (thumbnail?.length ?? 0), 0);
   if (photoBytes && !await reserve(q, "photos", { max: LIMITS.photoBytesPerDay, seconds: 86_400 }, photoBytes))
-    return bad("We can’t store more photos today. Remove the photos to save your count.", 429, "photo_storage");
+    return bad(retried ? "Your count is already saved, but we can’t store more photos today."
+      : "We can’t store more photos today. Remove the photos to save your count.", 429, "photo_storage");
 
   async function answerRetry() {
-    if (photosChanged && !await replacePhotos(q, undoHash, photos) && await savedUndoWindow(q, undoHash))
-      return bad("Your count is already saved, but its photos can’t be changed now.", 409);
-    return await savedUndoWindow(q, undoHash) ??
-      Response.json({ error: "This count was undone. Please save again." }, { status: 409 });
+    let report = await savedReport(q, undoHash);
+    if (report && photosChanged && (photos.length || report.photos.count)) {
+      const replaced = await replacePhotos(q, undoHash, attempt || 1, photos);
+      report = await savedReport(q, undoHash);
+      // If a newer try won, the answer says what that one saved.
+      const newer = report && report.photo_attempt > (attempt || 1) && report.photo_attempt < PHOTOS_FIXED;
+      if (report && !replaced && !newer)
+        return bad("Your count is already saved, but its photos can’t be changed now.", 409);
+    }
+    return report ? alreadySaved(report)
+      : Response.json({ error: "This count was undone. Please save again." }, { status: 409 });
   }
   if (retried) return answerRetry();
 
@@ -231,12 +254,12 @@ export async function POST(req: Request) {
   const insert = `insert into entries
       (visit_date, start_time, end_time, people, people_with_dogs, dogs,
        name, email, phone, lat, lng, accuracy_m, distance_m, ip_hash, user_agent, flags, notes, site_visit_id,
-       undo_hash, undo_until, browser_id)
+       undo_hash, undo_until, browser_id, photo_attempt)
      values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,
-       case when $19::text is not null then clock_timestamp() + $20 * interval '1 millisecond' end, $21)
+       case when $19::text is not null then clock_timestamp() + $20 * interval '1 millisecond' end, $21, $22)
      on conflict (undo_hash) do nothing returning id`;
   const fields = [date, start, end, people, withDogs, dogs, name, email, phone,
-    lat, lng, accuracy, distance, ipHash, ua, flags, notes, visit?.id ?? null, undoHash, UNDO_MS, browserId];
+    lat, lng, accuracy, distance, ipHash, ua, flags, notes, visit?.id ?? null, undoHash, UNDO_MS, browserId, attempt || 0];
   let saved;
   if (!photos.length) {
     [saved] = await q(insert, fields);
