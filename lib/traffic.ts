@@ -107,16 +107,20 @@ export async function recordVisit(
 }
 
 // For erasing. Clearing the link on a report or message isn't enough, because its time would still
-// match one session. This also clears the session's times and device, and leaves only what the daily
-// totals count. The argument is SQL that selects one session ID or null. Add the result to a WITH list.
-export const stripVisit = (id: string) => `stripped as (
-    update site_visits set opened_at = null, started_at = null, saved_at = null, last_event_at = null,
-      os_version = null, device_vendor = null, device_model = null, browser = null, browser_version = null,
-      user_agent = null, country = null, region = null, city = null, details = null
-    where id = (${id}) returning id, opened_on
+// match one session. This replaces the session with one that has a new ID, no times and no device
+// details, and leaves only what the daily totals count. New action IDs matter too: the old ones show
+// when the session was. If its tab is still open, later activity starts a session of its own.
+// The argument is SQL that selects one session ID or null. Add the result to a WITH list.
+export const unlinkVisit = (id: string) => `visit as (
+    delete from site_visits where id = (${id})
+    returning id as old_id, gen_random_uuid() as new_id, opened_on, qr, started, reports, test, device, os
+  ), unlinked as (
+    insert into site_visits (id, opened_on, qr, started, reports, test, device, os)
+    select new_id, opened_on, qr, started, reports, test, device, os from visit
   ), untimed as (
-    update visit_actions set happened_at = opened_on::timestamp at time zone '${PARK.timeZone}'
-    from stripped where visit_id = stripped.id
+    insert into visit_actions (visit_id, action, happened_at)
+    select new_id, action, opened_on::timestamp at time zone '${PARK.timeZone}'
+    from visit join visit_actions on visit_id = old_id order by action
   )`;
 
 type Tap = { action: Action; ago: number };

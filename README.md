@@ -208,7 +208,7 @@ Open a report to use these actions. Each one asks for your name and a reason, an
 | Make photos private | Hides every photo on the report from the public. Organizers keep them. This can’t be undone. |
 | Erase contact details | Permanently removes the name, email, phone, location, scrambled IP address, browser ID, browser details and the link to the visitor’s site activity. It also removes old names, contact details and notes from **Edit history**. The counts, photos and current notes stay. If the notes name someone, edit them first. This also works on test reports, and on reports with no contact details but a link to a device. |
 
-**The site activity behind the report** loses its exact times, device model, browser and place, so its times can’t lead back to the report. Its day, device type, operating system and actions stay for the totals in Activity. Other reports sent in the same session keep their own details.
+**The site activity behind the report** loses its exact times, device model, browser and place, so its times can’t lead back to the report. Its day, device type, operating system and actions stay for the totals in Activity. Other reports sent in the same session keep their own details, but lose their link to it.
 
 **What erasing doesn’t reach:** feedback messages, alert emails already sent, copies you downloaded and database backups. If the visitor asked through Feedback, [erase their details from that message](#erase-details-from-a-message) too. **Edit history** still shows that an erasure happened, along with your name and reason, so keep personal details out of the reason.
 

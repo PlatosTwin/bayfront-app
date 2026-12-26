@@ -1,7 +1,7 @@
 import "server-only";
 import { COUNT_IS_HELD, ENTRY_IS_FINAL, type Query } from "./db";
 import { bad, editNote, type Result } from "./report-edit";
-import { stripVisit } from "./traffic";
+import { unlinkVisit } from "./traffic";
 import { isRecordId } from "./validate";
 
 // Each change updates the report and its audit record in one statement. It returns
@@ -34,7 +34,7 @@ const CHANGES: Record<string, string> = {
     ), history as (
       update entry_edits set changes = changes - array['name', 'email', 'phone', 'notes'] || '{"erased": true}'::jsonb
       where entry_id in (select id from saved) and changes ?| array['name', 'email', 'phone', 'notes']
-    ), ${stripVisit("select site_visit_id from entries where id in (select id from saved)")} ${record} '{"contact_erased": true}'::jsonb from saved returning entry_id`,
+    ), ${unlinkVisit("select site_visit_id from entries where id in (select id from saved)")} ${record} '{"contact_erased": true}'::jsonb from saved returning entry_id`,
 };
 
 export async function changeReportStatus(q: Query, body: Record<string, unknown>): Promise<Result> {

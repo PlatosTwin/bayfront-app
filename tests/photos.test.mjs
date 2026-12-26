@@ -2147,7 +2147,7 @@ test("a location sent when only organizers could see it stays out of public resu
 
 test("erasing a report or message also clears the times and device of its activity, but not the totals", async t => {
   const q = await globalThis.__bayfrontDb;
-  const [first, second, other] = [randomUUID(), randomUUID(), randomUUID()];
+  const [first, second, other] = [randomUUID(), randomUUID(), randomUUID()], unlinked = [];
   for (const id of [first, second, other]) {
     await q(`insert into site_visits (id, opened_on, qr, started, reports, test, device, os, opened_at, started_at, saved_at, last_event_at,
         os_version, device_vendor, device_model, browser, browser_version, user_agent, country, region, city, details)
@@ -2161,27 +2161,40 @@ test("erasing a report or message also clears the times and device of its activi
   t.after(async () => {
     await q("delete from entries where id = $1", [report]);
     await q("delete from feedback where id = $1", [message]);
-    await q("delete from site_visits where id = any($1::uuid[])", [[first, second, other]]);
+    await q("delete from site_visits where id = any($1::uuid[])", [[first, second, other, ...unlinked]]);
   });
-  const session = async id => (await q(`select site_visits.*, opened_on::text as opened_on, action,
+  const sessions = where => q(`select site_visits.*, opened_on::text as opened_on, action, visit_actions.id::int as action_id,
       to_char(happened_at at time zone 'America/Los_Angeles', 'YYYY-MM-DD HH24:MI:SS') as happened
-    from site_visits join visit_actions on visit_id = site_visits.id where site_visits.id = $1`, [id]))[0];
+    from site_visits join visit_actions on visit_id = site_visits.id where ${where}`);
+  const session = async id => (await sessions(`site_visits.id = '${id}'`))[0];
   const untouched = await session(other);
-  const { change, cookie } = await organizer("192.0.2.154");
+  const { get, change, cookie } = await organizer("192.0.2.154");
+  const totals = async () => { const { rows, actions } = await get("view=activity"); return { rows, actions }; };
+  const before = await totals();
+  assert.ok(before.rows.length && before.actions.length);
+  const eraseMessage = body => fetch(origin + "/api/admin", {
+    method: "PATCH", headers: { cookie, origin, "content-type": "application/json" },
+    body: JSON.stringify({ action: "erase_feedback", id: message, email: true, message: false, editor: "Sam", reason: "Sender asked", ...body }),
+  });
   // A refused request changes nothing.
   assert.equal((await change(report, "erase_contact", { revision: 7 })).status, 409);
-  assert.equal((await session(first)).device_model, "iPhone");
+  assert.equal((await eraseMessage({ reason: "" })).status, 400);
+  for (const id of [first, second]) assert.equal((await session(id)).device_model, "iPhone");
   assert.equal((await change(report, "erase_contact", { revision: 0 })).status, 200);
-  assert.equal((await fetch(origin + "/api/admin", {
-    method: "PATCH", headers: { cookie, origin, "content-type": "application/json" },
-    body: JSON.stringify({ action: "erase_feedback", id: message, email: true, message: false, editor: "Sam", reason: "Sender asked" }),
-  })).status, 200);
-  for (const id of [first, second]) {
-    const kept = Object.fromEntries(Object.entries(await session(id)).filter(([, value]) => value !== null));
-    assert.deepEqual(kept, { id, opened_on: date, qr: true, started: true, reports: 1, test: false, device: "phone", os: "iOS",
+  assert.equal((await eraseMessage({})).status, 200);
+  assert.deepEqual(await sessions(`site_visits.id in ('${first}', '${second}')`), []);
+  const kept = await sessions("opened_at is null and qr and reports = 1 and action = 'past_open'");
+  unlinked.push(...kept.map(row => row.id));
+  assert.equal(kept.length, 2);
+  for (const { id, action_id, ...row } of kept) {
+    // The database numbers actions in order, so an old number would show when they happened.
+    assert.ok(action_id > untouched.action_id, id);
+    assert.deepEqual(Object.fromEntries(Object.entries(row).filter(([, value]) => value !== null)), {
+      opened_on: date, qr: true, started: true, reports: 1, test: false, device: "phone", os: "iOS",
       action: "past_open", happened: date + " 00:00:00" });
   }
   assert.deepEqual(await session(other), untouched);
+  assert.deepEqual(await totals(), before);
 });
 
 eveningTest("erasing contact details clears old copies and stops an open editor from restoring them", async () => {
