@@ -749,6 +749,50 @@ describe("the app in a browser", { concurrency: 4 }, () => {
     }
   });
 
+  test("the browser ID arrives with a save, survives a reload and goes with Forget", async t => {
+    const { STORAGE_NOTICE } = await import("../lib/notice.ts");
+    const { browserIdCookie } = await import("../lib/browser-id.ts");
+    const { page, saves, save } = await open(t);
+    const ids = async () => (await page.context().cookies()).filter(cookie => cookie.name === "bayfront-browser").map(cookie => cookie.value);
+    await page.route("**/api/entries", route => {
+      saves.push(route.request().postDataJSON());
+      return route.fulfill({ status: 201, headers: { "set-cookie": browserIdCookie("11111111-1111-4111-8111-111111111111") }, json: { undoMs: 0 } });
+    });
+    const forget = page.getByRole("button", { name: "Forget saved contact details, location choice and browser ID" });
+    const contact = page.getByRole("button", { name: "Contact & location" });
+    await contact.click();
+    await page.getByText("This browser keeps these choices for your next visit, and a random ID once you save.").waitFor();
+    assert.equal(await forget.count(), 0);
+    assert.deepEqual(await ids(), []);
+    await count(page, 2);
+    await save.click();
+    await savedHeading(page).waitFor();
+    assert.equal(saves[0].storageNotice, STORAGE_NOTICE);
+    assert.equal((await ids()).length, 1);
+
+    // Someone who left no contact details can still clear the ID, by keyboard.
+    await page.reload();
+    await contact.click();
+    await forget.focus();
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/forget.png` });
+    await page.keyboard.press("Enter");
+    await page.getByText("Saved details and browser ID cleared.").waitFor();
+    assert.deepEqual(await ids(), []);
+    assert.equal(await forget.count(), 0);
+    await page.reload();
+    await contact.click();
+    assert.equal(await forget.count(), 0);
+  });
+
+  test("What we store says what a browser ID means and how long it lasts", async t => {
+    const { page } = await open(t);
+    await page.getByRole("button", { name: "What we store" }).click();
+    const note = (await page.getByRole("dialog", { name: "What we store" }).innerText()).replace(/\s+/g, " ");
+    for (const text of ["keep it with that report for two years", "stands for a browser profile, not a person or device",
+      "up to 400 more days", "Reports sent before this notice have no ID", "(IP) address for about a month"])
+      assert.ok(note.includes(text), text);
+  });
+
   test("the sign links only to this site", async t => {
     const { page } = await open(t);
     const poster = query => page.goto(`${origin}/poster${query}`);
@@ -1014,6 +1058,25 @@ describe("Admin on a desktop", () => {
     await page.getByRole("button", { name: `Edit report #${beside}` }).waitFor();
   });
 
+  test("Admin links reports from one browser profile without calling it proof", async t => {
+    const q = await globalThis.__bayfrontDb;
+    const ids = (await q(`insert into entries (visit_date, start_time, end_time, people, people_with_dogs, dogs, browser_id)
+      select (now() at time zone 'America/Los_Angeles')::date - 3, '09:00', '09:30', 100 + n, 1, 1, '22222222-2222-4222-8222-222222222222'
+      from generate_series(1, 7) as n returning id::text`)).map(row => row.id);
+    t.after(() => q("delete from entries where id = any($1::bigint[])", [ids]));
+    const { page } = await admin(t, `?report=${ids[0]}`);
+    const line = page.locator(".record-contact", { hasText: "Same browser profile as 6 other reports. This doesn’t prove the same person or device." });
+    await line.waitFor();
+    assert.equal(await line.getByRole("button").count(), 5);
+    await line.getByText("Showing the latest 5.").waitFor();
+    // A report with nothing else to erase still offers to erase its browser ID.
+    await page.getByRole("button", { name: "Erase contact details" }).waitFor();
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/admin.png` });
+    await line.getByRole("button", { name: `#${ids[6]}` }).focus();
+    await page.keyboard.press("Enter");
+    await page.getByRole("button", { name: `Edit report #${ids[6]}` }).waitFor();
+  });
+
   test("an organizer can approve, exclude and restore a report by keyboard", async t => {
     const q = await globalThis.__bayfrontDb;
     const [{ id }] = await q(`insert into entries (visit_date, start_time, end_time, people, people_with_dogs, dogs, flags)
@@ -1084,5 +1147,31 @@ describe("Admin on a desktop", () => {
     await page.getByText("dana@example.org").waitFor({ state: "detached" });
     assert.equal(await page.evaluate(() => document.activeElement.textContent), "Edit report");
     assert.equal(await page.getByRole("button", { name: "Erase contact details" }).count(), 0);
+  });
+});
+
+// Last, because the Admin tests above expect their own reports to be the first ones saved.
+describe("saving to the real server", () => {
+  test("the server's cookie works in a real browser, and another profile gets another ID", async t => {
+    const { STORAGE_NOTICE } = await import("../lib/notice.ts");
+    const profile = async () => {
+      const context = await browser.newContext();
+      t.after(() => context.close());
+      const page = await context.newPage();
+      await page.goto(origin);
+      return (start, end) => page.evaluate(async ([start, end, storageNotice]) => {
+        const date = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles" }).format(Date.now() - 24 * 3600_000);
+        const response = await fetch("/api/entries", { method: "POST", headers: { "content-type": "application/json" },
+          body: JSON.stringify({ date, start, end, people: 2, peopleWithDogs: 0, dogs: 0, notes: "##314## Profile check", storageNotice }) });
+        return [response.status, document.cookie];
+      }, [start, end, STORAGE_NOTICE]);
+    };
+    t.after(async () => (await globalThis.__bayfrontDb)("delete from entries where notes = '##314## Profile check'"));
+    const one = await profile(), two = await profile();
+    const [status, cookie] = await one("12:00", "12:30");
+    assert.equal(status, 201);
+    assert.match(cookie, /^bayfront-browser=[\da-f-]{36}$/);
+    assert.deepEqual(await one("13:00", "13:30"), [201, cookie]);
+    assert.notEqual((await two("12:00", "12:30"))[1], cookie);
   });
 });

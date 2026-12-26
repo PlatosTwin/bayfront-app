@@ -6,6 +6,12 @@ What changed on [Bayfront Park Count](https://bayfront-app.vercel.app), newest f
 
 All dates and times are Pacific. Times are within about a minute of when the change went live. A form already open in a browser could keep the old version until it was reloaded.
 
+## Waiting for release
+
+### Changes to the data
+
+- **New reports carry a random browser ID for two years.** It helps organizers spot repeat reports. Admin shows which reports came from the same browser profile, which doesn’t prove the same person or device. Reports sent before this change, or from a page opened before it, have no ID. The counts, public data and downloads don’t change. **What we store** explains it, and **Forget** clears the ID from a browser.
+
 ## December 25, 2026
 
 ### Changes to the data

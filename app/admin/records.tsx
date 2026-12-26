@@ -20,6 +20,7 @@ export type Report = {
   name: string | null; email: string | null; phone: string | null; notes: string | null;
   flags: string[]; quality_flagged: boolean; within_park: boolean | null; meters_outside: number | null; is_test: boolean;
   excluded: boolean; held: boolean; same_time: { id: string; dogs: number } | null;
+  has_browser_id: boolean; same_browser: { total: number; ids: string[] };
   revision: number; edits: ReportEdit[]; checked_by: string | null; checked_at: string | null;
 };
 export type Message = {
@@ -113,7 +114,7 @@ export function ReportCard({ report: r, feedback, matching = [], open, refresh }
     (message ? editButton.current : actions.current?.querySelector<HTMLElement>(`[data-change=${from}]`))?.focus();
   }
 
-  const canErase = hasContact || r.within_park !== null || r.edits.some(({ changes: c }) => c.name || c.email || c.phone);
+  const canErase = hasContact || r.within_park !== null || r.has_browser_id || r.edits.some(({ changes: c }) => c.name || c.email || c.phone);
   const statusChanges: StatusChange[] = r.is_test ? (canErase ? ["erase_contact"] : []) : [
     ...(r.held && !r.excluded ? ["approve_count" as const] : []),
     ...(r.shared > 0 ? ["hide_photos" as const] : []),
@@ -187,6 +188,13 @@ export function ReportCard({ report: r, feedback, matching = [], open, refresh }
           </button>}
         </p>}
         {r.checked_at && <p>Checked by {r.checked_by} · {parkTimestamp.format(new Date(r.checked_at))}</p>}
+        {r.same_browser.total > 0 && <p className="record-contact">
+          <span>Same browser profile as {plural(r.same_browser.total, "other report")}. This doesn’t prove the same person or device.</span>
+          {r.same_browser.ids.map(id => <button type="button" className="text-action" key={id} onClick={() => open("Report", id)}>
+            <span className="sr-only">report </span>#{id}
+          </button>)}
+          {r.same_browser.total > r.same_browser.ids.length && <span>Showing the latest {r.same_browser.ids.length}.</span>}
+        </p>}
         {matching.length > 0 && <p className="record-contact">
           <span>Same date, times and counts as</span>
           {matching.map(id => <button type="button" className="text-action" key={id} onClick={() => open("Report", id)}>

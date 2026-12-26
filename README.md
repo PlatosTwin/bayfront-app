@@ -57,9 +57,11 @@ Turning on **Make photo public** or **Make photos public** shares every photo on
 
 The CSV field `within_park` is `true` for a point inside or on the mapped boundary of Bayfront Park, `false` for a point outside, and blank without a location. The database checks the attached point against a [saved copy](lib/bayfront-park.json) of [Marin County’s park map](https://gis.marinpublic.com/arcgis/rest/services/MarinMap2/Open_Data_Download/MapServer/38). The county maps the park in two pieces, Bayfront Park and Dog Park, and both count. Hauke Park and the Mill Valley–Sausalito Path beside the park don’t. GPS can be imprecise, and volunteers can report a visit after leaving. Admin uses the same check for its **Inside park** and **Outside park** labels.
 
-**Your device remembers your contact details.** After you save a visit, the browser keeps your name, email, and phone number for the next one. It keeps your choice to share location as soon as you make it, but never the location itself. If you shared last time, the form says so and requests a fresh location when you save. Opening the page or filling in the form never asks for access. If no location arrives within 15 seconds, the count saves without one and the confirmation says so. Tap **Forget** under **Contact & location** to clear all of this.
+**Your device remembers your contact details.** After you save a visit, the browser keeps your name, email, and phone number for the next one. It keeps your choice to share location as soon as you make it, but never the location itself. If you shared last time, the form says so and requests a fresh location when you save. Opening the page or filling in the form never asks for access. If no location arrives within 15 seconds, the count saves without one and the confirmation says so. Tap **Forget** under **Contact & location** to clear all of this, along with the browser ID below.
 
-**What we store**, below the form on every tab, tells visitors what the site keeps, who can see it and how to ask for their details to be erased. Update [it](app/what-we-store.tsx) whenever stored data changes.
+**Each saved report carries a random browser ID for two years.** It helps organizers spot repeat reports over many months. The server creates the ID when a browser first saves a report. Looking at the site doesn’t create one. The ID stands for a browser profile, not a person or device. It still links every report saved from that profile, so a name on one can point to the others. See [how it expires and what it can’t show](#browser-ids).
+
+**What we store**, below the form on every tab, tells visitors what the site keeps, who can see it and how to ask for their details to be erased. Update [it](app/what-we-store.tsx) whenever stored data changes. If the change stores something new or keeps it longer, raise the version in [`lib/notice.ts`](lib/notice.ts) and apply it only to reports sent under the new notice.
 
 **An unfinished visit stays in its browser tab.** The date, times, counts and notes are kept there until you save, choose **Start over** or close the tab. Some browsers bring them back when they reopen a closed tab. The tab also remembers how far you scrolled in each section, so Back and a reload return to the same place.
 
@@ -135,7 +137,7 @@ Open a report to use these actions. Each asks for your name and a reason, and ap
 | Exclude from public results | Removes a false report and its photos from Past Days, coverage, highest counts, observation summaries and public downloads. The report stays in Admin. Choose **Restore to public results** to undo it. |
 | Approve large count | Adds a count over 150 people or dogs to the highest counts. Until then, the report is public but marked **Awaiting review**. |
 | Make photos private | Removes every photo on the report from public view. Organizers keep them. This can't be undone. |
-| Erase contact details | Permanently removes the name, email, phone, location, IP hash, browser details and the link to the visitor's site activity. It also removes old names, contact details and notes from **Edit history**. The counts, photos and current notes stay. Edit the notes first if they name someone. This also works on test reports. |
+| Erase contact details | Permanently removes the name, email, phone, location, IP hash, browser ID, browser details and the link to the visitor's site activity. It also removes old names, contact details and notes from **Edit history**. The counts, photos and current notes stay. Edit the notes first if they name someone. This also works on test reports. |
 
 Erasing doesn't change feedback messages, alert emails already sent, copies you downloaded or database backups. **Edit history** records only that an erasure happened, so keep personal details out of the reason.
 
@@ -284,6 +286,28 @@ A `possible_typo` flag is a reason to look, not proof of a mistake. It leaves th
 Before a visit is saved, the form asks visitors to confirm more than six dogs for each person with dogs. A confirmed count still gets the flag. The form never compares a visit with other reports, because that would reveal a hidden count.
 
 Reports store a salted IP hash and the browser's user-agent string. The app clears IP hashes older than 30 days when the next visit is saved. Each IP address can submit 20 visits and 10 feedback messages and start 60 activity sessions per hour. The hour starts with the first one, and undone visits still count. The [limits](lib/limits.ts) table keeps a salted IP hash for about a day.
+
+### Browser IDs
+
+A browser ID is a random value in a cookie named `bayfront-browser`, with a copy in the report’s `browser_id` column. The two copies expire separately.
+
+| Copy | When it ends |
+| --- | --- |
+| On a report | Two calendar years after that report was saved, to the minute. A report saved at 3 PM on March 5, 2027 loses its ID at 3 PM on March 5, 2029. The visit date and later saves don’t change this. |
+| In the browser | 400 days after the last save, the longest Chrome allows. Each save starts the 400 days again and keeps the same ID. **Forget** or clearing cookies ends it at once. |
+
+- From that moment, Admin ignores the report’s ID. The app erases it the next time anyone saves a report or opens the site in a new tab. The report and its counts stay.
+- Two reports can be matched until the older one is two years old. Someone who keeps saving keeps the same ID for longer than two years, but the database never matches reports more than two years apart.
+- **Forget** doesn’t change reports already sent. They keep the old ID until it expires or an organizer uses **Erase contact details**. The next save creates a new ID.
+- **Undo** removes the report and its copy. The browser keeps its cookie.
+- Reports saved before the notice about browser IDs have none. Neither do reports from a page that was opened before then. Feedback never gets one.
+- Database backups can hold an erased ID for a short time longer.
+
+Admin shows **Same browser profile as** with links to the latest five reports. It never shows the ID, and the ID is not in any export or public result.
+
+**A match doesn’t prove the same person or device.** Several people can share a profile. **No match proves nothing.** The same person gets a different ID in another browser, profile or device, in a private window, in the home screen app on an iPhone, or after clearing cookies. A browser that blocks cookies gets a new ID with every report. Someone trying to hide repeats can do any of these.
+
+### Photo storage
 
 Photos share the database with the counts, so they have daily limits. New photos can use 25 MB a day across all visitors. After that, the form asks people to remove photos and save the count alone. Photo views can read 150 MB a day from the database, not counting repeat views that Vercel serves. After that, photos stop loading until the next day and counts keep working. The server also keeps each photo within 380 KB. Change these numbers in [`LIMITS`](lib/park.ts).
 

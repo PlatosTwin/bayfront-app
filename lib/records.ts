@@ -1,5 +1,5 @@
 import "server-only";
-import { COUNT_IS_HELD, FINAL_ENTRIES, IS_TEST_VISIT, POSSIBLE_TYPO, REVIEW_FLAGS, SAME_TIME_DOGS, WITHIN_PARK, type Query } from "./db";
+import { COUNT_IS_HELD, FINAL_ENTRIES, IS_TEST_VISIT, POSSIBLE_TYPO, REVIEW_FLAGS, SAME_BROWSER, SAME_TIME_DOGS, WITHIN_PARK, type Query } from "./db";
 import { metersToBoundary } from "./boundary";
 import { INBOX_CATEGORIES, TEST_VISIT_MARKER } from "./park";
 import { parseRef } from "./record-ref";
@@ -99,6 +99,7 @@ export async function readReports(q: Query, { where, values }: Filter, order: st
   const n = values.length;
   const rows = await q(`select id::text, created_at, visit_date::text, start_time, end_time, people,
     people_with_dogs, dogs, notes, name, email, phone, ${REVIEW_FLAGS} as flags, ${SAME_TIME_DOGS} as same_time, quality_flagged,
+    browser_id is not null as has_browser_id, ${SAME_BROWSER} as same_browser,
     ${WITHIN_PARK} as within_park, lat, lng, excluded,
     (${COUNT_IS_HELD} and not (${IS_TEST_VISIT})) as held,
     (select count(*)::int from entry_photos where entry_id = entries.id) as photos,

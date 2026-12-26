@@ -1,5 +1,5 @@
 import "server-only";
-import type { Query } from "./db";
+import { BROWSER_ID_LASTS, type Query } from "./db";
 
 type Limit = { max: number; seconds: number };
 
@@ -35,4 +35,9 @@ export async function tally(q: Query, key: string, seconds: number) {
 export async function forgetOldAddresses(q: Query) {
   for (const table of ["entries", "feedback"])
     await q(`update ${table} set ip_hash = null where ip_hash is not null and created_at < now() - interval '30 days'`);
+}
+
+// Each report loses its browser ID two years after it was saved. The report stays.
+export async function forgetOldBrowserIds(q: Query) {
+  await q(`update entries set browser_id = null where browser_id is not null and created_at <= now() - ${BROWSER_ID_LASTS}`);
 }

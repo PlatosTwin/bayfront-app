@@ -46,6 +46,16 @@ export const SAME_TIME_DOGS = `(select json_build_object('id', other.id::text, '
 export const POSSIBLE_TYPO = `(entries.dogs > ${LIMITS.dogsPerPerson} * entries.people_with_dogs
   or exists (select 1 from entries as other where ${missedDogs("entries", "other")}))`;
 
+// A browser ID counts for two years from the moment its report was saved. Reads check this too,
+// so an expired ID is never used, even before forgetOldBrowserIds clears it.
+export const BROWSER_ID_LASTS = "interval '2 years'";
+// Other reports saved from the same browser profile: how many, and the latest five.
+export const SAME_BROWSER = `(select json_build_object('total', count(*)::int,
+    'ids', coalesce((array_agg(other.id::text order by other.id desc))[1:5], '{}'))
+  from entries as other where other.browser_id = entries.browser_id and other.id <> entries.id
+    and least(entries.created_at, other.created_at) > now() - ${BROWSER_ID_LASTS}
+    and (other.undo_until is null or other.undo_until <= now()))`;
+
 // The time and count flags are saved with a report. Work out the other two when it is read.
 // The location flag then always agrees with within_park, for older reports too, and a
 // later report can show that an earlier one may have missed its dogs.
@@ -105,6 +115,8 @@ const SCHEMA = [
   // An organizer looked at this report, so it leaves the review queue until an edit.
   `alter table entries add column if not exists checked_by text,
       add column if not exists checked_at timestamptz`,
+  // One browser profile, not a person or device. Only for reports sent under the notice about it.
+  `alter table entries add column if not exists browser_id uuid`,
   `create table if not exists entry_edits (
     id bigserial primary key,
     entry_id bigint not null references entries(id) on delete cascade,
