@@ -100,8 +100,8 @@ export function FeedbackDialog({ dialog, report, onClose }: {
           <span className="sr-only" role="status">{sending ? "Sending…" : ""}</span>
           <fieldset className="stack" disabled={sending}>
             {report && <p className="hint">{report.label}</p>}
-            <p className="hint">{report ? "Only the organizers can read your request. Sending a request doesn’t change the report."
-              : "Only the organizers can read your message."}</p>
+            <p className="hint">{report ? "On this site, only organizers can read your request. Sending a request doesn’t change the report."
+              : "On this site, only organizers can read your message."}</p>
             {!report && <fieldset className="feedback-types" aria-label="Message type">
               {FEEDBACK_TYPES.map((type, i) => (
                 <label key={type}>

@@ -1130,6 +1130,19 @@ describe("the app in a browser", { concurrency: 4 }, () => {
       assert.ok(note.includes(text), text);
   });
 
+  test("the feedback forms limit their privacy promise to this site", async t => {
+    const { page } = await open(t, { view: "#past" });
+    await page.getByRole("button", { name: "Flag", exact: true }).click();
+    const review = page.getByRole("dialog", { name: "Ask organizers to check a report" });
+    await review.waitFor();
+    assert.match(await review.innerText(), /On this site, only organizers can read your request\./);
+    await page.getByRole("button", { name: "Close review request" }).click();
+    await page.locator(".feedback-open").click();
+    const feedback = page.getByRole("dialog", { name: "Share feedback" });
+    await feedback.waitFor();
+    assert.match(await feedback.innerText(), /On this site, only organizers can read your message\./);
+  });
+
   test("the chart guide keeps a space after the count limit", async t => {
     const { page } = await open(t, { view: "#past" });
     await page.getByText("How to interpret these counts").click();
