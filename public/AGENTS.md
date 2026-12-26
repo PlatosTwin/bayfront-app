@@ -45,7 +45,7 @@ The CSV uses UTF-8, a header row and commas between fields.
 | `people_with_dogs` | Subset of people accompanied by dogs |
 | `dogs` | Dogs observed |
 | `counts_hidden` | True while the three counts are withheld |
-| `has_location` | True if the volunteer attached a location |
+| `has_location` | True if the volunteer attached a location. Always false for reports sent before December 23, 2026 at 11:30 AM Pacific time, when the form said only organizers could see it |
 | `public_photo_count` | Number of photos shared publicly |
 | `within_park` | True inside or on the park boundary, false outside, blank without a location |
 | `quality_flagged` | True when an organizer flags a report for questionable data quality |
@@ -72,6 +72,8 @@ report from all public data. CSV and ZIP downloads can be a minute old.
   adding reports can count the same people and dogs more than once.
 - The boundary check uses the device location at the time of sharing and
   [Marin County’s park map](https://gis.marinpublic.com/arcgis/rest/services/MarinMap2/Open_Data_Download/MapServer/38),
-  including the dog park. Files downloaded before December 26, 2026 left out
-  the dog park. GPS can be imprecise and volunteers can report after leaving the park.
+  including the dog park. Files downloaded before December 25, 2026 at 3:41 PM
+  Pacific time left out the dog park. GPS can be imprecise and volunteers can report after leaving the park.
+- `has_location`, `hasLocation` and `within_park` say nothing about a location
+  on reports sent before December 23, 2026 at 11:30 AM Pacific time.
 - Public data excludes test reports, coordinates, contact details, and notes.

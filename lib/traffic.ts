@@ -4,7 +4,7 @@ import { ACTION_BATCH, isAction, type Action, type ActionRow } from "./actions";
 import type { Query } from "./db";
 import { ACTIVITY_DAYS } from "./limits";
 import { platform } from "./monitor";
-import { addDays, parkToday } from "./park";
+import { addDays, PARK, parkToday } from "./park";
 import { isUuid } from "./validate";
 
 type Visit = { id: string; qr: boolean };
@@ -105,6 +105,23 @@ export async function recordVisit(
     clean(agent, 500), place(request, "country"), place(request, "country-region"), place(request, "city"),
     details && JSON.stringify(details)]);
 }
+
+// For erasing. Clearing the link on a report or message isn't enough, because its time would still
+// match one session. This replaces the session with one that has a new ID, no times and no device
+// details, and leaves only what the daily totals count. Its actions are numbered from 1, because
+// IDs from the shared sequence show when they were added. If its tab is still open, later activity starts a session of its own.
+// The argument is SQL that selects one session ID or null. Add the result to a WITH list.
+export const unlinkVisit = (id: string) => `visit as (
+    delete from site_visits where id = (${id})
+    returning id as old_id, gen_random_uuid() as new_id, opened_on, qr, started, reports, test, device, os
+  ), unlinked as (
+    insert into site_visits (id, opened_on, qr, started, reports, test, device, os)
+    select new_id, opened_on, qr, started, reports, test, device, os from visit
+  ), untimed as (
+    insert into visit_actions (id, visit_id, action, happened_at)
+    select row_number() over (order by action), new_id, action, opened_on::timestamp at time zone '${PARK.timeZone}'
+    from visit join visit_actions on visit_id = old_id
+  )`;
 
 type Tap = { action: Action; ago: number };
 

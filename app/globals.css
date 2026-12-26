@@ -745,6 +745,7 @@ summary::-webkit-details-marker { display: none; }
   gap: 9px;
   text-decoration: none;
   color: var(--green);
+  background: transparent;
   font-weight: 630;
 }
 .primary {
@@ -845,7 +846,7 @@ summary::-webkit-details-marker { display: none; }
 .message .receipt { color: var(--green); font-weight: 620; }
 .message.visit-receipt:has(.receipt-impact) { padding-block: 20px 12px; grid-template-columns: minmax(0, 1fr); }
 .visit-receipt .receipt-impact + .primary { width: 100%; margin-top: 4px; }
-.visit-receipt > button.btn:not(.primary) { background: transparent; flex-wrap: wrap; }
+.visit-receipt > button.btn:not(.primary) { flex-wrap: wrap; }
 .receipt-feedback {
   justify-self: stretch;
   margin-top: 8px;

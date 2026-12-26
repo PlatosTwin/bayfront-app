@@ -1,6 +1,7 @@
 import "server-only";
 import type { Query } from "./db";
 import { bad, editNote, type Result } from "./report-edit";
+import { unlinkVisit } from "./traffic";
 import { isRecordId } from "./validate";
 
 // Clears the email address, the message or both, and always what ties them to a device.
@@ -15,7 +16,7 @@ export async function eraseFeedback(q: Query, body: Record<string, unknown>): Pr
   const [found] = await q("select ip_hash is not null or site_visit_id is not null as device from feedback where id = $1", [id]);
   if (!found) return bad("Message not found.", 404);
   if (!email && !message && !found.device) return bad("Choose what to erase.");
-  const [saved] = await q(`update feedback set
+  const [saved] = await q(`with saved as (update feedback set
       email = case when $2::boolean then null else email end,
       message = case when $3::boolean then '' else message end,
       ip_hash = null, site_visit_id = null,
@@ -25,6 +26,7 @@ export async function eraseFeedback(q: Query, body: Record<string, unknown>): Pr
           case when $3 and message <> '' then 'message' end,
           case when ip_hash is not null or site_visit_id is not null then 'device' end], null))))
     where id = $1 and ($2 and email is not null or $3 and message <> '' or ip_hash is not null or site_visit_id is not null)
-    returning id`, [id, email, message, note.editor, note.reason]);
+    returning id
+    ), ${unlinkVisit("select site_visit_id from feedback where id in (select id from saved)")} select id from saved`, [id, email, message, note.editor, note.reason]);
   return saved ? { status: 200 } : bad("Someone else already erased this.", 409);
 }
