@@ -756,6 +756,16 @@ describe("the app in a browser", { concurrency: 4 }, () => {
     }
   });
 
+  test("What we store says that looking at the site is recorded, and where feedback goes", async t => {
+    const { page } = await open(t);
+    await page.getByRole("button", { name: "What we store" }).click();
+    const note = (await page.getByRole("dialog", { name: "What we store" }).innerText()).replace(/\s+/g, " ");
+    for (const text of ["We record your activity even if you only look around", "We delete it after two years",
+      "(IP) address for about a day", "link it to that activity for two years", "with it for about a month",
+      "email feedback to an organizer through Resend", "keeps an unfinished visit and its notes"])
+      assert.ok(note.includes(text), text);
+  });
+
   test("the sign links only to this site", async t => {
     const { page } = await open(t);
     const poster = query => page.goto(`${origin}/poster${query}`);
