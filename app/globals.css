@@ -1577,7 +1577,6 @@ summary::-webkit-details-marker { display: none; }
 /* A photo that is already here needs no label. Show it only after a real wait. */
 .photo-loading { animation: photo-loading .2s step-end; }
 @keyframes photo-loading { from { visibility: hidden; } }
-body:has(.photo-viewer[open]) { overflow: hidden; }
 .photo-viewer button {
   display: grid;
   place-items: center;
@@ -1653,9 +1652,12 @@ body:has(.photo-viewer[open]) { overflow: hidden; }
 .foot .github-link:hover, :root:not([data-pointer]) .foot .github-link:focus-visible { color: var(--green); }
 .foot .build-version { margin: 0 0 10px 9px; font-size: var(--text-11); }
 .feedback-open { gap: 6px; background: transparent; }
+/* Only .dialog-scroll moves. Its scroll bar stops short of the rounded corners. */
 .feedback {
+  --edge-space: clamp(16px, 4.5vw, 22px);
   width: min(440px, 100% - 28px);
-  padding: clamp(16px, 4.5vw, 22px);
+  padding: var(--edge-space) var(--edge-space) 14px;
+  overflow: hidden;
   border: 0;
   box-shadow: 0 12px 50px #091e1833;
   max-height: calc(min(100%, 100dvh) - 36px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
@@ -1663,7 +1665,25 @@ body:has(.photo-viewer[open]) { overflow: hidden; }
   font-size: var(--text-16);
 }
 .feedback::backdrop { background: #091e18a8; }
-body:has(.feedback[open]) { overflow: hidden; }
+.feedback[open] { display: flex; flex-direction: column; }
+.dialog-scroll {
+  position: relative;
+  min-height: 0;
+  margin-inline: calc(-1 * var(--edge-space));
+  padding: 6px var(--edge-space) 8px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  /* A line at the top or bottom edge while there is more to see that way. White covers it at the ends. */
+  --cover: linear-gradient(var(--card), var(--card));
+  --rule: linear-gradient(var(--line), var(--line));
+  background: var(--cover) top / 100% 2px no-repeat local, var(--cover) bottom / 100% 2px no-repeat local,
+    var(--rule) top / 100% 1px no-repeat, var(--rule) bottom / 100% 1px no-repeat;
+}
+/* The keyboard can cover the end of a form. Let the browser move the rest of the form into view. */
+.dialog-scroll:has(textarea:focus, input:not([type=radio]):focus) { overscroll-behavior: auto; }
+:root:not([data-pointer]) .dialog-scroll:focus-visible { outline-offset: -3px; }
+/* See lib/dialog-scroll.ts for touches outside the scrolling part. */
+body:has(dialog[open]) { overflow: hidden; }
 .visit-warnings { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
 .visit-warnings li {
   display: grid;
@@ -1685,7 +1705,7 @@ body:has(.feedback[open]) { overflow: hidden; }
   --tint: transparent;
 }
 .visit-warnings li > div { display: grid; gap: 4px; }
-.feedback-heading { justify-content: space-between; margin: -6px -6px 4px 0; }
+.feedback-heading { flex: none; justify-content: space-between; margin: -6px -6px 0 0; }
 .feedback-heading button {
   display: grid;
   place-items: center;

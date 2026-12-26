@@ -1002,6 +1002,82 @@ describe("the app in a browser", { concurrency: 4 }, () => {
     }
   });
 
+  test("dragging in a pop-up never moves the page behind it", async t => {
+    for (const [name, size] of [["What we store", phone], ["Feedback", phone], ["Feedback", { width: 390, height: 360 }],
+      ["photo", phone], ["Check your visit", phone]]) {
+      const { page, dialog, save } = await open(t, { size });
+      const label = `${name} at ${size.height}px`;
+      // iPhones can scroll a page whose overflow is hidden. Imitate that here.
+      await page.addStyleTag({ content: "body { overflow: visible !important; }" });
+      if (name === "photo") {
+        await page.locator("input[type=file]").last().setInputFiles("public/icon-192.png");
+        await page.getByRole("button", { name: /^View photo/ }).tap();
+      } else if (name === "Check your visit") {
+        await count(page, 1);
+        await save.tap();
+        await dialog.waitFor();
+      } else await page.getByRole("button", { name, exact: true }).tap();
+      const popup = page.locator("dialog[open]");
+      await popup.waitFor();
+      const start = await page.evaluate(() => {
+        window.scrollTo(0, 150);
+        window.places = [];
+        window.addEventListener("scroll", () => window.places.push(window.scrollY));
+        return window.scrollY;
+      });
+      assert.ok(start > 100, `${label}: the page should have room to scroll both ways`);
+      await page.waitForTimeout(100);
+      await page.evaluate(() => { window.places = []; });
+      const touch = await page.context().newCDPSession(page);
+      const drag = async (x, y, distance) => {
+        const send = (type, touchPoints) => touch.send("Input.dispatchTouchEvent", { type, touchPoints });
+        await send("touchStart", [{ x, y }]);
+        for (let i = 1; i <= 5; i++) await send("touchMove", [{ x, y: y + distance * i / 5 }]);
+        await send("touchEnd", []);
+        await page.waitForTimeout(60);
+      };
+      const box = await popup.boundingBox();
+      const middle = box.y + box.height / 2;
+      // Up at the top, down, again during the momentum, the heading and the backdrop.
+      for (const [x, y, distance] of [[195, middle, 150], [195, middle, -150], [195, middle, -150], [195, middle, -150],
+        [195, middle, 150], [195, middle, 150], [195, middle, 150], [100, box.y + 25, 200], [100, box.y + 25, -60],
+        [5, middle, 150], [5, middle, -150]]) await drag(x, y, distance);
+      await page.waitForTimeout(200);
+      assert.deepEqual(await page.evaluate(() => window.places), [], `${label}: the page moved`);
+      await page.keyboard.press("Escape");
+      await popup.waitFor({ state: "detached" });
+      await drag(195, size.height / 2, 100);
+      await page.waitForFunction(from => window.scrollY < from, start);
+    }
+  });
+
+  test("a long pop-up keeps its heading in place and its scroll bar clear of the corners", async t => {
+    for (const [size, textSize] of [[phone, 17], [{ width: 320, height: 640 }, 53], [{ width: 1280, height: 800 }, 17]]) {
+      const { page } = await open(t, { size, textSize });
+      await page.getByRole("button", { name: "What we store" }).click();
+      const dialog = page.getByRole("dialog", { name: "What we store" });
+      await dialog.waitFor();
+      // The arrow keys and Page Down work without pressing Tab first.
+      await page.keyboard.press("End");
+      const places = await dialog.evaluate(async element => {
+        const scroller = [...element.querySelectorAll("*")].find(e =>
+          e.scrollHeight > e.clientHeight + 1 && getComputedStyle(e).overflowY === "auto");
+        if (!scroller) return null;
+        while (scroller.scrollTop + scroller.clientHeight < scroller.scrollHeight - 1) await new Promise(requestAnimationFrame);
+        const card = element.getBoundingClientRect(), text = scroller.getBoundingClientRect();
+        const close = element.querySelector("button").getBoundingClientRect();
+        return { top: text.top - card.top, bottom: card.bottom - text.bottom, side: card.right - text.right,
+          close: close.top - card.top, last: card.bottom - scroller.lastElementChild.getBoundingClientRect().bottom };
+      });
+      const name = `${size.width}px at ${textSize}pt`;
+      assert.ok(places, `${name}: only the text should scroll`);
+      assert.ok(places.top >= 14 && places.bottom >= 12, `${name}: the bar reaches a corner`);
+      assert.ok(Math.abs(places.side) <= 1, `${name}: the bar should sit at the card's edge`);
+      assert.ok(places.close >= 0 && places.close < 30, `${name}: the close button moved`);
+      assert.ok(places.last >= 0, `${name}: the last line is cut off`);
+    }
+  });
+
   test("the browser ID arrives with a save, survives a reload and goes with Forget", async t => {
     const { STORAGE_NOTICE } = await import("../lib/notice.ts");
     const { browserIdCookie } = await import("../lib/browser-id.ts");

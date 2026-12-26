@@ -89,14 +89,14 @@ export function FeedbackDialog({ dialog, report, onClose }: {
         </button>
       </div>
       {status === "sent" ? (
-        <div className="stack">
+        <div className="stack dialog-scroll">
           <p tabIndex={-1} ref={confirmation}>
             {report ? "Thanks! Your review request went to the organizers." : "Thanks! Your message went to the organizers."}
           </p>
           <button type="button" className="btn primary" onClick={() => dialog.current?.close()}>Done</button>
         </div>
       ) : (
-        <form onSubmit={submit}>
+        <form className="dialog-scroll" onSubmit={submit}>
           <span className="sr-only" role="status">{sending ? "Sending…" : ""}</span>
           <fieldset className="stack" disabled={sending}>
             {report && <p className="hint">{report.label}</p>}
