@@ -304,15 +304,16 @@ export default function LogForm({ view, onNewVisit, draft, setDraft, feedback }:
     locationRequest.current?.abort();
     if (loc.kind === "asking") setLoc({ kind: "off" });
     let place = loc;
-    if (loc.kind === "later") {
-      if (recall().location) {
-        trackAction("location_remembered");
-        // Save without a location if this fails. The receipt says so.
-        place = await new Promise<LocationResult>(resolve => requestLocation(resolve));
-      } else setLoc({ kind: "off" }); // Another tab turned it off.
-    }
     try {
+      // Set the key before the first wait, so the draft kept in this tab has it too.
       saveKey.current ??= crypto.randomUUID();
+      if (loc.kind === "later") {
+        if (recall().location) {
+          trackAction("location_remembered");
+          // Save without a location if this fails. The receipt says so.
+          place = await new Promise<LocationResult>(resolve => requestLocation(resolve));
+        } else setLoc({ kind: "off" }); // Another tab turned it off.
+      }
       const entry = JSON.stringify({
         saveKey: saveKey.current,
         date, start, end, people, peopleWithDogs: withDogs, dogs, confirmed,

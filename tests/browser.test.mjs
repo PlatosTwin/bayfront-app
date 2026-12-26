@@ -292,6 +292,34 @@ describe("the app in a browser", { concurrency: 4 }, () => {
     });
   }
 
+  test("a save interrupted by a reload or a lost connection can't add the visit twice", async t => {
+    const { page, saves, save } = await open(t, { location: "allow", shared: true });
+    const keys = [];
+    let interrupt = "reload";
+    await page.route("**/api/entries", route => {
+      keys.push(route.request().postDataJSON().saveKey);
+      if (interrupt === "reload") return; // The answer never arrives.
+      return interrupt === "offline" ? route.abort() : route.fallback();
+    });
+    await count(page, 7);
+    const sent = page.waitForRequest("**/api/entries");
+    await save.click();
+    await sent;
+    await page.reload();
+    await page.getByText("We kept your unfinished count.").waitFor();
+    assert.equal(await page.locator("#people").inputValue(), "7");
+
+    interrupt = "offline";
+    await save.click();
+    await page.getByText("We couldn’t confirm the save.").waitFor();
+    interrupt = null;
+    await save.click();
+    await savedHeading(page).waitFor();
+    assert.equal(saves.length, 1);
+    assert.equal(keys.length, 3);
+    assert.deepEqual(new Set(keys), new Set([saves[0].saveKey]));
+  });
+
   test("turning location off before saving sends no location", async t => {
     const { page, saves, save } = await open(t, { location: "allow", shared: true });
     await page.getByRole("button", { name: "Contact & location" }).click();
