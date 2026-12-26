@@ -391,7 +391,8 @@ function DayCard({ day, today, metric, selected, openReview }: {
                       id: entry.reportId, label: `${shortDate(day.date)} · ${timeRange}`,
                     })}>Flag</ReportHint>
                 </div>
-                <VisitConditions entry={entry} tipId={`mars-tip-${entry.reportId}`} />
+                <VisitConditions entry={entry} visit={{ date: day.date, start: entry.start, end: entry.end }}
+                  tipId={`mars-tip-${entry.reportId}`} />
                 {!!entry.photos?.length && <PhotoGrid photos={entry.photos}
                   context={`${shortDate(day.date)}, ${timeRange}`}
                   onOpen={() => trackAction("shared_photo_open")} />}
