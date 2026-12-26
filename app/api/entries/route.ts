@@ -20,10 +20,39 @@ type Rejection = "report_rejected" | "report_limit" | "upload_rejected" | "uploa
 const withBrowserId = (id: unknown) => typeof id === "string" ? { headers: { "set-cookie": browserIdCookie(id) } } : {};
 
 async function savedUndoWindow(q: Query, undoHash: string | null) {
-  const [existing] = await q(`select greatest(0, extract(epoch from undo_until - clock_timestamp()) * 1000)::int as remaining, browser_id
+  const [existing] = await q(`select greatest(0, extract(epoch from undo_until - clock_timestamp()) * 1000)::int as remaining, browser_id,
+      (select json_build_object('count', count(*)::int, 'shared', count(public_id) > 0) from entry_photos where entry_id = entries.id) as photos
     from entries where undo_hash = $1`, [undoHash]);
   // The first response may have been lost with its cookie, so send the same ID again.
-  return existing ? Response.json({ ok: true, undoMs: existing.remaining }, withBrowserId(existing.browser_id)) : null;
+  return existing ? Response.json({ ok: true, undoMs: existing.remaining, photos: existing.photos }, withBrowserId(existing.browser_id)) : null;
+}
+
+type Photo = { jpeg: Buffer; thumbnail: Buffer | null; publicId: string | null };
+
+// Adds the photos to the query's values and returns a list of rows for them.
+function photoRows(photos: Photo[], params: unknown[]) {
+  return photos.map(({ jpeg, thumbnail, publicId }, i) => {
+    const n = params.push(jpeg, thumbnail, publicId);
+    return `(${i + 1}, $${n - 2}::bytea, $${n - 1}::bytea, $${n}::uuid)`;
+  }).join(",");
+}
+
+// The first save may have worked although its answer never arrived. If the person chose photos again
+// since, give that report the latest ones. A report an organizer has handled stays as it is.
+async function replacePhotos(q: Query, undoHash: string | null, photos: Photo[]) {
+  const params: unknown[] = [undoHash, photos.length];
+  const [kept] = await q(`with kept as (
+      select id from entries where undo_hash = $1 and revision = 0 and not excluded and checked_at is null
+        and not exists (select 1 from entry_edits where entry_id = entries.id) for update
+    ), extra as (
+      delete from entry_photos using kept where entry_id = kept.id and position > $2::int
+    )${photos.length ? `, added as (
+      insert into entry_photos (entry_id, position, jpeg, thumbnail, public_id)
+      select kept.id, photo.* from kept cross join (values ${photoRows(photos, params)}) as photo
+      on conflict (entry_id, position) do update
+        set jpeg = excluded.jpeg, thumbnail = excluded.thumbnail, public_id = excluded.public_id
+    )` : ""} select id from kept`, params);
+  return !!kept;
 }
 
 function int(v: unknown) {
@@ -114,17 +143,17 @@ export async function POST(req: Request) {
     return Response.json({ ok: true });
   }
 
+  // Set when the photos differ from those sent before with this key.
+  const photosChanged = body.photosChanged === true;
   const { date, start, end } = body;
   if (!isDate(date)) return bad("Pick a date.");
   if (!isTime(start) || !isTime(end)) return bad("Enter a start and end time.");
   const check = visitCheck(date, start, end, new Date());
   if (check.error) {
-    if (check.error === VISIT_AGE_MESSAGE && undoHash) {
-      // A lost response can be retried after the visit crosses the cutoff.
-      const existing = await savedUndoWindow(await db(), undoHash);
-      if (existing) return existing;
-    }
-    return bad(check.error);
+    // A lost response can be retried after the visit crosses the cutoff.
+    const existing = check.error === VISIT_AGE_MESSAGE && undoHash ? await savedUndoWindow(await db(), undoHash) : null;
+    if (!existing) return bad(check.error);
+    if (!photosChanged) return existing;
   }
   if (check.duration > LIMITS.confirmMinutes && body.confirmed !== true)
     return bad("Please confirm that your visit lasted more than 1 hour.");
@@ -172,12 +201,12 @@ export async function POST(req: Request) {
 
   // A retry after a lost response is already saved. It needs no new share of the limits.
   const retried = undoHash && await savedUndoWindow(q, undoHash);
-  if (retried) return retried;
+  if (retried && !photosChanged) return retried;
 
-  if (ipHash && !await reserve(q, "report:" + ipHash, { max: LIMITS.perIpPerHour, seconds: 3600 }))
+  if (!retried && ipHash && !await reserve(q, "report:" + ipHash, { max: LIMITS.perIpPerHour, seconds: 3600 }))
     return bad("Lots of reports from this device in the last hour. Try again later.", 429, "report_limit");
 
-  const photos = [];
+  const photos: Photo[] = [];
   const sharePhotos = body.sharePhotos === true && !notes?.includes(TEST_VISIT_MARKER);
   for (const file of files) {
     const photo = await cleanPhoto(file, sharePhotos);
@@ -187,6 +216,14 @@ export async function POST(req: Request) {
   const photoBytes = photos.reduce((sum, { jpeg, thumbnail }) => sum + jpeg.length + (thumbnail?.length ?? 0), 0);
   if (photoBytes && !await reserve(q, "photos", { max: LIMITS.photoBytesPerDay, seconds: 86_400 }, photoBytes))
     return bad("We can’t store more photos today. Remove the photos to save your count.", 429, "photo_storage");
+
+  async function answerRetry() {
+    if (photosChanged && !await replacePhotos(q, undoHash, photos) && await savedUndoWindow(q, undoHash))
+      return bad("Your count is already saved, but its photos can’t be changed now.", 409);
+    return await savedUndoWindow(q, undoHash) ??
+      Response.json({ error: "This count was undone. Please save again." }, { status: 409 });
+  }
+  if (retried) return answerRetry();
 
   const visit = visitInfo(body.visit);
   // A page opened before the notice about browser IDs gets none, even if the browser already has one.
@@ -206,25 +243,18 @@ export async function POST(req: Request) {
   } else {
     // One statement commits the count and all attachments together on both databases.
     const params: unknown[] = [...fields];
-    const rows = photos.map(({ jpeg, thumbnail, publicId }, i) => {
-      const n = params.length;
-      params.push(jpeg, thumbnail, publicId);
-      return `(${i + 1}, $${n + 1}::bytea, $${n + 2}::bytea, $${n + 3}::uuid)`;
-    });
+    const rows = photoRows(photos, params);
     [saved] = await q(
       `with saved as (${insert})
        insert into entry_photos (entry_id, position, jpeg, thumbnail, public_id)
-       select saved.id, photo.* from saved cross join (values ${rows.join(",")}) as photo
+       select saved.id, photo.* from saved cross join (values ${rows}) as photo
        returning entry_id as id`,
       params,
     );
   }
 
-  if (!saved) {
-    // An identical retry after a lost response must not restart the timer or send a second alert.
-    return await savedUndoWindow(q, undoHash) ??
-      Response.json({ error: "This count was undone. Please save again." }, { status: 409 });
-  }
+  // A retry after a lost response must not restart the timer or send a second alert.
+  if (!saved) return answerRetry();
 
   const stage = notes?.includes(TEST_VISIT_MARKER) ? "test" : "save";
   after(async () => {

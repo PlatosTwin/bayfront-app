@@ -92,6 +92,10 @@ export default function LogForm({ view, onNewVisit, draft, setDraft, feedback }:
   const reviewHeading = useRef<HTMLHeadingElement>(null);
   const [warnings, setWarnings] = useState<VisitWarning[]>([]);
   const saveKey = useRef(restored?.saveKey ?? null);
+  // The photos last sent with that key, and whether any later choice still has to reach the report.
+  const sentPhotos = useRef(photos);
+  const photosChanged = useRef(false);
+  const [savedPhotos, setSavedPhotos] = useState({ count: 0, shared: false });
   const [undoWindow, setUndoWindow] = useState<UndoWindow | null>(null);
   const [undoError, setUndoError] = useState("");
   const restoreSaveFocus = useRef(false);
@@ -306,7 +310,12 @@ export default function LogForm({ view, onNewVisit, draft, setDraft, feedback }:
     let place = loc;
     try {
       // Set the key before the first wait, so the draft kept in this tab has it too.
-      saveKey.current ??= crypto.randomUUID();
+      if (!saveKey.current) {
+        saveKey.current = crypto.randomUUID();
+        photosChanged.current = false;
+      } else if (photos.shared !== sentPhotos.current.shared || photos.files.length !== sentPhotos.current.files.length
+        || photos.files.some((file, i) => file !== sentPhotos.current.files[i])) photosChanged.current = true;
+      sentPhotos.current = photos;
       if (loc.kind === "later") {
         if (recall().location) {
           trackAction("location_remembered");
@@ -315,7 +324,7 @@ export default function LogForm({ view, onNewVisit, draft, setDraft, feedback }:
         } else setLoc({ kind: "off" }); // Another tab turned it off.
       }
       const entry = JSON.stringify({
-        saveKey: saveKey.current,
+        saveKey: saveKey.current, photosChanged: photosChanged.current,
         date, start, end, people, peopleWithDogs: withDogs, dogs, confirmed,
         name: contact.name, email, phone: contact.phone,
         location: place.kind === "on" ? place.loc : null,
@@ -339,7 +348,9 @@ export default function LogForm({ view, onNewVisit, draft, setDraft, feedback }:
         setError({ message: j.error ?? "We couldn’t save your count. Please try again." });
         return;
       }
-      const { undoMs = 0 } = await res.json();
+      const { undoMs = 0, photos: kept } = await res.json();
+      // An earlier attempt may have saved the report with photos that this page no longer has.
+      setSavedPhotos(kept ?? { count: photos.files.length, shared: photos.shared && !testVisit });
       setRemembered(remember(contact));
       const deadline = Date.now() + undoMs;
       setUndoWindow({ duration: undoMs, deadline });
@@ -401,8 +412,8 @@ export default function LogForm({ view, onNewVisit, draft, setDraft, feedback }:
           {loc.kind === "on" && <p>Location attached</p>}
           {loc.kind === "error" && <p>We saved your count without your location.</p>}
           {testVisit && <p>Only organizers can see this visit. It won’t appear in Past Days.</p>}
-          {photos.files.length > 0 && (
-            <p>{plural(photos.files.length, "photo")} {photos.shared && !testVisit ? "shared in Past Days" : "saved for organizers only"}</p>
+          {savedPhotos.count > 0 && (
+            <p>{plural(savedPhotos.count, "photo")} {savedPhotos.shared ? "shared in Past Days" : "saved for organizers only"}</p>
           )}
           {showCoverage && <ReceiptImpact date={date} start={start} end={end} />}
           <a className="btn primary" href="#past" onClick={() => trackAction("past_open")}>See past days</a>
@@ -422,10 +433,14 @@ export default function LogForm({ view, onNewVisit, draft, setDraft, feedback }:
   }
 
   const fieldError = (field: string) => error?.field === field;
-  const edit = () => {
-    saveKey.current = null;
+  const editPhotos = () => {
     setDraft(true);
     setError(null);
+  };
+  // A change to anything but the photos makes this a different visit.
+  const edit = () => {
+    saveKey.current = null;
+    editPhotos();
   };
   const togglePanel = (name: "notes" | "contact") => {
     if (panel && panel !== name) trackAction(`${panel}_close`);
@@ -525,7 +540,7 @@ export default function LogForm({ view, onNewVisit, draft, setDraft, feedback }:
         </div>
 
         <section className="card extras" aria-label="Optional details">
-          <PhotoPicker value={photos} testVisit={testVisit} onChange={next => { edit(); setPhotos(next); }} />
+          <PhotoPicker value={photos} testVisit={testVisit} onChange={next => { editPhotos(); setPhotos(next); }} />
           <button type="button" className="extra-button" aria-controls="visit-notes" aria-expanded={panel === "notes"}
             onClick={() => togglePanel("notes")}>
             <Icon name="note" size={19} /> {testVisit ? "Test visit" : "Visit notes"}
