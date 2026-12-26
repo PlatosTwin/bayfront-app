@@ -6,81 +6,134 @@ Neighbors count people and dogs at Bayfront Park in Mill Valley, California. No 
 
 ## Log a visit
 
-1. **Set the time.** The form suggests the last 30 minutes, starting no earlier than midnight. For today, tap **15 min**, **30 min** or **60 min** to set both times. Like **Now**, these shortcuts round the end down to the latest five-minute mark. At 2:09 PM, **15 min** selects 1:50–2:05 PM. The times stay put while you count. Tap **From** or **To** to edit either one. AM and PM change as you scroll the hour between 11 and 12.
-2. **Count everyone already there** *and everyone who passes through* during your visit. Include yourself in **Total people**. **People with dogs** is part of that total. Enter it before adding dogs. One person can bring several dogs. Tap a number to type or hold **+** or **−** to count faster.
-3. **Add optional details.** Tap **Visit notes** to start typing, or open **Contact & location**. On a phone, use **Take photo** or **Add photos** for up to 10 images. Photos start private.
-4. **Save count.** Check any warnings and confirm or choose **Keep editing**. The confirmation appears immediately. Use **Undo** within ten seconds to withdraw the report and return to your draft. You can dismiss the notification with **×**, a tap outside it or Escape. Undo stays on the confirmation for the remaining time.
+1. **Set the time.** The form starts with the last 30 minutes, but never earlier than midnight. If your visit just ended, tap **15 min**, **30 min** or **60 min** to set both times at once. To change just one time, tap **From** or **To**. The times don’t change while you count.
+2. **Count everyone already there** *and everyone who passes through* during your visit. Include yourself in **Total people**. Next, enter **People with dogs**, which is part of that total. Then enter the dogs. One person can bring several dogs. Tap a number to type it, or hold **+** or **−** to count faster.
+3. **Add details if you like.** Tap **Visit notes** to write a note. Open **Contact & location** to share your contact details or location. On a phone, tap **Take photo** or **Add photos** to attach up to 10 photos. Photos are private unless you make them public.
+4. **Tap Save count.** If the form asks you to check something, confirm it or choose **Keep editing**. You’ll see right away that your count was saved. You then have ten seconds to tap **Undo**, which removes the report and takes you back to the form with your count still filled in. You can close the Undo message with **×**, a tap outside it or the Escape key. An **Undo** button stays on the page until the ten seconds end.
 
-**If the page reloads before you save,** the date, times, counts and notes come back. Add any photos again. Contact details you typed for the first time and an attached location aren’t kept. Choose **Start over** to clear the count.
+**If the page reloads before you save,** your date, times, counts and notes come back. Your photos and location don’t, so add them again. Contact details come back only if they were remembered from an earlier visit. To clear the count, choose **Start over**.
 
-Visits must start within the past 48 hours and fit on one Pacific calendar date. Both times must be at or before now. The shortcuts appear only for today. One is unavailable if the full interval cannot be entered on that date. Visits over one hour need confirmation and the maximum is two hours. The app asks you to check counts over 50 people or 50 dogs. It also asks about more than six dogs for each person with dogs. If the count is right, tap **Confirm and save**. If you count only one person, it asks whether you were the only person there and reminds you to include everyone who passes through. If several of these apply, the app lists each one with its own icon. Each field allows up to 500.
+### Time rules
+
+- A visit must have started within the past 48 hours, and it can’t end in the future.
+- It must start and end on the same date, in Pacific time.
+- It can last up to two hours. The form asks you to confirm a visit of more than one hour.
+- **Now** and the 15, 30 and 60 minute buttons round down to the last five-minute mark. At 2:09 PM, **15 min** sets 1:50–2:05 PM.
+- The 15, 30 and 60 minute buttons appear only for today. A button is turned off if that much time doesn’t fit in today’s date.
+- AM and PM switch as you scroll the hour between 11 and 12.
+
+### Counts the form asks about
+
+Each count can go up to 500. The form asks you to check:
+
+- more than 50 people or 50 dogs;
+- more than six dogs for each person with dogs;
+- a count of only one person. It asks whether you were the only person there, and reminds you to include everyone who passed through.
+
+If more than one applies, the form lists each with its own icon. If the count is right, tap **Confirm and save**.
 
 ## Find a time to help
 
-Open [Coverage](https://bayfront-app.vercel.app/#coverage) to see nine hourly slots from 8 AM to 5 PM Pacific every day. No signup or shift commitment is needed. You can log visits outside those hours, too.
+Open [Coverage](https://bayfront-app.vercel.app/#coverage) to see which hours still need a count today. It shows nine one-hour slots, from 8 AM to 5 PM Pacific time, every day. You don’t need to sign up. You can log visits outside those hours, too.
 
-- **Now** marks the current hour. **Count needed** means nobody has reported yet. A partial hour shows the number of reports and minutes covered. Short counts help.
-- A **check mark** means at least 15 distinct minutes are covered. Additional reports are welcome. The progress total includes only completed hours.
-- **No reports** marks a past hour with no observations. **Upcoming** marks a future hour.
+- **Now** marks the current hour.
+- **Count needed** means nobody has reported on the current hour yet.
+- A number of reports and minutes means the hour is partly covered. Short counts help.
+- A **check mark** means the hour is covered: reports include at least 15 different minutes of it. More reports are still welcome.
+- **No reports** marks a past hour that nobody reported on.
+- **Upcoming** marks an hour that hasn’t started.
 
-Overlapping minutes count once. Visits from 2:00 to 2:10 and 2:05 to 2:15 cover 15 minutes together. A visit from 2:50 to 3:10 contributes ten minutes to each hour.
+The total at the top counts only hours that have ended.
 
-During coverage hours, the hint above the form shows the current hour’s reports and suggests how you can help. Tap it to open Coverage without losing your draft. The hint and board refresh every minute during those hours and when you return to the tab. Once the hint appears, it stays while you count, even if coverage can’t load or the hours end. If a refresh fails, Coverage and Past Days keep the last numbers and say **Couldn’t refresh**.
+If two visits overlap, the shared minutes count once. Visits from 2:00 to 2:10 and 2:05 to 2:15 cover 15 minutes together. A visit from 2:50 to 3:10 adds ten minutes to each hour.
 
-For a visit that overlaps today’s coverage hours, the confirmation shows progress for each hour it touches when coverage data is available. It includes your visit right away. The public board includes it after the ten-second Undo window closes. Flagged reports count toward coverage. Test visits stay private.
+**The hint above the form.** From 8 AM to 5 PM, it shows how many reports the current hour has and how you can help. Tap it to open Coverage. Your unfinished count will still be there when you go back. Once the hint appears, it stays while you count, even if coverage can’t load or the hours end.
+
+**Updates.** The hint and Coverage update every minute during those hours, and when you return to the browser tab. If an update fails, Coverage and Past Days keep the last numbers and say **Couldn’t refresh**.
+
+**After you save,** you’ll see your progress for each of today’s coverage hours your visit touched, if that information loads. Your visit is included right away. Everyone else sees it on Coverage after the ten seconds for **Undo** end. Flagged reports count toward coverage. Test visits don’t.
 
 ## What people can see
 
-**Past Days** shows 30 days of visit times and shared photos. Each day’s timeline runs from 6 AM to 10 PM, or midnight to midnight if a visit falls outside those hours. Today’s visits show **Submitted**. We hide their counts until midnight Pacific time to help everyone count independently. After the Undo window closes, a report for an earlier date shows its counts even if someone logged it today.
+**Past Days** shows visit times and shared photos from the last 30 days. Each day’s timeline runs from 6 AM to 10 PM. If a visit falls outside those hours, it runs from midnight to midnight.
 
-The 14-day **Highest counts** chart shows each past day’s highest single report for **People**, **People with dogs**, or **Dogs**. A check mark means someone reported a visit today. Select a day to see its reports.
+**Today’s counts are hidden until midnight** Pacific time, so everyone can count without being influenced. Until then, today’s visits show **Submitted**. A report for an earlier date shows its counts once the ten seconds for **Undo** end, even if it was sent today.
+
+The **Highest counts** chart covers 14 days. For each past day, it shows the largest number from any single report. Choose **People**, **People with dogs** or **Dogs**. A check mark means someone reported a visit today. Select a day to see its reports.
 
 ### How to interpret these counts
 
-Each report covers a whole visit. For example, ten people might leave before another ten arrive, giving a count of 20. Longer visits can capture more people. Different reports can supply the highest count for each group. People with dogs are part of the total people count.
+- **Each report covers a whole visit.** A count of 20 could mean that ten people left before another ten arrived. Longer visits can include more people.
+- **Don’t add reports together.** Visits can overlap, so the same people and dogs could be counted twice.
+- **People with dogs are part of the total people count.**
+- **The three highest counts can come from different reports.**
+- **A missing day means nobody reported.** The park may still have been busy.
+- **Flagged reports still count** toward the chart.
+- **Counts over 150 people or dogs wait for approval.** They show **Awaiting review** and stay out of the chart until an organizer approves them.
+- **Organizers can remove a false report** from the public results.
 
-Visits can overlap. Adding reports can count the same people and dogs twice. A missing day means nobody reported. The park may still have been busy. Flagged reports still contribute to the chart. A count over 150 people or dogs shows **Awaiting review** and stays out of the chart until an organizer approves it. Organizers can also exclude a false report from public results. To ask the organizers to review a report, tap **Flag** beside it in Past Days. If you close the form before sending, your message stays until you reload or close the page.
+To ask the organizers to check a report, tap **Flag** beside it in Past Days. If you close that form before sending, your message stays until you reload or close the page.
 
 The counting rules have changed since the site opened. Check the [changelog](CHANGELOG.md) before you compare reports from different dates.
 
 ### Download the data
 
-On desktop, open **Data export** above **Highest counts**. Choose **Export CSV (.zip)** to download `bayfront-count-data-mm-dd-yyyy.csv` and a `README.md` that explains the columns and privacy rules. The CSV includes one row per public report for all dates, even when you select a single day.
+On a computer, open **Data export** above **Highest counts** and choose **Export CSV (.zip)**. You get two files:
 
-Filenames use the download date in Pacific time. Visit dates use `YYYY-MM-DD`, and times use the 24-hour Pacific clock. Each row includes the duration in minutes, the three counts, whether a location was attached, and the number of shared photos. `awaiting_review` marks counts over 150 that no organizer has approved. Downloads can be up to a minute old. Today’s count fields stay blank with `counts_hidden=true` until midnight Pacific time. Download again after midnight to get those counts. A zero means the observer reported zero.
+- `bayfront-count-data-mm-dd-yyyy.csv`, a spreadsheet file with one row for each public report. It always covers all dates, even if you selected one day.
+- `README.md`, which explains the columns and what is left out for privacy.
+
+Each row has the visit date and times, the length in minutes, the three counts, whether a location was attached and the number of shared photos.
+
+- Dates and times are Pacific. Visit dates look like `YYYY-MM-DD`, and times use a 24-hour clock. The date in the filename is the day you downloaded it.
+- Today’s counts are blank, with `counts_hidden=true`, until midnight Pacific time. Download again after midnight to get them.
+- A zero means the person counted none.
+- `awaiting_review` marks a count over 150 that no organizer has approved.
+- A download can be up to a minute out of date.
 
 ### Privacy and sharing
 
-Turning on **Make photo public** or **Make photos public** shares every photo on that visit. Public links keep working after the visit leaves Past Days. The app strips original filenames and embedded metadata, including GPS tags. People and places in the image remain visible.
-
-**Only organizers can see notes, contact details, coordinates, and feedback.** A pin in Past Days shows that a report includes a location. The number beside the pin in the day’s heading tells you how many reports include one.
-
-The CSV field `within_park` is `true` for a point inside or on the mapped boundary of Bayfront Park, `false` for a point outside, and blank without a location. The database checks the attached point against a [saved copy](lib/bayfront-park.json) of [Marin County’s park map](https://gis.marinpublic.com/arcgis/rest/services/MarinMap2/Open_Data_Download/MapServer/38). The county maps the park in two pieces, Bayfront Park and Dog Park, and both count. Hauke Park and the Mill Valley–Sausalito Path beside the park don’t. GPS can be imprecise, and volunteers can report a visit after leaving. Admin uses the same check for its **Inside park** and **Outside park** labels.
-
-**Your device remembers your contact details.** After you save a visit, the browser keeps your name, email, and phone number for the next one. It keeps your choice to share location as soon as you make it, but never the location itself. If you shared last time, the form says so and requests a fresh location when you save. Opening the page or filling in the form never asks for access. If no location arrives within 15 seconds, the count saves without one and the confirmation says so. Tap **Forget** under **Contact & location** to clear all of this.
-
 **What we store**, below the form on every tab, tells visitors what the site keeps, who can see it and how to ask for their details to be erased. Update [it](app/what-we-store.tsx) whenever stored data changes.
 
-**An unfinished visit stays in its browser tab.** The date, times, counts and notes are kept there until you save, choose **Start over** or close the tab. Some browsers bring them back when they reopen a closed tab. The tab also remembers how far you scrolled in each section, so Back and a reload return to the same place.
+**Photos are private unless you share them.** **Make photo public** or **Make photos public** shares every photo on that visit. Links to public photos keep working after the visit leaves Past Days. The site removes each photo’s original filename and hidden details, such as where it was taken. It doesn’t hide people or places in the picture.
 
-Send **Feedback** from any tab without losing your draft.
+**Only organizers can see your notes, contact details, exact location and feedback.**
+
+**If you share your location, it is saved with your report.** The site keeps the map coordinates, how accurate your device says they are, and the distance to a point in the park.
+
+- **Organizers** can get the exact coordinates in their private download.
+- **Everyone** can see that you shared a location, but not the coordinates. Past Days shows a pin on the report. The number beside the pin in the day’s heading is how many reports have a location.
+- **Everyone** can also see whether that location was inside the park, in the `within_park` column of the public CSV. It is `true` inside the park or on its boundary, `false` outside, and blank if you didn’t share a location.
+
+**Your browser remembers some details for next time.** They stay on your device:
+
+- your name, email and phone number, after you save a visit;
+- whether you share your location. It remembers that you turned sharing on or off, not where you were, even if you don’t save the visit.
+
+If you shared your location last time, the form says so and gets your current location when you save. Opening the page or filling in the form never asks for your location. If your location doesn’t arrive within 15 seconds, the count saves without it and tells you so. To clear these details from your browser, tap **Forget** under **Contact & location**.
+
+**An unfinished visit stays in its browser tab.** The tab keeps the date, times, counts and notes until you save, choose **Start over** or close the tab. Some browsers bring them back if you reopen the tab. The tab also remembers how far you scrolled in each section, so you return to the same place after a reload or the Back button.
+
+**How the site checks “inside the park”.** The database compares the location with a [saved copy](lib/bayfront-park.json) of [Marin County’s park map](https://gis.marinpublic.com/arcgis/rest/services/MarinMap2/Open_Data_Download/MapServer/38). The county maps the park in two pieces, Bayfront Park and Dog Park, and both count. Hauke Park and the Mill Valley–Sausalito Path beside the park don’t. GPS can be off, and people can report a visit after leaving. Admin uses the same check for its **Inside park** and **Outside park** labels.
+
+You can send **Feedback** from any tab without losing an unfinished visit.
 
 ## Add it to your home screen
 
-If you count often, add the site to your phone’s home screen. On iPhone, tap **Share**, then **Add to Home Screen**. In Chrome on Android, open the menu and tap **Add to Home screen**. It opens full screen and still needs a connection.
+If you count often, add the site to your phone’s home screen. On iPhone, tap **Share**, then **Add to Home Screen**. In Chrome on Android, open the menu and tap **Add to Home screen**. The site then opens full screen. It still needs an internet connection.
 
 ## Public API
 
-The [agent guide](public/AGENTS.md) lists the public fields and query options. The site serves it at `/AGENTS.md` and links to it from `/llms.txt` and the desktop **Data export** panel.
+Anyone can read the public data with a script. The [API guide](public/AGENTS.md) lists every field and option. It is also on the site at `/AGENTS.md`, with links from `/llms.txt` and the **Data export** panel on a computer.
 
-These read-only endpoints work without an API key. All exclude test visits, reports that organizers excluded, reports still in the Undo window, coordinates and contact details.
+These addresses are read-only and need no API key. They leave out test visits, reports that organizers excluded, reports that can still be undone, coordinates and contact details.
 
 | Request | Result |
 | --- | --- |
-| [`/api/coverage`](https://bayfront-app.vercel.app/api/coverage) | Today’s Pacific date, minutes since midnight and nine hourly slots. Each slot has an hour, number of reports and distinct observed minutes. No people or dog counts. |
-| [`/api/days?days=30`](https://bayfront-app.vercel.app/api/days?days=30) | Reports grouped by visit date. Choose 1–365 days. The default is 30. Today’s counts and daily highs are omitted until Pacific midnight. |
-| [`/api/days?format=csv`](https://bayfront-app.vercel.app/api/days?format=csv) | All public reports, including `within_park`. Today’s count fields stay blank until Pacific midnight. |
-| [`/api/days?format=zip`](https://bayfront-app.vercel.app/api/days?format=zip) | The same CSV bundled with a guide to its columns. |
+| [`/api/coverage`](https://bayfront-app.vercel.app/api/coverage) | Today’s Pacific date, the minutes since midnight and nine one-hour slots. Each slot has its hour, the number of reports and how many different minutes they cover. It has no people or dog counts. |
+| [`/api/days?days=30`](https://bayfront-app.vercel.app/api/days?days=30) | Reports grouped by visit date. Choose 1–365 days. The default is 30. Today’s counts and highest counts are left out until midnight Pacific time. |
+| [`/api/days?format=csv`](https://bayfront-app.vercel.app/api/days?format=csv) | All public reports, including `within_park`. Today’s counts stay blank until midnight Pacific time. |
+| [`/api/days?format=zip`](https://bayfront-app.vercel.app/api/days?format=zip) | The same CSV with a guide to its columns. |
 
 ```sh
 api='https://bayfront-app.vercel.app/api'
@@ -91,70 +144,97 @@ curl -fsS "$api/days?format=csv" -o bayfront.csv
 
 ## For organizers
 
-Sign in to [Admin](https://bayfront-app.vercel.app/admin) to review counts and site activity. Sessions last eight hours. Sign out on shared devices. All dates and hours use Pacific time.
+Sign in to [Admin](https://bayfront-app.vercel.app/admin) to review counts and site activity. You stay signed in for eight hours. Sign out if you share the device. All dates and times are Pacific.
 
 | Section | What to look for |
 | --- | --- |
-| Overview | Today’s reports, weekly comparisons, highest counts, and the latest submission. Switch the 14-day chart between reports, people, people with dogs, and dogs. Select a day to list its reports. |
-| Reports | All reports, including labeled tests and private photos. [Search and filter](#work-through-reports-and-messages) them, and open a row to see its details. **Inside park** and **Outside park** compare the shared location with the park’s boundary. No label means no location was shared. [Edit a report](#correct-a-report) to fix a mistake. |
-| Coverage | The last 30 days by weekday and hour. Each cell counts dates with any observation during that hour, even under 15 minutes. A dash means no observation. Switch from 6 AM–10 PM to **All 24 hours**. |
-| Data quality | Location, time and count flags, [possible typing mistakes](#review-flags-and-storage), plus possible duplicates with the same visit date, times, and counts. Each row says why it’s there and which report it matches. Open it to check, flag or edit it. **Mark checked** clears it from the queue for every organizer. Choose **Checked** to see those reports or put one back. Editing a checked report puts it back too. Checks and flags leave reports intact, but a count over 150 needs [approval](#control-what-the-public-sees). |
-| Activity | Visits, starts, completions, and trends by source, device type, and operating system. It also shows how often people used the main controls, except the count buttons. A visit with multiple saves counts as one completion. |
-| Feedback | Search, or filter by category or status. Mark messages read or unread, resolve them, or reopen them. Select an email address to reply from your own mail app. Archive a message to move it out of the inbox and its counts. Find it under **Archived** to restore it. Status is shared across organizers. Resolving or archiving also marks a message read. |
-| System health | Check database response time and review issues by category, browser, and operating system. The dot turns amber for server errors recorded in the last hour. |
+| Overview | Today’s reports, weekly comparisons, highest counts and the latest report. The 14-day chart can show reports, people, people with dogs or dogs. Select a day to list its reports. |
+| Reports | All reports, including tests (labeled) and private photos. [Search or filter](#work-through-reports-and-messages) them, and open a row to see its details. **Inside park** and **Outside park** show where the shared location falls. No label means no location was shared. [Edit a report](#correct-a-report) to fix a mistake. |
+| Coverage | The last 30 days, by weekday and hour. Each cell shows how many dates had a report during that hour, even one shorter than 15 minutes. A dash means none did. The table shows 6 AM–10 PM. Choose **All 24 hours** to see the rest. |
+| Data quality | Reports that need a second look: an unusual location, time or count, a [possible typing mistake](#review-flags-and-storage), or the same date, times and counts as another report. Each row says why it’s there and which report it matches. Open it to check, flag or edit it. **Mark checked** takes it off the list for every organizer. Choose **Checked** to see those reports or put one back. Editing a checked report also puts it back. Checking or flagging a report doesn’t change it, but a count over 150 needs [approval](#control-what-the-public-sees). |
+| Activity | How many visits the site had, how many started a count and how many saved one. It breaks this down by source (such as the QR sign), device type and operating system. It also shows how often people used the main buttons, except the count buttons. A visit that saves several counts is counted once. |
+| Feedback | Messages from visitors. Search them, or filter by category or status. Mark a message read or unread, resolve it or reopen it. Select an email address to reply from your own mail app. Archiving a message takes it out of the inbox and its totals. Find it under **Archived** to restore it. Resolving or archiving also marks it read. All organizers see the same status. |
+| System health | How fast the database responds, and problems grouped by type, browser and operating system. The dot turns amber if there was a server error in the last hour. |
+
+Overview, Coverage and Data quality leave out test reports, and go by the date of the visit.
 
 ### Work through reports and messages
 
 On a wide window, Reports, Data quality and Feedback show one line per record. Select a line to open it in place. Up, Down, Home and End move between lines, and Enter opens or closes one. Narrow windows and very large text show full cards instead.
 
-- **Search** looks through names, email addresses, phone numbers, notes and report IDs. In Feedback, it looks through messages, email addresses and IDs. The search never appears in the page address.
-- **Any date** limits reports by visit date. Pick a recent range, or **Choose dates…** to set your own. Other filters cover tests, flags, location, photos, notes, contact details and edited reports. **Flagged by organizers** means someone chose **Flag for questionable data quality**. **Any automatic flag** covers the [review flags](#review-flags-and-storage) the app adds.
-- **Export shown** downloads only the records that match, across every page.
+- **Search** looks through names, email addresses, phone numbers, notes and report IDs. In Feedback, it looks through messages, email addresses and IDs. What you search for never appears in the page address.
+- **Any date** filters reports by visit date. Pick a recent range, or **Choose dates…** to set your own. You can also filter by tests, flags, location, photos, notes, contact details and edits. **Flagged by organizers** finds reports where someone chose **Flag for questionable data quality**. **Any automatic flag** finds reports with a [review flag](#review-flags-and-storage) that the app added.
+- **Export shown** downloads every record that matches, not just the page you see.
 - In Feedback, tick several messages to mark them read, resolve them or archive them together. This needs a wide window.
 
 The browser’s Back button returns to the previous section with its filters, open row and scroll position. A reload keeps the section and filters. Admin asks before it discards unsaved changes to a report.
 
 ### Find a record
 
-Each report and message has an ID, such as **Report #42** or **Feedback #17**, with a button to copy it. Type the number into **Search** in Reports or Feedback. Archived messages show up too. Alert emails show the ID and link to that record after sign-in. IDs never appear on public pages.
+Each report and message has an ID, such as **Report #42** or **Feedback #17**, with a button to copy it. Type the number into **Search** in Reports or Feedback. Archived messages show up too. Alert emails show the ID and link to the record. You need to sign in to open it. IDs never appear on public pages.
 
 ### Correct a report
 
-Choose **Edit report** in Reports, or open a report from a feedback message first. You can change the date, times, counts, notes and contact details. Enter your name and a reason, then **Save changes**. To record which message asked for the change, enter its ID under **Feedback ID**. It’s filled in when you open the report from that message, and **Edit history** links back to it. Public pages show the new values right away, and downloads within a minute. Today’s counts stay hidden until midnight.
+Choose **Edit report** in Reports. You can also open a report from a feedback message and edit it there. You can change the date, times, counts, notes and contact details. Enter your name and a reason, then **Save changes**.
 
-Edits follow the same count and time rules as new visits, except the 48-hour limit. Only changed values are checked. Editing updates the location, time and count review flags but keeps your quality flag. Changing a count also approves it. It can't turn a real visit into a test visit or the reverse, and it can't change photos or location.
+If a message asked for the change, enter its ID under **Feedback ID**. It’s filled in for you when you open the report from that message. **Edit history** then links back to the message.
 
-Each save records the time, name, reason, and old and new values. Read them under **Edit history**. Only **Erase contact details** removes values from this history. Names are typed by the editor because organizers share one password. The history appears only in Admin, not in CSV exports. **Mark checked** stores the name typed on that browser and the time. Putting a report back in the queue or editing it erases both. They also appear only in Admin.
+Public pages show the new values right away, and downloads show them within a minute. Today’s counts stay hidden until midnight.
+
+- **Rules.** An edit follows the same count and time rules as a new visit, except the 48-hour limit. Only the values you change are checked.
+- **Flags.** An edit updates the automatic location, time and count flags, but keeps a flag that an organizer added.
+- **Approval.** Changing a count also approves it.
+- **What you can’t edit.** You can’t change the photos or location, or turn a real visit into a test visit or the reverse.
+
+**Edit history** shows the time, name, reason, and old and new values of each change. Only **Erase contact details** removes values from it. Editors type their own names, because organizers share one password.
+
+**Mark checked** saves the time and the name last typed in that browser. Both are erased if you put the report back on the list or edit it.
+
+The edit history and checks appear only in Admin, never in CSV downloads.
 
 ### Control what the public sees
 
-Open a report to use these actions. Each asks for your name and a reason, and appears under **Edit history**.
+Open a report to use these actions. Each one asks for your name and a reason, and is listed under **Edit history**.
 
 | Action | Result |
 | --- | --- |
-| Exclude from public results | Removes a false report and its photos from Past Days, coverage, highest counts, observation summaries and public downloads. The report stays in Admin. Choose **Restore to public results** to undo it. |
+| Exclude from public results | Removes a false report and its photos from Past Days, coverage, highest counts, the Overview, Coverage and Data quality summaries in Admin, and public downloads. The report stays in Admin. Choose **Restore to public results** to undo it. |
 | Approve large count | Adds a count over 150 people or dogs to the highest counts. Until then, the report is public but marked **Awaiting review**. |
-| Make photos private | Removes every photo on the report from public view. Organizers keep them. This can't be undone. |
-| Erase contact details | Permanently removes the name, email, phone, location, IP hash, browser details and the link to the visitor's site activity. It also removes old names, contact details and notes from **Edit history**. The counts, photos and current notes stay. Edit the notes first if they name someone. This also works on test reports. |
+| Make photos private | Hides every photo on the report from the public. Organizers keep them. This can’t be undone. |
+| Erase contact details | Permanently removes the name, email, phone, location, scrambled IP address, browser details and the link to the visitor’s site activity. It also removes old names, contact details and notes from **Edit history**. The counts, photos and current notes stay. If the notes name someone, edit them first. This also works on test reports. |
 
-Erasing doesn't change feedback messages, alert emails already sent, copies you downloaded or database backups. **Edit history** records only that an erasure happened, so keep personal details out of the reason.
+**What erasing doesn’t reach:** feedback messages, alert emails already sent, copies you downloaded and database backups. **Edit history** still shows that an erasure happened, along with your name and reason, so keep personal details out of the reason.
 
-Someone who saved a photo's direct link may still be able to open it for about an hour after either action removes it, because Vercel keeps a temporary copy. Use the flag filter in Reports to list excluded reports or large counts awaiting approval.
+**Photo links can work a little longer.** After you exclude a report or make its photos private, someone who saved a photo’s direct link may still be able to open it for about an hour. Vercel, which hosts the site, keeps a temporary copy.
 
-**Export all CSV** in Reports and Feedback includes every page regardless of filters. Keep downloads private. Observation summaries exclude test reports and use the visit date. Site activity excludes test-only visits and uses the date the browser tab first opened.
+To list excluded reports or large counts waiting for approval, use the flag filter in Reports.
 
-A random ID in session storage groups activity in one browser tab until 30 minutes of inactivity. The activity table stores the ID, day, QR source flag, form and test flags, number of saves, and:
+### Download everything
 
-- times of the first event, first edit, first save, and last event;
-- device type, vendor, and model, operating system, browser, their versions, and the user-agent string;
-- approximate country, region, and city, which Vercel derives from the connection;
-- language, time zone, screen and window size, pixel ratio, touch points, connection type, color scheme, whether the site was opened from the home screen, and the referring site’s host name.
+**Export all CSV** in Reports and Feedback downloads every record, whatever filters you set. These files hold private details, so keep them private.
 
-A second table, `visit_actions`, stores the time of each action from a [fixed list](lib/actions.ts), such as opening Past Days, selecting a chart day, or a failed save. It never stores typed text, counts, visit dates or times, or photos. A visit keeps about 500 actions at most, and they are deleted with it.
+### Site activity
 
-Details a browser does not share stay empty. iPhones never share their model, and some browsers report an older, fixed system version. The tables contain no contact details, IP address, or precise location. Admin shows the last 30 days. The tables keep visits for two years, and the next activity event deletes older ones. Counts are approximate because browsers can block tracking or clear storage.
+The site records how people use it. Admin shows the last 30 days.
 
-Each report and feedback message stores the ID of the session that sent it in a `site_visit_id` column. This ties it, including any name and contact details, to that session’s device, city, and actions. The link is empty for older rows and when the browser sends no ID. It appears only in the database, never in the public pages, Admin, or the CSV. To list the actions behind report 42:
+**How visits to the site are grouped.** Each browser tab gets a random ID and sends it with its activity. Activity with the same ID counts as one session. After 30 minutes without activity, the tab gets a new ID. A session is dated by the day it began. Sessions that sent only test visits are left out of Admin’s totals.
+
+**What is stored.** The `site_visits` table keeps each session’s ID and day, whether it came from the QR sign, whether the person started a count or sent a test, the number of saves, and:
+
+- the times of the first event, first edit, first save and last event;
+- device type, brand and model, operating system and browser with their versions, and the browser’s own description of itself (its user-agent string);
+- approximate country, region and city, which Vercel works out from the internet connection;
+- language, time zone, screen and window size, pixel ratio, number of touch points, connection type, light or dark mode, whether the site was opened from the home screen, and the name of the website that linked here.
+
+The `visit_actions` table keeps the time of each action from a [fixed list](lib/actions.ts), such as opening Past Days, selecting a day in the chart or a failed save. It never stores typed text, counts, visit dates or times, or photos. It stops at about 500 actions for a session.
+
+**What is not stored.** These two tables hold no contact details, IP address or exact location.
+
+**How long it is kept.** Two years. Older sessions and their actions are deleted the next time any activity is recorded.
+
+**What can be missing.** If a browser doesn’t share a detail, it stays empty. iPhones never share their model. Some browsers report an old system version that never changes. Totals are approximate, because browsers can block tracking or clear their storage.
+
+**Reports and feedback are linked to a session.** Each one stores the ID of the session that sent it, in the `site_visit_id` column. This connects the report or message, including any name and contact details, to that session’s device, city and actions. The link is empty on older records, and when the browser sends no ID. It is only in the database. It never appears on public pages, in Admin or in a CSV. To list the actions behind report 42:
 
 ```sql
 select a.happened_at, a.action
@@ -166,15 +246,39 @@ order by a.happened_at, a.id;
 
 For a feedback message, use `feedback` in place of `entries`.
 
-**Email alerts** go to one organizer address for each new report and feedback message. Report alerts wait for the Undo window to close. Undoing a report cancels its alert. Report alerts open with the day so far: the number of reports, peak people, and peak dogs, including the new report but not test reports. A report for an earlier date shows that date’s totals instead. They then show the visit date and time, the counts, and a yes or no for photos, notes, name, email, phone, and location. Feedback alerts include the feedback text. The name and contact fields, visit notes, and location stay in Admin. Feedback text is sent as written. Set the keys for Production only. After 20 alerts in an hour or 80 in a day, one email says alerts are paused and until when. Skipped alerts are not sent later, but their reports and messages are in Admin. Test visits also send an alert, labeled **Test report**. An alert for a count over 150 says that it needs approval. An alert also says when its counts, or an earlier report from the same time, look like a [possible typing mistake](#review-flags-and-storage). This never sends an extra email. A failed alert never blocks a submission and appears in System health.
+### Email alerts
 
-To **log a test visit**, enter `##314##` in **Visit notes** and confirm the button reads **Save test visit**. The visit and its photos stay out of public results. Admin labels it **Test data**. Filter the reports CSV to `is_test = false` before analyzing counts. Tests still use storage and count toward submission limits.
+One organizer address gets an email for each new report and feedback message.
 
-The [QR sign](https://bayfront-app.vercel.app/poster) opens the visit form with the `#qr` tag. Older signs still work and appear under **Direct or other**. For a different page on this site, append `?url=` and a URL-encoded link. Links to other sites are refused. Some long links need the center for scanning, so the paw disappears. Scan a proof copy before printing more signs.
+**A report alert** is sent after the ten seconds for **Undo** end. If the visitor taps **Undo**, no alert is sent. The email shows:
+
+- the day so far: the number of reports, and the highest people and dog counts. This includes the new report but not test reports. A report for an earlier date shows that date’s totals instead;
+- the visit’s date, time and counts;
+- yes or no for photos, notes, name, email, phone and location. The details themselves stay in Admin;
+- a note if a count over 150 needs approval;
+- a note if the counts look like a [possible typing mistake](#review-flags-and-storage), or make an earlier report from the same time look like one. This never sends an extra email.
+
+Test visits also send an alert, labeled **Test report**.
+
+**A feedback alert** includes the full message, exactly as written. It says whether the person left an email address, but doesn’t show it.
+
+**Limits.** After 20 alerts in an hour or 80 in a day, one email says that alerts are paused and until when. Skipped alerts are not sent later, but every report and message is still in Admin.
+
+If an alert fails, the report or message is still saved. The failure appears in System health.
+
+### Log a test visit
+
+Enter `##314##` in **Visit notes** and check that the button says **Save test visit**. The visit and its photos stay out of public results, and Admin labels it **Test data**. In the downloaded reports, keep only rows with `is_test = false` before you analyze counts. Tests still use storage and count toward the limits on how many visits one connection can send.
+
+### Print a QR sign
+
+The [QR sign](https://bayfront-app.vercel.app/poster) opens the visit form. Its link ends in `#qr`, so Activity can show who came from a sign. Older signs without `#qr` still work and appear under **Direct or other**.
+
+To make a sign for another page on this site, add `?url=` and the page’s URL-encoded link to the sign’s address. Links to other sites are refused. With some long links, the paw in the middle disappears because the code needs that space. Scan a test copy before you print more.
 
 ## Run locally
 
-Use Node.js 24 and npm from the repository root. The commands below use local Postgres via PGlite in `.data/pglite` and disable email alerts, even if you have credentials in `.env.local`.
+You need Node.js 24 and npm. Run these commands from the repository’s top folder. They use a local Postgres database (PGlite) in `.data/pglite` and turn off email alerts, even if `.env.local` holds real keys.
 
 ```sh
 npm ci
@@ -183,7 +287,7 @@ DATABASE_URL='' RESEND_API_KEY='' ALERT_EMAIL='' npm run dev
 
 Open [localhost:3000](http://localhost:3000). If macOS reports an FSEvent error, add `WATCHPACK_POLLING=true` before `npm` and append `-- --webpack` to the dev command.
 
-Build before running the tests. They create and remove their own local database. Keep alert credentials empty so test submissions cannot send email.
+Build the app before you run the tests. The tests create and remove their own local database. Keep the alert settings empty, as shown, so the tests can’t send email.
 
 ```sh
 npm run lint
@@ -193,41 +297,52 @@ npx playwright install chromium
 npm run test:browser
 ```
 
-`npm test` covers the API, stored data and shared rules. `npm run test:browser` opens the built app in Chromium at phone sizes. It checks saving, the time picker, location prompts, focus, large text, scrolling, failed connections and whether anything jumps or flashes. It also checks Admin at desktop sizes. You need to install Chromium only once per Playwright version. The browser tests imitate iPhone taps and address bars, so still try changes on a real phone.
+`npm test` covers the API, stored data and shared rules. `npm run test:browser` opens the built app in Chromium at phone sizes. It checks saving, the time picker, location prompts, focus, large text, scrolling, failed connections and whether anything jumps or flashes. It also checks Admin at desktop sizes. Install Chromium once for each Playwright version. These tests only imitate an iPhone’s taps and address bar, so try changes on a real phone, too.
 
-GitHub [runs lint, the build, type checks and both test commands](.github/workflows/tests.yml) on every pull request and after each merge to `main`. The browser tests run alongside the other checks. The required **Tests** check passes only when both halves pass.
+GitHub [runs lint, the build, type checks and both test commands](.github/workflows/tests.yml) on every pull request and after each merge to `main`. The browser tests run at the same time as the other checks. The **Tests** check is required, and passes only when both groups pass.
 
-Before shipping UI changes, follow the [accessibility checklist](CLAUDE.md) and [design guide](DESIGN.md#check-the-interface). Check keyboard navigation, focus, screen-reader announcements, contrast and reduced motion. Test Larger Text separately from page zoom.
+Before you ship a change to the screens, follow the [accessibility checklist](CLAUDE.md) and [design guide](DESIGN.md#check-the-interface). Check keyboard navigation, focus, screen-reader announcements, contrast and reduced motion. Test the phone’s Larger Text setting separately from page zoom.
 
 <details>
 <summary>Checking the paw-print Easter egg</summary>
 
-Each tap on the **Coverage** or **Past Days** tab has a 10% chance of starting a trail while none is running. The prints fade as they walk from lower left to upper right. They ignore taps, stay out of the accessibility tree and disappear entirely with reduced motion enabled.
+Each tap on the **Coverage** or **Past Days** tab has a 10% chance of starting a trail while none is running. The prints fade as they walk from lower left to upper right. You can tap through them, and screen readers skip them. They never appear if the device is set to reduce motion.
 
 </details>
 
 ## Deployment
 
-Vercel deploys `main` from GitHub. The app creates its tables on first use. It records that setup in `schema_versions` and runs it again only when a release changes the tables. If you remove a table or column by hand, delete the rows in `schema_versions` too, and the next server to start will restore it, without its old data. Keep production secrets separate from local and preview settings.
+Vercel publishes the `main` branch from GitHub. The app creates its database tables the first time it runs. It records that in the `schema_versions` table, and repeats the setup only when a release changes the tables. If you remove a table or column by hand, also delete the rows in `schema_versions`. The next server to start will then create it again, without its old data.
 
-On Vercel, [BotID Basic](https://vercel.com/docs/botid) checks report, feedback, activity, diagnostic, and sign-in requests. These POST routes require a completed human check. They reject verified bots, other detected bots, skipped checks, and incomplete results. If verification fails, the server declines the request. Bots and agents can still read public pages, photos, and data through GET requests. The [security headers](next.config.ts) let pages load scripts only from this site, which includes the bot check. Leave system environment variables and OIDC enabled. Local builds skip BotID.
+### Bot protection
 
-| Server variable | Purpose |
-| --- | --- |
-| `DATABASE_URL` | Neon Postgres connection string. Required on Vercel. |
-| `ORGANIZER_PASSWORD_HASH` | Enables Admin sign-in. Store the hash only. |
-| `IP_SALT` | Random secret for hashing IP addresses used to limit submissions. Required on Vercel. Without it, submissions and sign-in fail. |
-| `ADMIN_TOKEN` | Optional, separate random secret for scripted exports. |
-| `RESEND_API_KEY`, `ALERT_EMAIL` | Optional. Together they turn on [email alerts](lib/alerts.ts) through [Resend](https://resend.com). |
-| `ALERT_FROM` | Optional sender on a domain verified in Resend. The default sender only reaches the address on the Resend account. |
-| `PARK_LAT`, `PARK_LNG` | Optional overrides for the [point](lib/park.ts) that `distance_m` in the private CSV is measured from. |
+On Vercel, [BotID Basic](https://vercel.com/docs/botid) checks that a person, not a bot, is sending a report, feedback, activity, an error report or a sign-in. The server refuses the request if BotID finds any bot, even a known one, or if the check fails, is skipped or doesn’t finish. Bots and AI agents can still read public pages, photos and data. Keep Vercel’s system environment variables and OIDC turned on. Local copies of the app skip this check.
+
+The [security headers](next.config.ts) let pages load scripts only from this site, which includes the bot check.
+
+### Settings
+
+These are environment variables. On Vercel, add them to the project’s environment variables. For local development, put them in `.env.local`, which Git ignores.
+
+**Never put a secret in the repository, which is public.** In Vercel, save each secret with the **Sensitive** type, so nobody can read it back. Use different secrets for the live site, previews and your own computer.
+
+| Setting | Secret? | What it does |
+| --- | --- | --- |
+| `DATABASE_URL` | **Yes** | Connects to the Neon Postgres database. It contains the database password. Required on Vercel. |
+| `ORGANIZER_PASSWORD_HASH` | **Yes** | Turns on Admin sign-in. It is a scrambled form of the organizer password. Never store the password itself. [How to create it](#set-or-change-the-organizer-password). |
+| `IP_SALT` | **Yes** | A random value used to scramble IP addresses. Anyone who has it could work out the addresses from the scrambled versions. Required on Vercel. Without it, submissions and sign-in fail. |
+| `ADMIN_TOKEN` | **Yes** | Optional. A random value that lets a script [download all private data](#scripted-exports). Don’t reuse another secret. |
+| `RESEND_API_KEY` | **Yes** | Optional. The key for [Resend](https://resend.com), which sends the [email alerts](lib/alerts.ts). Alerts also need `ALERT_EMAIL`. Set both for Production only. |
+| `ALERT_EMAIL` | Private, but not a key | Optional. The organizer address that gets the alerts. |
+| `ALERT_FROM` | Private, but not a key | Optional. The address alerts come from. Its domain must be verified in Resend. Without this setting, alerts can only reach the address on the Resend account. |
+| `PARK_LAT`, `PARK_LNG` | No | Optional. Replace the [point in the park](lib/park.ts) used to measure `distance_m` in the private CSV. |
 
 <details>
 <summary>Organizer access, exports, and data review</summary>
 
 ### Set or change the organizer password
 
-Run this in Bash or Zsh to generate the [sign-in hash](lib/organizer.ts). Store the output as `ORGANIZER_PASSWORD_HASH` in Vercel or in `.env.local` for local development.
+Run this in Bash or Zsh. It asks for a password and prints the [sign-in hash](lib/organizer.ts), a scrambled form of it. Save the output as `ORGANIZER_PASSWORD_HASH`, in Vercel for the live site or in `.env.local` on your computer. Treat it as a secret.
 
 ```sh
 (
@@ -247,45 +362,55 @@ Run this in Bash or Zsh to generate the [sign-in hash](lib/organizer.ts). Store 
 )
 ```
 
-Deploying a new hash invalidates existing sessions on that deployment. Missing or malformed hashes disable sign-in.
+Deploying a new hash signs everyone out. If the hash is missing or not in the right format, nobody can sign in.
 
-Each IP address gets eight sign-in attempts in 15 minutes, and everyone together gets 100. Past that, nobody can sign in until the 15 minutes end, but organizers who are already signed in stay in. System health shows when this happens.
+Each IP address can try to sign in eight times in 15 minutes. Everyone together can try 100 times. After 100, nobody can sign in until the 15 minutes end, but organizers who are already signed in stay signed in. System health shows when a limit is reached.
 
 ### Scripted exports
 
-Send `Authorization: Bearer <ADMIN_TOKEN>` in the request header. Keep the token out of URLs. The [export endpoint](app/api/export/route.ts) also accepts an organizer session.
+A script can download the private data. Send `Authorization: Bearer <ADMIN_TOKEN>` as a request header. Never put the token in a URL. The [export address](app/api/export/route.ts) also works in a browser where an organizer is signed in.
 
 | GET request | Download |
 | --- | --- |
 | `/api/export` | Reports CSV, including private fields, flags, photo counts, and test status |
-| `/api/export?type=feedback` | Feedback CSV, including optional email addresses and read and resolution status |
-| `/api/export?filtered=1&from=2026-06-01&to=2026-06-30` | Reports matching the filters, with the same names as in [`lib/records.ts`](lib/records.ts). Also works with `type=feedback`. |
-| `/api/export?entry=42&photo=2` | Second photo for report 42. Use the report `id` and a number from 1 to `photo_count`. |
+| `/api/export?type=feedback` | Feedback CSV, including any email addresses and whether each message is read or resolved |
+| `/api/export?filtered=1&from=2026-06-01&to=2026-06-30` | Only the reports that match the filters. [`lib/records.ts`](lib/records.ts) lists the filter names. Also works with `type=feedback`. |
+| `/api/export?entry=42&photo=2` | The second photo on report 42. Use the report’s `id` and a number from 1 to its `photo_count`. |
 
 ### Monitoring
 
-[Diagnostic events](lib/diagnostics.ts) cover browser errors, location issues, failed requests, photo errors, bot blocks, and server failures. The app saves daily totals and first and last times for each category and browser/OS family. The diagnostic table never receives exception text, URLs, stacks, form fields, IP addresses, or device identifiers.
+The app counts [problems](lib/diagnostics.ts) such as browser errors, location failures, failed requests, photo errors, blocked bots and server failures. For each type of problem, browser and operating system, it saves a daily total and the first and last times. It never saves error messages, web addresses, code traces, anything typed in a form, IP addresses or device IDs.
 
-Repeated events are limited. Older data expires from the 30-day view and is deleted on the next diagnostic write or health check. The database check runs when you open or refresh System health. If the database is down, Admin may also be unavailable. Check [Vercel logs](https://vercel.com/docs/logs/runtime) for recent server failures. Offline browser events can be lost when the tab closes.
+If the same problem repeats quickly, some repeats are not counted. System health shows 30 days. Older totals are deleted the next time a problem is recorded or someone opens System health.
+
+The database check runs when you open or refresh System health. If the database is down, Admin may not work either. Check the [Vercel logs](https://vercel.com/docs/logs/runtime) for recent server failures. Problems that happen while a browser is offline can be lost when the tab closes.
 
 ### Review flags and storage
 
-[Review flags](lib/park.ts) never block a report.
+The app adds [review flags](lib/park.ts) to reports that organizers may want to check. A flag never stops a report from being saved.
 
-| Flag | Default condition |
+| Flag | When it is added |
 | --- | --- |
-| `outside_park` | Shared location outside the [park’s boundary](#privacy-and-sharing). Checked whenever a report is read, so it always matches `within_park`. |
-| `odd_hour` | Start before 5 AM or end after 10 PM |
+| `outside_park` | The shared location is outside the [park’s boundary](#privacy-and-sharing). This is worked out each time a report is read, so it always matches `within_park`. |
+| `odd_hour` | The visit starts before 5 AM or ends after 10 PM. |
 | `large_count` | More than 150 people or dogs. The count also stays out of the highest counts until an organizer approves it. |
-| `possible_typo` | More than six dogs for each person with dogs, the [most Mill Valley allows](https://ecode360.com/44314207) one person to walk. Or no dogs, while another report that overlaps it by at least 10 minutes counted 10 or more. |
+| `possible_typo` | The report has more than six dogs for each person with dogs. Six is the [most Mill Valley allows](https://ecode360.com/44314207) one person to walk. Or it has no dogs, but another report that overlaps it by at least 10 minutes counted 10 or more. |
 
-A `possible_typo` flag is a reason to look, not proof of a mistake. It leaves the report, its counts and the public pages alone, and visitors never see it. Like `outside_park`, it is worked out whenever a report is read. An earlier report can gain the flag when a later one arrives. Tests, excluded reports and large counts awaiting approval are never used for the comparison. It misses many mistakes, such as a wrong total of people. Change its numbers in [`LIMITS`](lib/park.ts).
+**A `possible_typo` flag is a reason to look, not proof of a mistake.** It doesn’t change the report, its counts or the public pages, and visitors never see it. It is worked out each time a report is read, so an earlier report can gain the flag when a later one arrives. The app never compares a report with tests, excluded reports or large counts waiting for approval. It misses many mistakes, such as a wrong total of people. Change its numbers in [`LIMITS`](lib/park.ts).
 
 Before a visit is saved, the form asks visitors to confirm more than six dogs for each person with dogs. A confirmed count still gets the flag. The form never compares a visit with other reports, because that would reveal a hidden count.
 
-Reports store a salted IP hash and the browser's user-agent string. The app clears IP hashes older than 30 days when the next visit is saved. Each IP address can submit 20 visits and 10 feedback messages and start 60 activity sessions per hour. The hour starts with the first one, and undone visits still count. The [limits](lib/limits.ts) table keeps a salted IP hash for about a day.
+**IP addresses.** Reports and feedback store a scrambled form of the sender’s IP address (a salted hash), not the address itself. The app clears it from records older than 30 days, the next time a visit is saved. A separate [limits](lib/limits.ts) table keeps the scrambled address for about a day. Reports also store the browser’s user-agent string.
 
-Photos share the database with the counts, so they have daily limits. New photos can use 25 MB a day across all visitors. After that, the form asks people to remove photos and save the count alone. Photo views can read 150 MB a day from the database, not counting repeat views that Vercel serves. After that, photos stop loading until the next day and counts keep working. The server also keeps each photo within 380 KB. Change these numbers in [`LIMITS`](lib/park.ts).
+**Limits on submissions.** In an hour, each IP address can send 20 visits and 10 feedback messages, and start 60 activity sessions. The hour starts with the first one. Visits that were undone still count.
+
+**Limits on photos.** Photos share the database with the counts, so they have daily limits for all visitors together. Each limit runs for 24 hours from its first use.
+
+- **New photos:** 25 MB. After that, the form asks people to remove their photos and save the count alone.
+- **Viewing photos:** 150 MB read from the database. Repeat views that Vercel serves don’t count. After that, photos stop loading until the 24 hours end. Counts keep working.
+- **Each photo:** the server keeps it within 380 KB.
+
+Change these numbers in [`LIMITS`](lib/park.ts).
 
 To take photos down, use **Make photos private** in Admin.
 
