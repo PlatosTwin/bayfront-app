@@ -2188,7 +2188,7 @@ test("erasing a report or message also clears the times and device of its activi
   assert.equal(kept.length, 2);
   for (const { id, action_id, ...row } of kept) {
     // The database numbers actions in order, so an old number would show when they happened.
-    assert.ok(action_id > untouched.action_id, id);
+    assert.equal(action_id, 1, id);
     assert.deepEqual(Object.fromEntries(Object.entries(row).filter(([, value]) => value !== null)), {
       opened_on: date, qr: true, started: true, reports: 1, test: false, device: "phone", os: "iOS",
       action: "past_open", happened: date + " 00:00:00" });

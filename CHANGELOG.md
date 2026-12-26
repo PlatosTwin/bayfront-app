@@ -10,6 +10,7 @@ All dates and times are Pacific. Times are within about a minute of when the cha
 
 ### Changes to the data
 
+- **5:55 PM: Reports sent before December 23 at 11:30 AM no longer show the public that they had a location.** Until that morning, the form said that only organizers could see it. This changes two reports: they lose their pin in Past Days, and new downloads show `has_location=false` and a blank `within_park`. Their counts don’t change, and organizers still see the location. ([b399931](https://github.com/PlatosTwin/bayfront-app/commit/b39993177c69e34c07fdce215b950c0cf3aaa864))
 - **5:43 PM: A save interrupted by a reload no longer adds the visit twice.** This could happen when the page reloaded while saving a visit with a remembered location, and the person then saved the restored visit again. If photos have to be added again, a second copy is still possible. A search of earlier reports found no two with the same date, times and counts. ([dd035d1](https://github.com/PlatosTwin/bayfront-app/commit/dd035d19e7e3426fd731866ba11ba82a5b20e541))
 - **5:31 PM: Organizers can erase the email address or text of a feedback message.** In the organizers’ private feedback download, erased values are blank and the row stays. Counts and public data don’t change. ([86cf08d](https://github.com/PlatosTwin/bayfront-app/commit/86cf08d0f8b0f40c6d5cd33b42b3535e1b86809f))
 - **5:05 PM: New reports carry a random browser ID for two years.** It helps organizers spot repeat reports. Admin shows which reports came from the same browser profile, which doesn’t prove the same person or device. Reports sent before this change, or from a page opened before it, have no ID. The counts, public data and downloads don’t change. **What we store** explains it, and **Forget** clears the ID from a browser. ([4fe063e](https://github.com/PlatosTwin/bayfront-app/commit/4fe063e4fd0aee6035063d0b99752603aa6513e8))
@@ -29,6 +30,10 @@ All dates and times are Pacific. Times are within about a minute of when the cha
 
 ### Other changes
 
+- Erasing a report’s or message’s details also removes the times and device details from the sender’s activity on the site. The activity totals stay the same.
+- **What we store** says that organizers can also erase feedback messages.
+- **Keep editing** matches the other buttons.
+- The guide in the public download gives the right time for the dog park fix, and the README says where `distance_m` is measured from.
 - **What we store**, below the form, explains what the site keeps and how to ask for your details to be erased.
 - The privacy note below the form is shorter and shares a line with **What we store**. What stays private hasn’t changed.
 - **What we store** now says that the site records activity from people who only look around, that feedback is emailed to an organizer, and what an open tab keeps. The site already did these things.
@@ -71,7 +76,7 @@ All dates and times are Pacific. Times are within about a minute of when the cha
 - **5:56 PM: Organizers can flag a report for questionable data quality.** The flag shows in Past Days and in the new `quality_flagged` CSV column. Flagged reports still count. ([87b8dd9](https://github.com/PlatosTwin/bayfront-app/commit/87b8dd94cda2202597740e82e53f8218d21169be))
 - **5:10 PM: A saved report can be undone for ten seconds.** It becomes public after that, and an undone report is deleted. Sending the same visit again after a lost connection also no longer creates a second copy. For the previous 24 minutes, the browser waited ten seconds before sending the report. Before 4:46 PM, there was no undo. ([1dc1fc2](https://github.com/PlatosTwin/bayfront-app/commit/1dc1fc2e6dfeddf46a3b70d2267e6b0ebb1afe7e))
 - **11:47 AM: The check that blocks automated submissions became stricter.** ([dc670d6](https://github.com/PlatosTwin/bayfront-app/commit/dc670d671a95663b658ec21429b246f91fdf3f9b))
-- **11:26 AM: The CSV shows whether a shared location was inside the park.** The new `within_park` column uses Marin County’s “Bayfront Park” outline. The county maps the off-leash dog park as a separate area, so locations in the dog park showed `false` until December 25 at 3:41 PM. The column covers older reports too. ([1c86010](https://github.com/PlatosTwin/bayfront-app/commit/1c860104624c01fa12005c9f7d8e9ac30b9768e9))
+- **11:26 AM: The CSV shows whether a shared location was inside the park.** The new `within_park` column uses Marin County’s “Bayfront Park” outline. The county maps the off-leash dog park as a separate area, so locations in the dog park showed `false` until December 25 at 3:41 PM. The column covered older reports too, until December 25, when those sent before 11:30 AM went blank. ([1c86010](https://github.com/PlatosTwin/bayfront-app/commit/1c860104624c01fa12005c9f7d8e9ac30b9768e9))
 - **11:14 AM: Anyone can download all public reports as a CSV.** It comes with a guide to its columns and leaves out test visits, names, contact details, notes and exact locations. ([7f4ba1c](https://github.com/PlatosTwin/bayfront-app/commit/7f4ba1cd376dfc376cde6ae4a1f78b4fed60fa91))
 - **10:40 AM: Today’s counts stay hidden until midnight.** Before, everyone could see a count as soon as it was saved, which could have influenced other people counting that day. Visit times still show right away. ([1a04b53](https://github.com/PlatosTwin/bayfront-app/commit/1a04b5328dbfd2152d9c6eebde170df1179b3fe0))
 
