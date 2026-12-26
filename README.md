@@ -341,7 +341,7 @@ If you change what the site stores, update [the text of What we store](app/what-
 
 Vercel publishes the `main` branch from GitHub. The app creates its database tables the first time it runs. The app records the setup in the `schema_versions` table, and repeats the setup only when a release changes the tables. If you remove a table or column by hand, also delete the rows in `schema_versions`. The next server to start will then create the table or column again, without its old data.
 
-`survey.savebayfrontdogpark.org` serves the same site as `bayfront-app.vercel.app`. Browsers treat the two addresses as separate sites. Someone who uses both gets two browser IDs and two sets of remembered details.
+The site’s address is `bayfront-app.vercel.app`. A second address, `survey.savebayfrontdogpark.org`, is planned but isn’t live yet. Browsers will treat the two addresses as separate sites, so someone who uses both will get two browser IDs and two sets of remembered details.
 
 ### Bot protection
 
