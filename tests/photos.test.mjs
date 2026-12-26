@@ -2157,16 +2157,40 @@ eveningTest("erasing contact details clears old copies and stops an open editor 
   await q("delete from entries where id = $1", [id]);
 });
 
-eveningTest("IP hashes are deleted after a month", async () => {
+eveningTest("old IP hashes and device details are deleted when What we store says, by a save or a new visit", async t => {
   const q = await globalThis.__bayfrontDb;
-  const add = age => q(`insert into feedback (category, message, ip_hash, created_at) values ('Idea', 'Age check', 'hash', now() - $1::int * interval '1 day')`, [age]);
-  await add(31);
-  await add(29);
-  assert.equal((await save(2, [], false, "192.0.2.151", "07:55")).status, 201);
-  const ages = () => q("select ip_hash from feedback where message = 'Age check' order by created_at");
-  for (let i = 0; i < 100 && (await ages())[0].ip_hash; i++) await new Promise(resolve => setTimeout(resolve, 20));
-  assert.deepEqual((await ages()).map(row => row.ip_hash), [null, "hash"]);
-  await q("delete from feedback where message = 'Age check'");
+  const visits = [randomUUID(), randomUUID()];
+  t.after(async () => {
+    await q("delete from entries where notes = 'Age check'");
+    await q("delete from feedback where message = 'Age check'");
+    await q("delete from site_visits where id = any($1::uuid[])", [visits]);
+  });
+  const ages = [731, 729, 31, 29];
+  const rows = async table => (await q(`select ip_hash is not null as ip, ${table === "entries" ? "user_agent is not null" : "true"} as agent,
+    site_visit_id is not null as link from ${table} where ${table === "entries" ? "notes" : "message"} = 'Age check' order by created_at`))
+    .map(({ ip, agent, link }) => [ip, agent, link]);
+  const triggers = [
+    async () => assert.equal((await save(2, [], false, "192.0.2.151", "07:55")).status, 201),
+    async () => assert.equal((await fetch(origin + "/api/visits", {
+      method: "POST", headers: { origin, "content-type": "application/json", "fly-client-ip": "192.0.2.151" },
+      body: JSON.stringify({ id: visits[1], qr: false, stage: "open" }),
+    })).status, 204),
+  ];
+  for (const trigger of triggers) {
+    for (const age of ages) {
+      await q(`insert into entries (visit_date, start_time, end_time, people, people_with_dogs, dogs, notes, ip_hash, user_agent, site_visit_id, created_at)
+        values ($1::date - 6, '09:00', '09:30', 4, 0, 0, 'Age check', 'hash', 'agent', $2, now() - $3::int * interval '1 day')`, [date, visits[0], age]);
+      await q(`insert into feedback (category, message, ip_hash, site_visit_id, created_at)
+        values ('Idea', 'Age check', 'hash', $1, now() - $2::int * interval '1 day')`, [visits[0], age]);
+    }
+    await trigger();
+    // The link on a message is the last thing to go.
+    for (let i = 0; i < 100 && (await rows("feedback"))[0][2]; i++) await new Promise(resolve => setTimeout(resolve, 20));
+    assert.deepEqual(await rows("entries"), [[false, false, false], [false, true, true], [false, true, true], [true, true, true]]);
+    assert.deepEqual(await rows("feedback"), [[false, true, false], [false, true, true], [false, true, true], [true, true, true]]);
+    await q("delete from entries where notes = 'Age check'");
+    await q("delete from feedback where message = 'Age check'");
+  }
 });
 
 test("one address can start only so many activity sessions, and sessions already open keep working", async () => {

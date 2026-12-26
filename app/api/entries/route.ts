@@ -7,7 +7,7 @@ import { recordVisit, visitInfo } from "@/lib/traffic";
 import { createHash, randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import { db, type Query } from "@/lib/db";
-import { forgetOldAddresses, reserve } from "@/lib/limits";
+import { forgetOldDetails, reserve } from "@/lib/limits";
 import { LIMITS, PARK, TEST_VISIT_MARKER, VISIT_AGE_MESSAGE, countError, distanceM, parkToday, reviewFlags, visitCheck } from "@/lib/park";
 import { isDate, isEmail, isTime, isUuid } from "@/lib/validate";
 
@@ -228,7 +228,7 @@ export async function POST(req: Request) {
       if (!kept) return;
     }
     await Promise.all([
-      forgetOldAddresses(q),
+      forgetOldDetails(q),
       visit && recordVisit(q, visit, stage, req),
       alertReport(q, {
         id: String(saved.id), date, today: date === parkToday(), start, end, people, withDogs, dogs, test: stage === "test",
