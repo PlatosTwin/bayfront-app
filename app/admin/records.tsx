@@ -221,11 +221,11 @@ export function ReportCard({ report: r, feedback, matching = [], open, refresh }
           data-change={change} onClick={() => { setSaved(""); setChanging(change); }}>{statusLabel(change)}</button>)}
         <button type="button" className="text-action" aria-disabled={busy} aria-busy={busy} onClick={changeFlag}>
           <Icon name={flagged ? "flagFilled" : "flag"} size={17} />
-          {flagged ? "Remove quality flag" : "Flag for questionable data quality"}
+          {flagged ? "Remove flag" : "Flag as possibly inaccurate"}
         </button>
         {!editing && !changing && (r.flags.length > 0 || matching.length > 0 || r.checked_at) &&
           <CheckReport report={r} refresh={refresh} />}
-        <span role="status" className="quality-flag">{flagged ? "Flagged for questionable data quality" : ""}</span>
+        <span role="status" className="quality-flag">{flagged ? "Flagged as possibly inaccurate" : ""}</span>
       </div>
       {problem && <p role="alert" className="error">{problem}</p>}
     </article>

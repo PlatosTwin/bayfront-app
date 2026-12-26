@@ -947,7 +947,9 @@ describe("the app in a browser", { concurrency: 4 }, () => {
     for (const text of ["each time you use this site, even if you never send anything", "link to your report or message, two years after you used this site",
       "keep the code for about a day after you use this site", "link your report or message to your activity record",
       "with your report or message for about a month", "erase your feedback message and email address",
-      "email a copy of your message to an organizer", "called Resend delivers the email", "keeps an unfinished report"])
+      "email a copy of your message to an organizer", "called Resend delivers the email", "keeps an unfinished report with its notes",
+      "whether that location was inside the park", "date, times and counts of each new report", "The report keeps its counts, notes and photos",
+      "loses its exact times, city, browser and device model"])
       assert.ok(note.includes(text), text);
   });
 
@@ -1323,7 +1325,7 @@ describe("Admin on a desktop", () => {
     await page.keyboard.press("Enter");
     await row(id).getByRole("button", { name: "Erase contact details" }).focus();
     await page.keyboard.press("Enter");
-    await row(id).getByText("This permanently removes").waitFor();
+    await row(id).getByText("that activity loses its exact times, city, browser and device model").waitFor();
     await page.keyboard.press("Escape");
     assert.equal(await page.evaluate(() => document.activeElement.dataset.change), "erase_contact");
     // A search for the erased address would hide the row, so open the report itself.
@@ -1356,6 +1358,7 @@ describe("Admin on a desktop", () => {
     await page.keyboard.press("Enter");
     const form = page.getByRole("form", { name: `Erase details, feedback #${id}` });
     await form.getByText("doesn’t erase the email alert").waitFor();
+    await form.getByText("the exact times, city, browser and device model of that activity").waitFor();
     assert.equal(await focused(), "email");
     assert.equal(await form.getByLabel("Email address").isChecked(), true);
     assert.equal(await form.getByLabel("Message", { exact: true }).isChecked(), false);

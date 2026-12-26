@@ -34,7 +34,7 @@ export function ReceiptImpact({ date, start, end }: { date: string; start: strin
       {/* Hold the height of the tallest result, so Undo doesn't move when coverage arrives. */}
       <div className="impact-space" aria-hidden="true">
         {expected.map(slot => <strong key={slot.hour}>{hourLabel(slot.hour)} · {COVERAGE_GOAL} of {COVERAGE_GOAL} minutes covered</strong>)}
-        <span>Thanks! An hour is covered after {COVERAGE_GOAL} minutes of counting.</span>
+        <span>Thanks! Your visit helped reach {COVERAGE_GOAL} minutes of counting in an hour.</span>
       </div>
       <div className="impact-space" aria-hidden="true">
         <strong>Thanks for counting!</strong><span>{thanks}</span>
@@ -49,7 +49,7 @@ export function ReceiptImpact({ date, start, end }: { date: string; start: strin
           </strong>
         ))}
         <span>{!slots.length ? thanks
-          : reached ? `Thanks! An hour is covered after ${COVERAGE_GOAL} minutes of counting.`
+          : reached ? `Thanks! Your visit helped reach ${COVERAGE_GOAL} minutes of counting in an hour.`
           : partial ? `Thanks for helping cover ${hourLabel(slots[0].hour)}.`
           : "Thanks for helping us count today."}</span>
       </div>

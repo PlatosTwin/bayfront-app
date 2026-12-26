@@ -365,7 +365,7 @@ export default function LogForm({ view, onNewVisit, draft, setDraft, feedback }:
     } catch {
       trackAction("save_failed");
       reportClientIssue(photos.files.length ? "upload_network" : "report_network");
-      setError({ message: "We can’t tell if your count was saved. Check your connection and save again. Your visit won’t be added twice." });
+      setError({ message: "We can’t tell if your count was saved. Check your connection and save again. If you change nothing first, your visit won’t be added twice." });
       setStatus("idle");
     }
   };
@@ -394,7 +394,7 @@ export default function LogForm({ view, onNewVisit, draft, setDraft, feedback }:
       if (currentView() !== "log") location.hash = "#log";
       setStatus("idle");
     } catch {
-      setUndoError("We can’t tell if your count was undone. Check your connection and try again.");
+      setUndoError("We can’t tell if Undo worked. Check your connection and try again.");
       setStatus("saved");
     }
   };

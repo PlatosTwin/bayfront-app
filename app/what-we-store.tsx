@@ -59,13 +59,13 @@ export function WhatWeStore() {
           <li>Your browser keeps its own copy of the browser ID for up to 400 days after your last report.</li>
           <li>To clear your contact details, location choice and browser ID from your browser, open <b>Contact &amp; location</b> in the form and tap <b>Forget</b>.</li>
           <li><b>Forget</b> doesn’t change reports you already sent. Your next report gets a new browser ID.</li>
-          <li>Your browser also keeps an unfinished report, your place on the page and an ID for your activity record. Closing the tab usually clears all three.</li>
+          <li>Your browser also keeps an unfinished report with its notes, your place on the page and an ID for your activity record. Closing the tab usually clears all three.</li>
         </ul>
         <h3>Ask us to erase your details</h3>
         <ul>
           <li>Tap <b>Feedback</b> at the bottom of the page and say what you want erased. For a report, include the date and time of your visit.</li>
-          <li>An organizer can erase your name, contact details, location, browser ID, browser description and scrambled IP code from a report, and disconnect the report from your activity record. The counts, notes and photos stay.</li>
-          <li>An organizer can erase your feedback message and email address from this site. The copy of your message that we already emailed to an organizer stays.</li>
+          <li>An organizer can erase your name, contact details, location, browser ID, browser description and scrambled IP code from a report, and disconnect the report from your activity record. The activity record then loses its exact times, city, browser and device model. The report keeps its counts, notes and photos.</li>
+          <li>An organizer can erase your feedback message and email address from this site. Erasing them also removes the scrambled IP code and disconnects your message from your activity record. The copy of your message that we already emailed to an organizer stays.</li>
         </ul>
         <a href="https://github.com/PlatosTwin/bayfront-app#privacy-and-sharing" target="_blank" rel="noopener noreferrer">
           Read more about privacy<span className="sr-only"> on GitHub (opens in a new tab)</span></a>

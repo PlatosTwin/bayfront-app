@@ -143,7 +143,7 @@ const statusForms: Record<StatusChange, { label: string; effect: string; done: s
   hide_photos: { label: "Make photos private", done: "Photos are private",
     effect: "This removes all of this report’s photos from Past Days. Organizers can still see the photos. You can’t make the photos public again." },
   erase_contact: { label: "Erase contact details", done: "Contact details erased",
-    effect: "This permanently removes the name, email, phone, location, scrambled IP address, browser ID, device details and link to the visitor’s site activity. Old names, contact details and notes are also removed from Edit history. The counts, photos and current notes stay. Don’t put personal details in the reason." },
+    effect: "This permanently removes the name, email, phone, location, scrambled IP address, browser ID and browser details from the report. The report is disconnected from the visitor’s site activity, and that activity loses its exact times, city, browser and device model. Old names, contact details and notes are also removed from Edit history. The counts, photos and current notes stay. Don’t put personal details in the reason." },
 };
 export const statusLabel = (change: StatusChange) => statusForms[change].label;
 
@@ -217,7 +217,7 @@ export function EraseFeedbackForm({ id, email, message, device, ...form }: Chang
   id: string; email: boolean; message: boolean; device: boolean;
 }) {
   return <ConfirmForm {...form} id={id} record="message" label="Erase details" done="Details erased"
-    effect={`This permanently removes ${email || message ? `each item you tick${device ? ", plus " : ""}` : ""}${device ? "the scrambled IP address and the link to the sender’s site activity" : ""}. The date, category and status stay. Don’t put personal details in the reason.`}
+    effect={`This permanently removes ${email || message ? `each item you tick${device ? ", plus " : ""}` : ""}${device ? "the scrambled IP address and the link to the sender’s site activity, along with the exact times, city, browser and device model of that activity" : ""}. The date, category and status stay. Don’t put personal details in the reason.`}
     choices={<>
       {(email || message) && <fieldset className="erase-choices">
         <legend className="sr-only">What to erase</legend>
