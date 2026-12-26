@@ -10,7 +10,7 @@ All dates and times are Pacific. Times are within about a minute of when the cha
 
 ### Changes to the data
 
-- **Every report shows the weather, sunrise, sunset and distance to Mars.** Past Days, Admin, the public API and both report downloads now give the temperature, clouds, wind, and rain in the last 12 and 24 hours, for the middle of each visit. Older reports have them too. The weather is the National Weather Service’s hourly estimate for points within half a mile of the park. In the CSV files, 11 new columns follow the old ones, starting with `temperature_f`. The counts don’t change. [How the weather is matched](README.md#weather-sun-and-mars).
+- **9:55 AM: Every report shows the weather, sunrise, sunset and distance to Mars.** Past Days, Admin, the public API and both report downloads now give the temperature, clouds, wind, and rain in the last 12 and 24 hours, for the middle of each visit. Older reports have them too. The weather is the National Weather Service’s hourly estimate for points within half a mile of the park. In the CSV files, 11 new columns follow the old ones, starting with `temperature_f`. The counts don’t change. [How the weather is matched](README.md#weather-sun-and-mars). ([c7d80fa](https://github.com/PlatosTwin/bayfront-app/commit/c7d80fa57ed3b88909f8751d0513624a2a72468a))
 
 ## December 25, 2026
 

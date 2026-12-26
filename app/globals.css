@@ -1467,7 +1467,7 @@ summary::-webkit-details-marker { display: none; }
 /* The planet is always on the last line. Keep its tip off the counts. */
 .conditions [role="tooltip"] { bottom: 1.8em; }
 /* Just for fun, so paler than the text around it. */
-.conditions .planet { color: var(--control-edge); }
+.conditions .planet { color: #a5b3ab; }
 .conditions .planet:focus-visible { color: var(--green); }
 .weather-sources { margin: var(--gap) calc(var(--pad) + 1px) 0; text-wrap: wrap; }
 .weather-sources svg { flex: none; }
