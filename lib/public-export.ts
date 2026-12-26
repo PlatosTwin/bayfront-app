@@ -16,7 +16,8 @@ The Highest counts chart on the site shows the largest number in any one
 report each day. Don't add reports together to get a daily total. Two visits
 can overlap, so the same people and dogs can be in both reports. People in
 one report may have arrived at different times, and longer visits can
-include more people. If a date is missing, nobody sent a report that day.
+include more people. If a date is missing, the public data has no
+reports for that day.
 The park may still have been busy.
 
 ## Dates and times

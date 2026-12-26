@@ -71,7 +71,7 @@ The **Highest counts** chart covers 14 days. For each past day, it shows the lar
 - **Don’t add reports together.** Visits can overlap, so the same people and dogs could be counted twice.
 - **People with dogs are part of the total people count.**
 - **On one day, the highest counts of people, people with dogs and dogs can come from three different reports.**
-- **A missing day means nobody reported.** The park may still have been busy.
+- **A missing day means the public data has no reports for that day.** The park may still have been busy.
 - **Flagged reports still count** toward the chart.
 - **Counts over 150 people or dogs wait for approval.** These reports show **Awaiting review** and stay out of the chart until an organizer approves them.
 - **Organizers can remove a false report** from the public results.

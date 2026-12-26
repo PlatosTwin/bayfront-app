@@ -34,7 +34,7 @@ clock. Counts for today's visits stay hidden until midnight Pacific time.
 Until midnight, the CSV leaves today's counts blank, and JSON leaves out
 today's counts and peaks. To get today's counts, fetch the data again after
 midnight. A zero means the volunteer looked and counted none. If a date is
-missing, nobody sent a report for that date.
+missing, the public data has no reports for that date.
 
 The CSV uses UTF-8, a header row and commas between fields.
 
