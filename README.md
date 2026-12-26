@@ -80,8 +80,8 @@ Each report in Past Days and Admin shows the weather at the park halfway between
 - **Why an estimate?** We found no official station in Mill Valley that measures temperature, clouds, wind and rain. The nearest airports with working sensors are 18 and 20 miles away.
 - **How close is the rain?** We compared the 12 wettest days from October 20 to December 4, 2026 with a volunteer’s rain gauge 1.3 miles from the park. The estimates for the gauge’s spot missed its daily total by 0.16 inches on average. Oakland airport’s gauge missed the total by 0.38 inches on average. The estimates added up to about a fifth less rain than the volunteer’s gauge caught.
 - **Hours.** The weather is for the hour nearest the middle of the visit. The rain periods end at the same hour, so they can start and end up to 30 minutes early or late. Less than 0.01 inch counts as 0.
-- **Missing readings** say **not available** on the page and are blank in downloads. They never show as zero. One missing hour leaves that rain total blank.
-- **New reports** can show **not available** for an hour or two, until the estimates arrive.
+- **Missing readings** are blank in downloads. On the page, they say **not in yet** for three days after the visit, while the site keeps asking for them, and **not available** after that. They never show as zero. One missing hour leaves that rain total blank.
+- **New reports** can show **Weather not in yet** for an hour or two, until the estimates arrive.
 - **Privacy.** The site asks the weather service for every hour of the day, whether or not anyone visited. The request says nothing about a visit or a visitor. The site stores the hourly weather in its own table, and saves no weather with a report.
 
 ### How to interpret these counts

@@ -927,15 +927,29 @@ describe("the app in a browser", { concurrency: 4 }, () => {
       const missing = { ...conditions, weather: { ...conditions.weather, windMph: null, windGustMph: null, windFrom: null, rain12hIn: null, rain24hIn: null } };
       const none = Object.fromEntries(Object.keys(conditions.weather).map(key => [key, null]));
       const entry = (reportId, details) => ({ ...yesterday.entries[0], reportId, ...details });
-      api.days = [{ ...yesterday, reports: 3, entries: [entry("1", conditions), entry("2", missing), entry("3", { ...conditions, weather: none })] }];
+      api.days = [{ ...yesterday, reports: 3, entries: [entry("1", conditions), entry("2", missing), entry("3", { ...conditions, weather: none })] },
+        // The site stops asking for missing weather three days after a visit.
+        { ...yesterday, date: "2026-06-11", reports: 2, entries: [entry("4", missing), entry("5", { ...conditions, weather: none })] }];
       await page.locator(".tabs a").nth(2).click();
       const rows = page.locator(".entries li");
       const lines = n => rows.nth(n).locator(".conditions > span").evaluateAll(spans => spans.map(span => span.firstChild.textContent));
       await rows.first().waitFor();
       const sun = "Sunrise 5:47 AM · Sunset 8:34 PM";
-      assert.deepEqual(await lines(0), ["61°F · Mostly clear · Wind 12 mph from WNW, gusts 21", "Rain 0 in (12 hr) · 0.05 in (24 hr)", sun]);
-      assert.deepEqual(await lines(1), ["61°F · Mostly clear · Wind not available", "Rain not available", sun]);
-      assert.deepEqual(await lines(2), ["Weather not available", sun]);
+      assert.deepEqual(await lines(0), ["61°F · Mostly clear · WNW wind 12 mph, gusts 21", "Rain 0 in (12 hr) · 0.05 in (24 hr)", sun]);
+      assert.deepEqual(await lines(1), ["61°F · Mostly clear · Wind not in yet", "Rain not in yet", sun]);
+      assert.deepEqual(await lines(2), ["Weather not in yet", sun]);
+      assert.deepEqual(await lines(3), ["61°F · Mostly clear · Wind not available", "Rain not available", sun]);
+      assert.deepEqual(await lines(4), ["Weather not available", sun]);
+
+      // Air, rain and sun each start a line of their own, on a phone and on a computer.
+      const rowsOf = () => rows.evaluateAll(items => items.map(item => {
+        const boxes = [...item.querySelectorAll(".conditions > span")].map(span => span.getBoundingClientRect());
+        return boxes.every((box, i) => box.left === boxes[0].left && (!i || box.top >= boxes[i - 1].bottom));
+      }));
+      assert.deepEqual(await rowsOf(), Array(5).fill(true));
+      await page.setViewportSize({ width: 1100, height: 900 });
+      assert.deepEqual(await rowsOf(), Array(5).fill(true));
+      await page.setViewportSize(size);
 
       const planet = rows.first().getByRole("button", { name: "Distance to Mars" }), tip = rows.first().getByRole("tooltip");
       const text = "Mars was 1,034 light seconds from Earth halfway through this visit. Light takes about 17 minutes to travel that far.";

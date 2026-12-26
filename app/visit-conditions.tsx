@@ -1,4 +1,5 @@
 import type { Conditions } from "@/lib/conditions";
+import { visitMidpoint } from "@/lib/park";
 import { fmtTime } from "@/lib/visit-time";
 import { Icon } from "./icons";
 import { ReportHint } from "./report-hint";
@@ -9,28 +10,38 @@ type Weather = Conditions["weather"];
 const sky = (percent: number) => ["Clear", "Mostly clear", "Partly cloudy", "Mostly cloudy"][
   [12.5, 37.5, 62.5, 87.5].findIndex(most => percent <= most)] ?? "Cloudy";
 
-function air({ temperatureF, cloudCoverPercent, windMph, windGustMph, windFrom }: Weather) {
-  const wind = windMph === null ? "Wind not available" : !windMph ? "No wind"
-    : `Wind ${windMph} mph${windFrom ? ` from ${windFrom}` : ""}${windGustMph && windGustMph > windMph ? `, gusts ${windGustMph}` : ""}`;
-  return [temperatureF === null ? "Temperature not available" : `${temperatureF}°F`,
-    cloudCoverPercent === null ? "Clouds not available" : sky(cloudCoverPercent), wind].join(" · ");
+function air({ temperatureF, cloudCoverPercent, windMph, windGustMph, windFrom }: Weather, missing: string) {
+  const wind = windMph === null ? `Wind ${missing}` : !windMph ? "No wind"
+    : `${windFrom ? `${windFrom} wind` : "Wind"} ${windMph} mph${windGustMph && windGustMph > windMph ? `, gusts ${windGustMph}` : ""}`;
+  return [temperatureF === null ? `Temperature ${missing}` : `${temperatureF}°F`,
+    cloudCoverPercent === null ? `Clouds ${missing}` : sky(cloudCoverPercent), wind].join(" · ");
 }
 
-function rain({ rain12hIn, rain24hIn }: Weather) {
+function rain({ rain12hIn, rain24hIn }: Weather, missing: string) {
   const total = (inches: number | null, hours: number) => inches !== null && `${inches ? inches.toFixed(2) : 0} in (${hours} hr)`;
-  return `Rain ${[total(rain12hIn, 12), total(rain24hIn, 24)].filter(Boolean).join(" · ") || "not available"}`;
+  return `Rain ${[total(rain12hIn, 12), total(rain24hIn, 24)].filter(Boolean).join(" · ") || missing}`;
+}
+
+// The server keeps asking for a missing hour of weather for this long.
+const WAIT_MS = 3 * 86_400_000;
+
+type Visit = { date: string; start: string; end: string };
+function missingWords({ date, start, end }: Visit) {
+  const middle = visitMidpoint(date, start, end);
+  return middle && Date.now() - middle.getTime() < WAIT_MS ? "not in yet" : "not available";
 }
 
 // The weather and sky halfway through a visit. A missing reading says so, and never shows as zero.
-export function VisitConditions({ entry, tipId }: { entry: Partial<Conditions>; tipId: string }) {
+export function VisitConditions({ entry, visit, tipId }: { entry: Partial<Conditions>; visit: Visit; tipId: string }) {
   const { weather, sunrise, sunset, marsLightSeconds } = entry;
   if (!weather) return null;
+  const missing = missingWords(visit);
   const values = [weather.temperatureF, weather.cloudCoverPercent, weather.windMph, weather.rain12hIn, weather.rain24hIn];
   return (
     <div className="conditions">
       {values.some(value => value !== null)
-        ? <><span>{air(weather)}</span><span>{rain(weather)}</span></>
-        : <span>Weather not available</span>}
+        ? <><span>{air(weather, missing)}</span><span>{rain(weather, missing)}</span></>
+        : <span>{`Weather ${missing}`}</span>}
       <span>
         {sunrise && sunset && `Sunrise ${fmtTime(sunrise)} · Sunset ${fmtTime(sunset)}`}
         {marsLightSeconds != null && <ReportHint className="planet" label="Distance to Mars" tipId={tipId}

@@ -162,7 +162,8 @@ export function ReportCard({ report: r, feedback, matching = [], open, refresh }
         <span><Icon name="paw" size={17}/>{plural(r.dogs, "dog")}</span>
         {r.within_park !== null && <span><Icon name="pin" size={17}/>{r.within_park ? "Inside park" : "Outside park"}</span>}
       </div>
-      <VisitConditions entry={r.conditions} tipId={`mars-tip-${r.id}`} />
+      <VisitConditions entry={r.conditions} visit={{ date: r.visit_date, start: r.start_time, end: r.end_time }}
+        tipId={`mars-tip-${r.id}`} />
       {r.notes && <div className="record-note">
         <strong><Icon name="note" size={16} /> Visit notes</strong>
         <p>{r.notes}</p>
