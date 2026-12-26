@@ -963,7 +963,7 @@ describe("Admin on a desktop", () => {
     await row(missed).getByText(`no dogs here, but report #${beside} counted 13 at the same time`).waitFor();
     await row(missed).getByRole("button", { name: `Open report #${beside}` }).focus();
     await page.keyboard.press("Enter");
-    await row(beside).getByRole("button", { name: `Edit report #${beside}` }).waitFor();
+    await page.getByRole("button", { name: `Edit report #${beside}` }).waitFor();
   });
 
   test("an organizer can approve, exclude and restore a report by keyboard", async t => {
