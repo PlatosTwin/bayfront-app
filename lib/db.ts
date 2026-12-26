@@ -192,13 +192,18 @@ async function connect(): Promise<Query> {
     const dir = process.env.PGLITE_DIR ?? "./.data/pglite";
     mkdirSync(dir, { recursive: true });
     const db = new PGlite(dir);
+    g.__bayfrontLocalDb = db;
     q = async (text, params = []) => (await db.query<Row>(text, params)).rows;
     for (const stmt of SCHEMA) await q(stmt);
   }
   return q;
 }
 
-const g = globalThis as unknown as { __bayfrontDb?: Promise<Query> };
+const g = globalThis as unknown as {
+  __bayfrontDb?: Promise<Query>;
+  // The tests close the local database, which otherwise holds its process open for ten seconds.
+  __bayfrontLocalDb?: { close(): Promise<void> };
+};
 
 export function db(): Promise<Query> {
   if (!g.__bayfrontDb) {

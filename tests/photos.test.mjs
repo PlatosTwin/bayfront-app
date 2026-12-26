@@ -51,7 +51,10 @@ before(async () => {
 after(async () => {
   if (server) await new Promise(resolve => server.close(resolve));
   await app?.close();
+  await globalThis.__bayfrontLocalDb?.close();
   if (dir) await rm(dir, { recursive: true, force: true });
+  // A timer left running keeps the finished tests open.
+  assert.ok(!process.getActiveResourcesInfo().includes("Timeout"), "a timer is still running");
 });
 
 async function history() {
