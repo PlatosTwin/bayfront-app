@@ -31,6 +31,8 @@ All dates and times are Pacific. Times are within about a minute of when the cha
 
 ### Other changes
 
+- Buttons no longer keep a green outline after you click or tap them and close what they opened, such as **What we store** or a time picker. The outline still shows when you use a keyboard.
+- On a phone, opening the **To** time picker no longer pushes the page sideways.
 - **What we store** is now a list of short, plain lines. It also says that an organizer gets an email with the date, times and counts of each new report, and that erasing your details from a report leaves the counts, notes and photos. The site already did both.
 - The QR sign no longer says that a shared location stays private. Everyone can see that a report has a location, and whether that location was inside the park. Only organizers can see the exact location.
 - **How to interpret these counts** no longer runs two words together.

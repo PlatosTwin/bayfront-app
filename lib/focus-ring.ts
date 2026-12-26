@@ -1,7 +1,8 @@
 // Browsers can show the focus ring when a script or a closing dialog moves focus, even for
 // someone using a mouse or touch. Mark the page while that is so, and globals.css hides the ring.
 // Escape and typing don't count as keyboard use, because people press them after a click or tap.
-const keys = new Set(["Enter", " ", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End"]);
+const keys = new Set(["Enter", " ", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End",
+  "PageUp", "PageDown"]);
 const textField = "textarea, input:not([type=radio], [type=checkbox])";
 
 export function trackFocusRing() {

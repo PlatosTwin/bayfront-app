@@ -313,6 +313,15 @@ describe("the app in a browser", { concurrency: 4 }, () => {
     await page.keyboard.press("Shift+Tab");
     await page.keyboard.press("Tab");
     assert.deepEqual(await focused(page), { name: "what-we-store", ring: true });
+    for (const key of ["PageUp", "ArrowDown"]) {
+      await page.locator("button[name=start]").click();
+      const wheel = page.locator(".time-wheel:focus");
+      const ring = () => wheel.evaluate(element => getComputedStyle(element).outlineStyle !== "none");
+      assert.equal(await ring(), false);
+      await page.keyboard.press(key);
+      assert.equal(await ring(), true, `ring after ${key}`);
+      await page.keyboard.press("Escape");
+    }
     await page.locator("#people").click();
     assert.equal((await focused(page)).ring, true, "a field being typed in keeps its ring");
     await page.locator("select[name=date]").focus();
