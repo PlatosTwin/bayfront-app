@@ -120,6 +120,8 @@ If you shared your location last time, the form says so and gets your current lo
 
 To clear your contact details, location choice and browser ID from your browser, tap **Forget** under **Contact & location**.
 
+The browser also keeps the time of a save until the ten seconds for **Undo** end. If you close the site sooner, the browser clears that time the next time you open the site. Coverage uses the time to refresh in other open tabs.
+
 **Each saved report keeps a random browser ID for two years.** The ID helps organizers spot repeat reports over many months. A browser gets its ID the first time someone saves a report from it. Only looking at the site doesn’t create an ID. The ID stands for a browser profile, not a person or device. Reports saved from one browser profile usually have the same ID, so a name on one report can suggest who sent the others. [Browser IDs](#browser-ids) says how long the ID lasts and what a match can’t show.
 
 **An unfinished visit stays in its browser tab.** The tab keeps the date, times, counts and notes until you save, choose **Start over** or close the tab. Some browsers bring an unfinished visit back if you reopen the tab. The tab also remembers how far you scrolled in each section, so you return to the same place after a reload or the Back button.
@@ -433,7 +435,7 @@ Before a visit is saved, the form asks visitors to confirm more than six dogs fo
 - **Browser description, 730 days.** Reports store the browser’s user-agent string, which names the browser, its version and the type of device.
 - **Link to the visitor’s [site activity](#site-activity), 730 days.** Both reports and feedback store this link.
 
-The app clears old details whenever someone saves a visit or opens the site. The reports and messages themselves stay. A separate [limits](lib/limits.ts) table keeps the scrambled address for about a day.
+The app clears old details whenever someone saves a visit or opens the site. The reports and messages themselves stay. A separate [limits](lib/limits.ts) table keeps the scrambled address for about a day. The app also clears the scrambled address from a failed organizer sign-in after a day.
 
 **Limits on submissions.** In an hour, each IP address can send 20 visits and 10 feedback messages, and start 60 activity sessions. The hour starts with the first one. Visits that were undone still count.
 

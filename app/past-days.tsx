@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { historyRefreshKey, trackAction } from "@/lib/browser-visit";
+import { trackAction, undoTimeLeft } from "@/lib/browser-visit";
 import { reportClientIssue } from "@/lib/client-errors";
 import type { Counts } from "@/lib/counter";
 import { fmtDate, plural, shortDate } from "@/lib/format";
@@ -59,14 +59,10 @@ export default function PastDays({ pending }: { pending: boolean }) {
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    let remaining;
-    try {
-      remaining = Number(localStorage.getItem(historyRefreshKey)) - Date.now();
-    } catch { return; }
-    if (remaining > 0 && remaining <= 10_000) {
-      const timer = window.setTimeout(() => setAttempt(n => n + 1), remaining);
-      return () => window.clearTimeout(timer);
-    }
+    const remaining = undoTimeLeft();
+    if (!remaining) return;
+    const timer = window.setTimeout(() => setAttempt(n => n + 1), remaining);
+    return () => window.clearTimeout(timer);
   }, []);
 
   useEffect(() => {

@@ -31,6 +31,8 @@ All dates and times are Pacific. Times are within about a minute of when the cha
 
 ### Other changes
 
+- The browser no longer keeps the time of your last save after the ten seconds for **Undo** end. If you close the page sooner, the browser clears the time the next time you open the site. **Forget** also clears the time.
+- The scrambled IP address from a failed organizer sign-in is cleared after a day. Before, the address could stay until the next sign-in attempt.
 - **What we store** is now a list of short, plain lines. It also says that an organizer gets an email with the date, times and counts of each new report, and that erasing your details from a report leaves the counts, notes and photos. The site already sent these emails and already kept those parts of a report.
 - The QR sign no longer says that a shared location stays private. Everyone can see that a report has a location, and whether that location was inside the park. Only organizers can see the exact location.
 - The README, this changelog, the API guide and the guide in the data download are easier to understand. The CSV columns and their values don’t change.
