@@ -28,12 +28,9 @@ All dates and times are Pacific. Times are within about a minute of when the cha
 ### Other changes
 
 - **What we store**, below the form, explains what the site keeps and how to ask for your details to be erased.
-<<<<<<< HEAD
 - The privacy note below the form is shorter and shares a line with **What we store**. What stays private hasn’t changed.
-=======
 - **What we store** now says that the site records activity from people who only look around, that feedback is emailed to an organizer, and what an open tab keeps. The site already did these things.
 - Organizers can erase device details from a report that has no contact details or location. Before, Admin didn’t offer it.
->>>>>>> origin/main
 - Organizers can make a report’s photos private. Shared photos have daily limits on storage and views.
 - Admin is faster to work in on a desktop, with search, date ranges, filtered downloads and updates to several messages at once. Organizers can mark a report as checked.
 - AM and PM change as you scroll the hour past 11 or 12.
