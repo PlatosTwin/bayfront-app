@@ -405,7 +405,7 @@
 .plot button[data-current=true] { color: var(--deep); background: #f0f6ef; }
 .plot button[data-current=true] .plot-bar:not(.with-subset) { background: var(--green); }
 .plot button:focus-visible { outline-offset: -2px; }
-.heat button:focus-visible { outline-offset: 1px; box-shadow: inset 0 0 0 2px white; }
+:root:not([data-pointer]) .heat button:focus-visible { outline-offset: 1px; box-shadow: inset 0 0 0 2px white; }
 .table-scroll :is(summary, .text-action):focus-visible { outline-offset: -2px; }
 .events { min-width: 49.1em; }
 .event-line {

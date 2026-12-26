@@ -1,5 +1,6 @@
 import { useState, type KeyboardEvent, type ReactNode } from "react";
 import { shortDate } from "@/lib/format";
+import { hasFocusRing } from "@/lib/focus-ring";
 import { PARK } from "@/lib/park";
 
 export const parkFormat = (options: Intl.DateTimeFormatOptions) =>
@@ -35,7 +36,7 @@ export function useChartKeys(columns: number) {
   function focusCell(button: HTMLButtonElement, index: number) {
     setStop(index);
     // Keep the hint in place on blur so the next click target doesn't move.
-    if (button.matches(":focus-visible")) setShowHelp(true);
+    if (hasFocusRing(button)) setShowHelp(true);
   }
   function navigate(event: KeyboardEvent<HTMLElement>) {
     if (event.altKey || event.metaKey || event.ctrlKey) return;
