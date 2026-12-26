@@ -489,6 +489,24 @@ describe("the app in a browser", { concurrency: 4 }, () => {
     await shows("12:00 AM");
   });
 
+  test("a late scroll from the roll can't undo AM or PM picked by hand", async t => {
+    const { page, turn, shows } = await openWheels(t, "11:00", { motion: true });
+    await turn("Hour", 1);
+    await shows("12:00 PM");
+    // When the page pauses mid-roll, the browser can finish the roll after the tap.
+    await page.evaluate(() => {
+      const wheel = document.querySelector(".time-wheel:last-child");
+      const pm = wheel.scrollTop;
+      wheel.firstElementChild.click();
+      wheel.scrollTop = pm;
+    });
+    await page.waitForTimeout(400);
+    await shows("12:00 AM");
+    // Turning the wheel by hand still works afterwards.
+    await turn("AM or PM", 1);
+    await shows("12:00 PM");
+  });
+
   test("an open time picker follows a rotation but not the address bar", async t => {
     const { page } = await open(t, { size: { width: 390, height: 500 } });
     await page.locator("button[name=start]").tap();
@@ -739,6 +757,42 @@ describe("the app in a browser", { concurrency: 4 }, () => {
     assert.equal(flashed, false);
   });
 
+  test("the privacy note and What we store share a line, or wrap without overflowing", async t => {
+    for (const [width, textSize, view, oneLine] of [
+      [375, 17, "", true], [390, 17, "", true], [390, 17, "#coverage", true], [390, 17, "#past", true], [1280, 17, "", true],
+      [320, 17, "", false], [390, 28, "", false], [320, 34, "", false], [320, 53, "", false], [195, 17, "", false],
+    ]) {
+      const { page } = await open(t, { size: { width, height: 740 }, textSize, view });
+      // System fonts differ between computers. Space the text to match Apple’s, using widths from a screenshot of the old layout.
+      await page.evaluate(() => {
+        for (const [selector, words, weight, size, width] of [
+          [".privacy-note", "Notes, contact info, and coordinates stay private.", 400, 13, 297],
+          [".what-we-store", "What we store", 600, 14, 96],
+        ]) {
+          const sample = document.createElement("span");
+          sample.textContent = words;
+          sample.style.cssText = `position: absolute; white-space: nowrap; font-size: ${size}px; font-weight: ${weight}`;
+          document.body.append(sample);
+          const spacing = (width - sample.getBoundingClientRect().width) / words.length / size;
+          sample.remove();
+          document.querySelector(selector).style.letterSpacing = `${spacing}em`;
+        }
+      });
+      const note = await page.locator(".privacy-note").boundingBox();
+      const link = await page.getByRole("button", { name: "What we store" }).boundingBox();
+      const name = `${width}px at ${textSize}pt ${view}`;
+      assert.ok(link.height >= 44, name);
+      if (oneLine) {
+        assert.ok(Math.abs(note.y + note.height / 2 - link.y - link.height / 2) <= 1, `${name} is not on one line`);
+        assert.ok(link.x >= note.x + note.width + 7, `${name} overlaps`);
+      } else {
+        assert.ok(link.y >= note.y + note.height, `${name} did not wrap below the note`);
+        assert.ok(Math.abs(link.x + link.width / 2 - width / 2) <= 1, `${name} is not centered`);
+      }
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${name} scrolls sideways`);
+    }
+  });
+
   test("What we store opens by keyboard, fits large text and returns focus", async t => {
     for (const [size, textSize] of [[{ width: 320, height: 640 }, 17], [{ width: 320, height: 640 }, 53], [{ width: 1280, height: 800 }, 17]]) {
       const { page } = await open(t, { size, textSize });
@@ -754,6 +808,50 @@ describe("the app in a browser", { concurrency: 4 }, () => {
       await page.keyboard.press("Escape");
       assert.equal((await focused(page)).name, "what-we-store");
     }
+  });
+
+  test("the browser ID arrives with a save, survives a reload and goes with Forget", async t => {
+    const { STORAGE_NOTICE } = await import("../lib/notice.ts");
+    const { browserIdCookie } = await import("../lib/browser-id.ts");
+    const { page, saves, save } = await open(t);
+    const ids = async () => (await page.context().cookies()).filter(cookie => cookie.name === "bayfront-browser").map(cookie => cookie.value);
+    await page.route("**/api/entries", route => {
+      saves.push(route.request().postDataJSON());
+      return route.fulfill({ status: 201, headers: { "set-cookie": browserIdCookie("11111111-1111-4111-8111-111111111111") }, json: { undoMs: 0 } });
+    });
+    const forget = page.getByRole("button", { name: "Forget saved contact details, location choice and browser ID" });
+    const contact = page.getByRole("button", { name: "Contact & location" });
+    await contact.click();
+    await page.getByText("This browser keeps these choices for your next visit, and a random ID once you save.").waitFor();
+    assert.equal(await forget.count(), 0);
+    assert.deepEqual(await ids(), []);
+    await count(page, 2);
+    await save.click();
+    await savedHeading(page).waitFor();
+    assert.equal(saves[0].storageNotice, STORAGE_NOTICE);
+    assert.equal((await ids()).length, 1);
+
+    // Someone who left no contact details can still clear the ID, by keyboard.
+    await page.reload();
+    await contact.click();
+    await forget.focus();
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/forget.png` });
+    await page.keyboard.press("Enter");
+    await page.getByText("Saved details and browser ID cleared.").waitFor();
+    assert.deepEqual(await ids(), []);
+    assert.equal(await forget.count(), 0);
+    await page.reload();
+    await contact.click();
+    assert.equal(await forget.count(), 0);
+  });
+
+  test("What we store says what a browser ID means and how long it lasts", async t => {
+    const { page } = await open(t);
+    await page.getByRole("button", { name: "What we store" }).click();
+    const note = (await page.getByRole("dialog", { name: "What we store" }).innerText()).replace(/\s+/g, " ");
+    for (const text of ["keep it with that report for two years", "stands for a browser profile, not a person or device",
+      "up to 400 more days", "Reports sent before this notice have no ID"])
+      assert.ok(note.includes(text), text);
   });
 
   test("What we store says that looking at the site is recorded, and where feedback goes", async t => {
@@ -1031,6 +1129,25 @@ describe("Admin on a desktop", () => {
     await page.getByRole("button", { name: `Edit report #${beside}` }).waitFor();
   });
 
+  test("Admin links reports from one browser profile without calling it proof", async t => {
+    const q = await globalThis.__bayfrontDb;
+    const ids = (await q(`insert into entries (visit_date, start_time, end_time, people, people_with_dogs, dogs, browser_id)
+      select (now() at time zone 'America/Los_Angeles')::date - 3, '09:00', '09:30', 100 + n, 1, 1, '22222222-2222-4222-8222-222222222222'
+      from generate_series(1, 7) as n returning id::text`)).map(row => row.id);
+    t.after(() => q("delete from entries where id = any($1::bigint[])", [ids]));
+    const { page } = await admin(t, `?report=${ids[0]}`);
+    const line = page.locator(".record-contact", { hasText: "Same browser profile as 6 other reports. This doesn’t prove the same person or device." });
+    await line.waitFor();
+    assert.equal(await line.getByRole("button").count(), 5);
+    await line.getByText("Showing the latest 5.").waitFor();
+    // A report with nothing else to erase still offers to erase its browser ID.
+    await page.getByRole("button", { name: "Erase contact details" }).waitFor();
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/admin.png` });
+    await line.getByRole("button", { name: `#${ids[6]}` }).focus();
+    await page.keyboard.press("Enter");
+    await page.getByRole("button", { name: `Edit report #${ids[6]}` }).waitFor();
+  });
+
   test("a report with only device details can be erased, as What we store promises", async t => {
     const q = await globalThis.__bayfrontDb;
     const [{ id }] = await q(`insert into entries (visit_date, start_time, end_time, people, people_with_dogs, dogs, user_agent, site_visit_id)
@@ -1183,5 +1300,31 @@ describe("Admin on a desktop", () => {
     if (process.env.SHOTS) await message.screenshot({ path: `${process.env.SHOTS}/erased.png` });
     const [saved] = await q("select message, email, ip_hash, site_visit_id from feedback where id = $1", [id]);
     assert.deepEqual(saved, { message: "", email: null, ip_hash: null, site_visit_id: null });
+  });
+});
+
+// Last, because the Admin tests above expect their own reports to be the first ones saved.
+describe("saving to the real server", () => {
+  test("the server's cookie works in a real browser, and another profile gets another ID", async t => {
+    const { STORAGE_NOTICE } = await import("../lib/notice.ts");
+    const profile = async () => {
+      const context = await browser.newContext();
+      t.after(() => context.close());
+      const page = await context.newPage();
+      await page.goto(origin);
+      return (start, end) => page.evaluate(async ([start, end, storageNotice]) => {
+        const date = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles" }).format(Date.now() - 24 * 3600_000);
+        const response = await fetch("/api/entries", { method: "POST", headers: { "content-type": "application/json" },
+          body: JSON.stringify({ date, start, end, people: 2, peopleWithDogs: 0, dogs: 0, notes: "##314## Profile check", storageNotice }) });
+        return [response.status, document.cookie];
+      }, [start, end, STORAGE_NOTICE]);
+    };
+    t.after(async () => (await globalThis.__bayfrontDb)("delete from entries where notes = '##314## Profile check'"));
+    const one = await profile(), two = await profile();
+    const [status, cookie] = await one("12:00", "12:30");
+    assert.equal(status, 201);
+    assert.match(cookie, /^bayfront-browser=[\da-f-]{36}$/);
+    assert.deepEqual(await one("13:00", "13:30"), [201, cookie]);
+    assert.notEqual((await two("12:00", "12:30"))[1], cookie);
   });
 });

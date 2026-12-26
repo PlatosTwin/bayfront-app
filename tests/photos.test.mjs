@@ -2128,8 +2128,8 @@ eveningTest("erasing contact details clears old copies and stops an open editor 
   const q = await globalThis.__bayfrontDb;
   const visit = randomUUID();
   const [{ id }] = await q(`insert into entries (visit_date, start_time, end_time, people, people_with_dogs, dogs, notes,
-      name, email, phone, lat, lng, accuracy_m, distance_m, ip_hash, user_agent, site_visit_id)
-    values ($1::date - 6, '09:00', '09:30', 4, 1, 1, 'Call Dana', 'Dana', 'dana@example.org', '555-0199', 37.8931, -122.5207, 5, 9, 'hash', 'agent', $2)
+      name, email, phone, lat, lng, accuracy_m, distance_m, ip_hash, user_agent, site_visit_id, browser_id)
+    values ($1::date - 6, '09:00', '09:30', 4, 1, 1, 'Call Dana', 'Dana', 'dana@example.org', '555-0199', 37.8931, -122.5207, 5, 9, 'hash', 'agent', $2, $2)
     returning id::text`, [date, visit]);
   const { get, change, cookie } = await organizer("192.0.2.150");
   const report = async () => (await get("view=reports&id=" + id)).rows[0];
@@ -2147,7 +2147,7 @@ eveningTest("erasing contact details clears old copies and stops an open editor 
   assert.equal((await erase({ revision: 1, reason: "Visitor asked" })).status, 200);
 
   const [row] = await q("select * from entries where id = $1", [id]);
-  for (const key of ["name", "email", "phone", "lat", "lng", "accuracy_m", "distance_m", "ip_hash", "user_agent", "site_visit_id"])
+  for (const key of ["name", "email", "phone", "lat", "lng", "accuracy_m", "distance_m", "ip_hash", "user_agent", "site_visit_id", "browser_id"])
     assert.equal(row[key], null, key);
   const saved = await report();
   assert.equal(saved.people, 5);
@@ -2239,6 +2239,116 @@ eveningTest("old IP hashes and device details are deleted when What we store say
     await q("delete from entries where notes = 'Age check'");
     await q("delete from feedback where message = 'Age check'");
   }
+});
+
+function sendVisit(start, { cookie, ...extra } = {}) {
+  return fetch(origin + "/api/entries", {
+    method: "POST", headers: { "content-type": "application/json", "fly-client-ip": "192.0.2.160", ...(cookie && { cookie }) },
+    body: JSON.stringify({ date, start, end: "07:45", people: 2, peopleWithDogs: 0, dogs: 0, notes: "Browser check", ...extra }),
+  });
+}
+
+eveningTest("a report gets a browser ID only under the notice, and only organizers see a match", async t => {
+  const q = await globalThis.__bayfrontDb;
+  const { STORAGE_NOTICE: storageNotice } = await import("../lib/notice.ts");
+  t.after(() => q("delete from entries where notes = 'Browser check'"));
+  const saved = async start => (await q("select id::text, browser_id from entries where notes = 'Browser check' and start_time = $1", [start]))[0];
+  const cookieOf = response => response.headers.get("set-cookie")?.split(";")[0];
+
+  assert.equal((await fetch(origin + "/")).headers.get("set-cookie"), null); // Looking at the site sets nothing.
+  const first = await sendVisit("07:00", { storageNotice });
+  assert.equal(first.status, 201);
+  assert.match(first.headers.get("set-cookie"), /^bayfront-browser=[\da-f-]{36}; Max-Age=34560000; Path=\/; SameSite=Lax$/);
+  const cookie = cookieOf(first), id = cookie.split("=")[1];
+  assert.equal((await saved("07:00")).browser_id, id);
+
+  // Each save keeps the same ID and starts the cookie's 400 days again.
+  const again = await sendVisit("07:05", { storageNotice, cookie: "other=1; " + cookie });
+  assert.equal(cookieOf(again), cookie);
+  assert.equal((await saved("07:05")).browser_id, id);
+
+  // A page opened before the notice changed gets no ID, even in a browser that already has one.
+  for (const [start, notice] of [["07:10", undefined], ["07:15", 1], ["07:20", String(storageNotice)]]) {
+    const old = await sendVisit(start, { storageNotice: notice, cookie });
+    assert.equal(old.status, 201);
+    assert.equal(old.headers.get("set-cookie"), null);
+    assert.equal((await saved(start)).browser_id, null);
+  }
+
+  // Limits: a cleared cookie or another profile looks like a new browser. A damaged cookie is replaced.
+  for (const [start, sent] of [["07:25", undefined], ["07:30", "bayfront-browser=not-an-id"]]) {
+    const other = await sendVisit(start, { storageNotice, cookie: sent });
+    assert.notEqual(cookieOf(other), cookie);
+    assert.equal((await saved(start)).browser_id, cookieOf(other).split("=")[1]);
+  }
+
+  // A retry after a lost response sends back the ID already stored. Undo removes the stored copy.
+  const saveKey = randomUUID();
+  const lost = await sendVisit("07:35", { storageNotice, saveKey });
+  const retry = await sendVisit("07:35", { storageNotice, saveKey });
+  assert.equal(cookieOf(retry), cookieOf(lost));
+  assert.equal((await sendVisit("07:35", { saveKey, undo: true })).status, 200);
+  assert.equal(await saved("07:35"), undefined);
+
+  const { get, cookie: session } = await organizer("192.0.2.161");
+  const { id: one } = await saved("07:00"), { id: two } = await saved("07:05"), { id: none } = await saved("07:10");
+  const report = async wanted => (await get("view=reports&id=" + wanted)).rows[0];
+  assert.deepEqual((await report(one)).same_browser, { total: 1, ids: [two] });
+  assert.deepEqual((await report(two)).same_browser, { total: 1, ids: [one] });
+  assert.deepEqual((await report(none)).same_browser, { total: 0, ids: [] });
+
+  // Later saves from the same browser never add an ID to a report sent without one.
+  for (const start of ["07:10", "07:15", "07:20"]) assert.equal((await saved(start)).browser_id, null);
+
+  // The ID itself never leaves the database, not even for organizers.
+  const pages = await Promise.all([`/api/admin?view=reports&id=${one}`, "/api/export", "/api/days?days=30", "/api/days?format=csv", "/api/coverage"]
+    .map(async path => (await fetch(origin + path, { headers: { cookie: session } })).text()));
+  for (const page of pages) assert.ok(!page.includes(id));
+  assert.doesNotMatch(pages[1], /browser_id/);
+  assert.doesNotMatch(pages[2] + pages[3], /browser/);
+});
+
+eveningTest("browser IDs expire two years after each report was saved, and IP hashes still after 30 days", async t => {
+  const q = await globalThis.__bayfrontDb;
+  t.after(() => q("delete from entries where notes = 'Browser check'"));
+  const browser = randomUUID();
+  // The visit is dated a day before it was saved. The two years count from the save.
+  const add = age => q(`insert into entries (visit_date, start_time, end_time, people, people_with_dogs, dogs, notes, ip_hash, browser_id, created_at)
+    select (at - interval '1 day')::date, '09:00', '09:30', 4, 0, 0, 'Browser check', 'hash', $1::uuid, at from (select now() - $2::interval as at) as saved
+    returning id::text`, [browser, age]).then(([row]) => row.id);
+  const expired = await add("2 years 1 minute"), nearly = await add("2 years -10 minutes");
+  const month = await add("31 days"), recent = await add("29 days");
+  const rows = async () => Object.fromEntries((await q(`select id::text, browser_id is not null as browser, ip_hash is not null as ip, people
+    from entries where notes = 'Browser check' and created_at < now() - interval '1 day'`)).map(({ id, ...row }) => [id, row]));
+
+  // An expired ID is never used, even before it is cleared.
+  const { get } = await organizer("192.0.2.162");
+  const same = async id => (await get("view=reports&id=" + id)).rows[0].same_browser;
+  assert.equal((await rows())[expired].browser, true);
+  assert.deepEqual(await same(recent), { total: 2, ids: [month, nearly] });
+  assert.deepEqual(await same(expired), { total: 0, ids: [] });
+
+  // Opening the site in a new tab clears it. The report and the other IDs stay.
+  const visit = randomUUID();
+  const opened = await fetch(origin + "/api/visits", {
+    method: "POST", headers: { origin, "content-type": "application/json", "fly-client-ip": "192.0.2.163" },
+    body: JSON.stringify({ id: visit, qr: false, stage: "open" }),
+  });
+  assert.equal(opened.status, 204);
+  const until = async done => { for (let i = 0; i < 100 && !done(await rows()); i++) await new Promise(resolve => setTimeout(resolve, 20)); };
+  await until(now => !now[expired].browser);
+  let now = await rows();
+  assert.deepEqual([expired, nearly, month, recent].map(id => now[id].browser), [false, true, true, true]);
+  assert.equal(now[expired].people, 4);
+
+  // So does saving a report, which also clears IP hashes after 30 days.
+  await q("update entries set created_at = created_at - interval '11 minutes' where id = $1", [nearly]);
+  assert.equal((await sendVisit("07:40")).status, 201);
+  await until(now => !now[nearly].browser && !now[month].ip);
+  now = await rows();
+  assert.deepEqual([expired, nearly, month, recent].map(id => now[id].browser), [false, false, true, true]);
+  assert.deepEqual([expired, nearly, month, recent].map(id => now[id].ip), [false, false, false, true]);
+  await q("delete from site_visits where id = $1", [visit]);
 });
 
 test("one address can start only so many activity sessions, and sessions already open keep working", async () => {

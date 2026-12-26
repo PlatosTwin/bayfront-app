@@ -36,6 +36,7 @@ Design for one-handed use outdoors. Keep the time, counters, and **Save count** 
 - Save 12 dogs for one person with dogs, among several people. **Check your visit** should say **You counted 12 dogs for 1 person with dogs. Is that right?** One tap on **Confirm and save** should save it. Six dogs for one person should save without a prompt. Ask about dogs only once, even over 50. Never call the count wrong or mention other reports.
 - Save a 90-minute visit with one person and 51 dogs. The screen should say **Check 3 things** and give each its own icon and box.
 - Turn on location, save, and start another visit. Opening the page, changing the times and counting must not ask for access. **Save count** should ask, after any **Check your visit** screen, then save with the new location. Deny access or let it time out. The count should still save, and the receipt should say it has no location. **Forget** should clear the saved details, and turning location off should last into the next visit.
+- Save a visit without contact details, then start another. **Contact & location** should offer **Forget**, because the browser now has an ID. Tap it. The note should confirm that the browser ID is cleared, and focus should stay in the form.
 
 ### Missing pages and errors
 
@@ -58,7 +59,9 @@ Design for one-handed use outdoors. Keep the time, counters, and **Save count** 
 - In Data quality, open a report marked **Possible typing mistake**. It should give the reason and say the count could be right. If it was compared with another report, the button should open that one. Never call the count wrong, and never show the flag to visitors.
 - In Feedback, resolve a message with the **Unread** filter on. Focus should move to the next message. Open a report from a message, then go Back. The same row should be open at the same scroll position.
 - For a past day whose only count awaits review, show a clock in the chart instead of a zero. Label the report **Awaiting review**.
+- Below the form, the privacy note and **What we store** should share one line on phones from 375px wide at the standard text size. On narrower phones or with larger text, the button should move below the note, centered. Check all three tabs.
 - Open **What we store** with a keyboard and at the largest text size. The whole note should scroll inside its dialog, the close button should stay reachable, and focus should return to the link.
+- Call a browser ID match the **same browser profile**, never the same person or device. In Admin, say beside it that it proves neither.
 - In Admin, label photo visibility, test visits, excluded reports and counts awaiting approval in words. Before an action changes what the public sees, state its effect beside the button and ask for a name and reason. Keep **Export CSV** on Reports and Feedback.
 - Before erasing anything, say what goes, what stays and which copies it can’t reach. Tick only the email address at first when a message has one. Use the same form for reports and messages.
 - In Activity, check all three periods on a narrow phone. Show the counts alongside the bars. Use the same scale for every stage and distinguish visits with a save from total reports.

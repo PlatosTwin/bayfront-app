@@ -1,5 +1,5 @@
 import "server-only";
-import type { Query } from "./db";
+import { BROWSER_ID_LASTS, type Query } from "./db";
 
 type Limit = { max: number; seconds: number };
 
@@ -41,6 +41,8 @@ export async function forgetOldDetails(q: Query) {
     await q(`update ${table} set ip_hash = null where ip_hash is not null and created_at < now() - interval '30 days'`);
   await q(`update entries set user_agent = null, site_visit_id = null
     where (user_agent is not null or site_visit_id is not null) and created_at < now() - interval '${ACTIVITY_DAYS} days'`);
+  // Reads already ignore an expired browser ID. See SAME_BROWSER in lib/db.ts.
+  await q(`update entries set browser_id = null where browser_id is not null and created_at <= now() - ${BROWSER_ID_LASTS}`);
   await q(`update feedback set site_visit_id = null
     where site_visit_id is not null and created_at < now() - interval '${ACTIVITY_DAYS} days'`);
 }
