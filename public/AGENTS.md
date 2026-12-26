@@ -42,14 +42,14 @@ The CSV uses UTF-8, a header row and commas between fields.
 | --- | --- |
 | `visit_date` | Visit date in YYYY-MM-DD format |
 | `start_time`, `end_time` | Local times in HH:MM format |
-| `duration_minutes` | Length of the visit in minutes. When clocks go back in fall, one hour happens twice, and the app assumes the first one |
+| `duration_minutes` | Length of the visit in minutes. When clocks go back in fall, one hour happens twice. The app assumes the visit was in the first of those two hours |
 | `people` | Everyone the volunteer counted, including the volunteer |
 | `people_with_dogs` | How many of those people had a dog with them |
 | `dogs` | Number of dogs |
 | `counts_hidden` | True until midnight for today's visits, while the three counts are blank |
-| `has_location` | True if the volunteer shared a location |
+| `has_location` | True if the report has a location that the volunteer shared |
 | `public_photo_count` | Number of photos the volunteer made public |
-| `within_park` | True if the shared location is inside the park or on its boundary, false if outside, blank if the volunteer shared no location |
+| `within_park` | True if the shared location is inside the park or on its boundary, false if outside, blank if the report has no location |
 | `quality_flagged` | True when an organizer thinks the report may be inaccurate |
 | `awaiting_review` | True when a report has more than 150 people or dogs and no organizer has approved the count. Blank while counts are hidden |
 

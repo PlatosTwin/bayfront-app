@@ -53,7 +53,7 @@ If two visits overlap, the shared minutes count once. Visits from 2:00 to 2:10 a
 
 **The hint above the form.** From 8 AM to 5 PM, a hint above the form shows how many reports the current hour has and how you can help. Tap the hint to open Coverage. Your unfinished count will still be there when you go back. The hint stays on the page while you count, even if coverage can’t load or 5 PM passes.
 
-**Updates.** The hint and Coverage update every minute during those hours, and when you return to the browser tab. If an update fails, Coverage and Past Days keep the last numbers and say **Couldn’t refresh**.
+**Updates.** From 8 AM to 5 PM, the hint and Coverage update every minute. Both also update when you return to the browser tab. If an update fails, Coverage and Past Days keep the last numbers and say **Couldn’t refresh**.
 
 **After you save,** the page shows how many minutes are covered in each of today’s coverage hours that your visit touched. The page leaves these numbers out if they can’t load. Your visit is included right away on your own screen. Everyone else sees your visit on Coverage after the ten seconds for **Undo** end. Flagged reports count toward coverage. Test visits don’t.
 
@@ -70,7 +70,7 @@ The **Highest counts** chart covers 14 days. For each past day, it shows the lar
 - **Each report covers a whole visit.** A count of 20 could mean that ten people left before another ten arrived. Longer visits can include more people.
 - **Don’t add reports together.** Visits can overlap, so the same people and dogs could be counted twice.
 - **People with dogs are part of the total people count.**
-- **The three highest counts can come from different reports.**
+- **On one day, the highest counts of people, people with dogs and dogs can come from three different reports.**
 - **A missing day means nobody reported.** The park may still have been busy.
 - **Flagged reports still count** toward the chart.
 - **Counts over 150 people or dogs wait for approval.** These reports show **Awaiting review** and stay out of the chart until an organizer approves them.
@@ -99,11 +99,11 @@ Each row has the visit date and times, the length in minutes, the three counts, 
 
 **What we store**, a button at the bottom of every tab, tells visitors what the site keeps, who can see each kind of information, when the site deletes it and how to ask for their details to be erased.
 
-If you change what the site stores, update [the text of What we store](app/what-we-store.tsx). If the site will store something new or keep something longer, also raise the version number in [`lib/notice.ts`](lib/notice.ts), and apply the change only to reports sent after the new text went live.
-
 **Photos are private unless you share them.** The **Make photo public** or **Make photos public** switch shares every photo on that visit. Links to public photos keep working after the visit leaves Past Days. The site removes each photo’s original filename and hidden details, such as where the photo was taken. The site doesn’t hide people or places in the picture.
 
 **On this site, only organizers can see your notes, contact details, exact location and feedback.** The site also emails each feedback message to an organizer. [Email alerts](#email-alerts) says what those emails contain.
+
+**The site has no set date for deleting reports, contact details, notes, photos, locations or feedback.** To ask an organizer to erase your details, open **Feedback** at the bottom of the site.
 
 **If you share your location, the site saves the location with your report.** The site keeps the map coordinates, how accurate your device says they are, and the distance to a fixed point beside the park. That point is about 150 meters outside the park’s boundary.
 
@@ -120,7 +120,7 @@ If you shared your location last time, the form says so and gets your current lo
 
 To clear your contact details, location choice and browser ID from your browser, tap **Forget** under **Contact & location**.
 
-**Each saved report keeps a random browser ID for two years.** The ID helps organizers spot repeat reports over many months. A browser gets its ID the first time someone saves a report from it. Only looking at the site doesn’t create an ID. The ID stands for a browser profile, not a person or device. All reports saved from one browser profile have the same ID, so a name on one report can show who sent the others. [Browser IDs](#browser-ids) says how long the ID lasts and what a match can’t show.
+**Each saved report keeps a random browser ID for two years.** The ID helps organizers spot repeat reports over many months. A browser gets its ID the first time someone saves a report from it. Only looking at the site doesn’t create an ID. The ID stands for a browser profile, not a person or device. Reports saved from one browser profile usually have the same ID, so a name on one report can suggest who sent the others. [Browser IDs](#browser-ids) says how long the ID lasts and what a match can’t show.
 
 **An unfinished visit stays in its browser tab.** The tab keeps the date, times, counts and notes until you save, choose **Start over** or close the tab. Some browsers bring an unfinished visit back if you reopen the tab. The tab also remembers how far you scrolled in each section, so you return to the same place after a reload or the Back button.
 
@@ -163,7 +163,7 @@ Sign in to [Admin](https://bayfront-app.vercel.app/admin) to review counts and s
 | Coverage | The last 30 days, by weekday and hour. Each cell shows how many dates had a report during that hour, even one shorter than 15 minutes. A dash means none did. The table shows 6 AM–10 PM. Choose **All 24 hours** to see the rest. |
 | Data quality | Reports that need a second look. A report can have an unusual location, time or count, a [possible typing mistake](#review-flags-and-storage), or the same date, times and counts as another report. Each row says why the report is listed and which report it matches. Open a report to check, flag or edit it. **Mark checked** takes the report off the list for every organizer. Choose **Checked** to see those reports or put one back. Editing a checked report also puts it back on the list. Checking or flagging a report doesn’t change its counts, but a count over 150 needs [approval](#control-what-the-public-sees). |
 | Activity | How many visits the site had, how many of those visits started a count and how many saved one. Tables show the same numbers by source (such as the QR sign), device type and operating system. Another table shows how often people used the main buttons, except the count buttons. A visit to the site that saves several counts is counted once. |
-| Feedback | Messages from visitors. Search them, or filter by category or status. Mark a message read or unread, resolve it or reopen it. Select an email address to reply from your own mail app. Archiving a message takes it out of the inbox and its totals. Find it under **Archived** to restore it. Resolving or archiving also marks it read. If someone asks, you can [erase their details](#erase-details-from-a-message). All organizers see the same status. |
+| Feedback | Messages from visitors. Search them, or filter by category or status. Mark a message read or unread, resolve it or reopen it. Select an email address to reply from your own mail app. Archiving a message takes it out of the inbox and its totals. Find it under **Archived** to restore it. Resolving or archiving also marks it read. If someone asks, you can [erase their details](#erase-details-from-a-message). When one organizer marks a message read, resolved or archived, every organizer sees the change. |
 | System health | How fast the database responds, and problems grouped by type, browser and operating system. The dot on the System health button turns amber if there was a server error in the last hour. |
 
 Overview, Coverage and Data quality leave out test reports, and go by the date of the visit.
@@ -215,7 +215,7 @@ Open a report to use these actions. Each one asks for your name and a reason, an
 
 **Erasing a report also changes the site activity behind it.** That activity loses its exact times, device model, browser and place, so nobody can match it to the report by time. The day, device type, operating system and actions stay for the totals in Activity. On a quiet day, someone with access to the database could still guess which activity belonged to the report, but not whose phone or computer was used. Other reports sent in the same session keep their own details, but lose their link to the activity.
 
-**What erasing doesn’t reach:** feedback messages, alert emails already sent, copies you downloaded and database backups. If the visitor asked through Feedback, [erase their details from that message](#erase-details-from-a-message) too. **Edit history** still shows that an erasure happened, along with your name and reason, so keep personal details out of the reason.
+**What erasing doesn’t reach:** feedback messages, alert emails already sent, copies you downloaded and database backups. Backups can hold erased details for up to six hours. If the visitor asked through Feedback, [erase their details from that message](#erase-details-from-a-message) too. **Edit history** still shows that an erasure happened, along with your name and reason, so keep personal details out of the reason.
 
 **Photo links can work a little longer.** After you exclude a report or make its photos private, someone who saved a photo’s direct link may still be able to open the photo for about an hour. Vercel, which hosts the site, keeps a temporary copy.
 
@@ -225,10 +225,10 @@ To list excluded reports or large counts waiting for approval, use the flag filt
 
 Open a message in Feedback and choose **Erase details**. Tick **Email address**, **Message** or both, then enter your name and a reason. Erased details can’t be restored.
 
-- **Always removed:** the scrambled IP address and the link to the sender’s site activity, whatever you tick. That activity also loses its exact times and device details, as with [a report](#control-what-the-public-sees). To remove only the IP address and the link, untick both boxes.
+- **Always removed:** the scrambled IP address and the link to the sender’s site activity, whatever you tick. The sender’s site activity also loses its exact times, city, browser and device model. The day, device type, operating system and actions stay. To remove only the IP address and the link, untick both boxes.
 - **What stays:** the date, category, status and any report the message was about. An erased message reads **Message erased** in Admin and is blank in the CSV.
 - **Edit history** shows what was erased, when, by whom and why. The history never holds the erased text, so keep personal details out of the reason.
-- **What erasing doesn’t reach:** the alert email, copies you downloaded and database backups. The alert email contains the message but not the email address. Delete the alert email from the inbox too. Resend, which delivers the emails, may also keep a copy.
+- **What erasing doesn’t reach:** the alert email, copies you downloaded and database backups. Backups can hold erased details for up to six hours. The alert email contains the message but not the email address. Delete the alert email from the inbox too. Resend, which delivers the emails, may also keep a copy.
 
 ### Download everything
 
@@ -253,7 +253,7 @@ The `visit_actions` table keeps the time of each action from a [fixed list](lib/
 
 **How long activity is kept.** Two years. Each time the site records activity, it deletes sessions older than two years, along with their actions.
 
-**What can be missing.** If a browser doesn’t share a detail, it stays empty. iPhones never share their model. Some browsers report an old system version that never changes. Totals are approximate, because browsers can block tracking or clear their storage.
+**What can be missing.** If a browser doesn’t share a detail, the site leaves that detail blank. iPhones never share their model. Some browsers report an old system version that never changes. Totals are approximate, because browsers can block tracking or clear their storage.
 
 **Reports and feedback are linked to a session.** Each report and message stores the ID of the session that sent it, in the `site_visit_id` column. The ID connects the report or message, including any name and contact details, to that session’s device, city and actions.
 
@@ -333,6 +333,8 @@ Each tap on the **Coverage** or **Past Days** tab has a 10% chance of starting a
 
 </details>
 
+If you change what the site stores, update [the text of What we store](app/what-we-store.tsx). If the site will store something new or keep something longer, also raise the version number in [`lib/notice.ts`](lib/notice.ts), and apply the change only to reports sent after the new text went live.
+
 ## Deployment
 
 Vercel publishes the `main` branch from GitHub. The app creates its database tables the first time it runs. The app records the setup in the `schema_versions` table, and repeats the setup only when a release changes the tables. If you remove a table or column by hand, also delete the rows in `schema_versions`. The next server to start will then create the table or column again, without its old data.
@@ -389,7 +391,7 @@ Run this command in Bash or Zsh. The command asks for a password and prints a [s
 
 Deploying a new hash signs everyone out. If the hash is missing or not in the right format, nobody can sign in.
 
-Each IP address can try to sign in eight times in 15 minutes. All IP addresses together can try 100 times. After 100 tries, nobody can sign in until the 15 minutes end, but organizers who are already signed in stay signed in. System health shows when the limit was reached.
+Each IP address can try to sign in eight times in 15 minutes. All IP addresses together can try 100 times. After 100 tries, nobody can sign in until the 15 minutes end, but organizers who are already signed in stay signed in. System health shows when either sign-in limit was reached.
 
 ### Scripted exports
 
@@ -458,7 +460,7 @@ A browser ID is a random value in a cookie named `bayfront-browser`. Each report
 - **Matching** works until the older of two reports is two years old. Someone who keeps saving can keep the same ID in their browser for longer, but reports more than two years apart are never matched.
 - **Forget** doesn’t change reports already sent. Those reports keep the old ID for two years, or until an organizer uses **Erase contact details**. The next save creates a new ID.
 - **Undo** removes the report and its copy of the ID. The browser keeps its cookie.
-- **Older reports have no ID.** Neither do reports from a page opened before the note about browser IDs went live. Feedback never gets one.
+- **Older reports have no ID.** Browser IDs began on December 25, 2026 at 5:05 PM Pacific time. A report sent later from a page opened before then has no ID either. Feedback messages never get an ID.
 - **Database backups** can hold an erased ID for up to six hours longer. The database host, Neon, keeps six hours of history.
 
 When you open a report, Admin shows **Same browser profile as** with links to the latest five reports that share its ID. Admin never shows the ID itself, and the ID is not in any download or public result.
@@ -472,6 +474,6 @@ When you open a report, Admin shows **Same browser profile as** with links to th
 - going more than 400 days without saving a report;
 - using the site’s [other address](#deployment).
 
-A browser that blocks cookies gets a new ID with every report. Reports sent before December 25, 2026 at 5:05 PM and feedback messages have no ID to match. Someone trying to hide repeat reports can do any of these things.
+A browser that blocks cookies gets a new ID with every report. Someone who wants to hide repeat reports can get a new ID on purpose, for example by clearing cookies.
 
 </details>

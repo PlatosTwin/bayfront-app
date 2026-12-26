@@ -28,7 +28,8 @@ the file (MM-DD-YYYY).
 - \`visit_date\` is the day of the visit (YYYY-MM-DD).
 - \`start_time\` and \`end_time\` use a 24-hour clock (HH:MM).
 - \`duration_minutes\` is the length of the visit in minutes. When clocks go
-  back in fall, one hour happens twice. The app assumes the first one.
+  back in fall, one hour happens twice. The app assumes the visit was in
+  the first of those two hours.
 
 ## Counts
 
@@ -58,7 +59,8 @@ Organizers can exclude a false report. This file leaves out excluded reports.
 
 ## Location and privacy
 
-\`has_location\` is \`true\` when the volunteer shared a location with the report.
+\`has_location\` is \`true\` when the report has a location that the
+volunteer shared.
 
 \`within_park\` says whether the shared location is inside the park. The app
 compares the location with [Marin County's map of Bayfront Park](https://gis.marinpublic.com/arcgis/rest/services/MarinMap2/Open_Data_Download/MapServer/38),
@@ -66,10 +68,12 @@ including the dog park.
 
 - \`true\` means the location is inside the park or on its boundary.
 - \`false\` means the location is outside the park.
-- A blank means the volunteer didn't share a location.
+- A blank means the report has no location, because the volunteer didn't
+  share one or an organizer erased it.
 
 Files downloaded before December 25, 2026 at 3:41 PM Pacific time show
-\`false\` for locations in the dog park. Download the data again to correct them.
+\`false\` for locations in the dog park. Download the data again to get the
+corrected values.
 
 A location outside the park doesn't prove a false report. GPS can be wrong,
 and a volunteer can send a report after leaving the park.

@@ -1634,7 +1634,7 @@ test("public CSV exports individual reports across all dates and keeps the Pacif
     assert.match(guide, /midnight Pacific time/);
     assert.match(guide, /Marin County/);
     assert.match(guide, /blank means the report has no location/);
-    assert.match(guide, /excludes coordinates/);
+    assert.match(guide, /leaves out exact locations/);
     assert.doesNotMatch(guide, /Private name|secret note|37\.89|-122\.52/);
     for (const field of columns.split(",")) assert.ok(guide.includes(field), field);
     return guide;
