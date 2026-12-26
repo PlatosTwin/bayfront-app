@@ -1,5 +1,5 @@
 import { plural } from "./format";
-import { LIMITS } from "./park";
+import { manyDogsEach } from "./park";
 
 // The report fields an organizer can correct, shared by the editor and the server.
 export const EDIT_FIELDS = [
@@ -30,6 +30,6 @@ export const FLAG_LABELS: Record<string, string> = {
 
 // Why a report has the possible typing mistake flag, for Admin and the alert email.
 export function typoReason(withDogs: number, dogs: number, sameTime: { id: string; dogs: number } | null) {
-  if (dogs > LIMITS.dogsPerPerson * withDogs) return `${plural(dogs, "dog")} for ${plural(withDogs, "person", "people")} with dogs`;
+  if (manyDogsEach(withDogs, dogs)) return `${plural(dogs, "dog")} for ${plural(withDogs, "person", "people")} with dogs`;
   return sameTime && `no dogs here, but report #${sameTime.id} counted ${sameTime.dogs} at the same time`;
 }

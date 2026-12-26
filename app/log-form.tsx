@@ -292,7 +292,7 @@ export default function LogForm({ view, onNewVisit, draft, setDraft, feedback }:
       return invalid("email", "Check your email address or leave it blank.");
     }
 
-    const prompts = visitWarnings(check.duration, people, dogs, `from ${fmtTime(start)} to ${fmtTime(end)}`);
+    const prompts = visitWarnings(check.duration, people, withDogs, dogs, `from ${fmtTime(start)} to ${fmtTime(end)}`);
     if (prompts.length && !confirmed) {
       setWarnings(prompts);
       return;

@@ -1780,15 +1780,24 @@ test("the shared visit rules handle Pacific clock changes and warning thresholds
   const fall = new Date("2026-11-01T11:00:00Z");
   assert.equal(visitCheck("2026-11-01", "01:15", "02:00", fall).duration, 105);
   assert.match(visitCheck("2026-11-01", "01:15", "02:16", fall).error, /2 hours/);
-  assert.deepEqual(visitWarnings(60, 50, 50), []);
-  assert.match(visitWarnings(61, 50, 50)[0].message, /long visit \(61 minutes\)/);
-  assert.match(visitWarnings(60, 51, 50)[0].message, /51 people/);
-  assert.match(visitWarnings(60, 50, 51)[0].message, /51 dogs/);
-  assert.equal(visitWarnings(120, 51, 52).length, 3);
+  assert.deepEqual(visitWarnings(60, 50, 10, 50), []);
+  assert.match(visitWarnings(61, 50, 10, 50)[0].message, /long visit \(61 minutes\)/);
+  assert.match(visitWarnings(60, 51, 10, 50)[0].message, /51 people/);
+  assert.match(visitWarnings(60, 50, 10, 51)[0].message, /51 dogs\./);
+  assert.equal(visitWarnings(120, 51, 10, 52).length, 3);
   const alone = { icon: "user", message: "Are you sure you were the only person at the park from 2:00 PM to 2:30 PM?" };
-  assert.deepEqual(visitWarnings(30, 1, 1, "from 2:00 PM to 2:30 PM"), [alone]);
-  assert.deepEqual(visitWarnings(90, 1, 51, "from 2:00 PM to 2:30 PM").map(warning => warning.icon), ["clock", "paw", "user"]);
-  assert.deepEqual(visitWarnings(30, 2, 1), []);
+  assert.deepEqual(visitWarnings(30, 1, 1, 1, "from 2:00 PM to 2:30 PM"), [alone]);
+  assert.deepEqual(visitWarnings(90, 1, 1, 51, "from 2:00 PM to 2:30 PM").map(warning => warning.icon), ["clock", "paw", "user"]);
+  assert.deepEqual(visitWarnings(30, 2, 1, 1), []);
+  // More than six dogs for each person with dogs, asked once even when the dogs are also over 50.
+  assert.deepEqual(visitWarnings(30, 14, 1, 6), []);
+  assert.deepEqual(visitWarnings(30, 14, 3, 18), []);
+  assert.deepEqual(visitWarnings(30, 14, 0, 0), []);
+  const dogs = message => [{ icon: "paw", message, detail: "Is that right?" }];
+  assert.deepEqual(visitWarnings(30, 14, 1, 7), dogs("You counted 7 dogs for 1 person with dogs."));
+  assert.deepEqual(visitWarnings(30, 14, 1, 12), dogs("You counted 12 dogs for 1 person with dogs."));
+  assert.deepEqual(visitWarnings(30, 14, 3, 19), dogs("You counted 19 dogs for 3 people with dogs."));
+  assert.deepEqual(visitWarnings(30, 14, 2, 60), dogs("You counted 60 dogs for 2 people with dogs."));
 });
 
 test("the API rejects future visits and requires confirmation only for visits over an hour", async t => {

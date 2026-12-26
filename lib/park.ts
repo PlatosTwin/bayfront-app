@@ -151,10 +151,13 @@ export function reviewFlags(visit: { start: string; end: string; people: number;
   return flags;
 }
 
+// The form asks about this before saving, and organizers see it as a possible typing mistake.
+export const manyDogsEach = (withDogs: number, dogs: number) => dogs > LIMITS.dogsPerPerson * withDogs;
+
 export type VisitWarning = { icon: "clock" | "people" | "paw" | "user"; message: string; detail?: string };
 
 // Each warning is a separate thing to check, with its own icon in the form.
-export function visitWarnings(duration: number, people: number, dogs: number, times: string) {
+export function visitWarnings(duration: number, people: number, withDogs: number, dogs: number, times: string) {
   const warnings: VisitWarning[] = [];
   if (duration > LIMITS.confirmMinutes) warnings.push({
     icon: "clock", message: `That was a long visit (${duration} minutes).`, detail: "Are you sure you were at the park that long?",
@@ -162,7 +165,12 @@ export function visitWarnings(duration: number, people: number, dogs: number, ti
   if (people > LIMITS.warnCount) warnings.push({
     icon: "people", message: `You counted ${people} people.`, detail: "Is that total right?",
   });
-  if (dogs > LIMITS.warnCount) warnings.push({
+  // One question covers both dog checks, so a high count is never asked about twice.
+  if (manyDogsEach(withDogs, dogs)) warnings.push({
+    icon: "paw", message: `You counted ${dogs} dogs for ${withDogs} ${withDogs === 1 ? "person" : "people"} with dogs.`,
+    detail: "Is that right?",
+  });
+  else if (dogs > LIMITS.warnCount) warnings.push({
     icon: "paw", message: `You counted ${dogs} dogs.`, detail: "Is that total right?",
   });
   // The form adds a reminder of who to count.
