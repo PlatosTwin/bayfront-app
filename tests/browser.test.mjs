@@ -950,6 +950,24 @@ describe("the app in a browser", { concurrency: 4 }, () => {
     await page.locator("#people").waitFor();
     await page.waitForFunction(key => localStorage.getItem(key) === null, key);
 
+    // A page reloaded during the ten seconds clears it when they end.
+    await saveVisit();
+    await page.reload();
+    await page.locator("#people").waitFor();
+    assert.ok(await kept());
+    await page.clock.runFor(10_100);
+    assert.equal(await kept(), null);
+
+    // A newer save in another tab keeps its own time.
+    await saveVisit();
+    const newer = await page.evaluate(key => {
+      const deadline = String(Number(localStorage.getItem(key)) + 5_000);
+      localStorage.setItem(key, deadline);
+      return deadline;
+    }, key);
+    await page.clock.runFor(10_100);
+    assert.equal(await kept(), newer);
+
     // Forget clears it at once, even if the save was in another tab.
     await page.evaluate(key => {
       localStorage.setItem("bayfront-details", JSON.stringify({ name: "Dana" }));
@@ -960,6 +978,26 @@ describe("the app in a browser", { concurrency: 4 }, () => {
     assert.ok(await kept());
     await page.getByRole("button", { name: /^Forget/ }).click();
     assert.equal(await kept(), null);
+  });
+
+  test("Past Days in another tab refreshes when a new save becomes final", async t => {
+    const { page } = await open(t);
+    await page.evaluate(() => localStorage.setItem("bayfront-history-refresh", String(Date.now() + 6_000)));
+    const other = await page.context().newPage();
+    await other.clock.install({ time: await page.evaluate(() => Date.now()) });
+    let loads = 0;
+    await other.route("**/api/days?*", route => {
+      loads++;
+      return route.fulfill({ json: { today, from: "2026-05-17", days: [yesterday] } });
+    });
+    const first = other.waitForResponse("**/api/days?*");
+    await other.goto(origin + "/#past");
+    await first;
+    assert.equal(loads, 1);
+    const refreshed = other.waitForResponse("**/api/days?*");
+    await other.clock.runFor(6_500);
+    await refreshed;
+    assert.equal(loads, 2);
   });
 
   test("What we store says what a browser ID means and how long it lasts", async t => {

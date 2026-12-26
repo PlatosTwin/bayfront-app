@@ -5,7 +5,14 @@ import type { Action } from "./actions";
 const undoDeadlineKey = "bayfront-history-refresh";
 
 export function keepUndoDeadline(deadline: number) {
-  try { localStorage.setItem(undoDeadlineKey, String(deadline)); } catch { /* Storage disabled. */ }
+  try {
+    localStorage.setItem(undoDeadlineKey, String(deadline));
+    clearWhenOver(deadline);
+  } catch { /* Storage disabled. */ }
+}
+
+function clearWhenOver(deadline: number) {
+  setTimeout(() => clearUndoDeadline(deadline), Math.max(0, deadline - Date.now()));
 }
 
 /** Clears this deadline, or any deadline if none is given. Another tab may have saved since. */
@@ -16,12 +23,15 @@ export function clearUndoDeadline(deadline?: number) {
   } catch { /* Storage disabled. */ }
 }
 
-/** Milliseconds until the latest save is final, or 0. Clears a deadline left by a closed tab. */
+/** Milliseconds until the latest save is final, or 0. The tab that saved may have closed, so this clears the deadline too. */
 export function undoTimeLeft() {
   try {
     const saved = localStorage.getItem(undoDeadlineKey);
     const left = Number(saved) - Date.now();
-    if (left > 0 && left <= 10_000) return left;
+    if (left > 0 && left <= 10_000) {
+      clearWhenOver(Number(saved));
+      return left;
+    }
     if (saved !== null) localStorage.removeItem(undoDeadlineKey);
   } catch { /* Regular refresh still works without storage. */ }
   return 0;

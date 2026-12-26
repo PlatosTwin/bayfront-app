@@ -31,7 +31,7 @@ All dates and times are Pacific. Times are within about a minute of when the cha
 
 ### Other changes
 
-- The browser no longer keeps the time of your last save after the ten seconds for **Undo** end. **Forget** clears it, too.
+- The browser no longer keeps the time of your last save after the ten seconds for **Undo** end. If you close the page sooner, the site clears it the next time you open it. **Forget** clears it, too.
 - The scrambled IP address from a failed organizer sign-in is cleared after a day. Before, it could stay until the next sign-in attempt.
 - Erasing a report’s or message’s details also removes the times and device details from the sender’s activity on the site. The activity totals stay the same.
 - **What we store** says that organizers can also erase feedback messages.

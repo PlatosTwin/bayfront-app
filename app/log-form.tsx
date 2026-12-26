@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { browserVisit, clearUndoDeadline, keepUndoDeadline, trackAction } from "@/lib/browser-visit";
+import { browserVisit, keepUndoDeadline, trackAction } from "@/lib/browser-visit";
 import { reportClientIssue } from "@/lib/client-errors";
 import { changeCount, type CountName, type Counts } from "@/lib/counter";
 import { COVERAGE_END, COVERAGE_START } from "@/lib/coverage";
@@ -167,7 +167,6 @@ export default function LogForm({ view, onNewVisit, draft, setDraft, feedback }:
   useEffect(() => {
     if (!undoWindow || status !== "saved" || undoError) return;
     function finish() {
-      clearUndoDeadline(undoWindow!.deadline);
       setStatus("done");
       setDraft(false);
     }
@@ -379,7 +378,6 @@ export default function LogForm({ view, onNewVisit, draft, setDraft, feedback }:
         body: JSON.stringify({ undo: true, saveKey: saveKey.current }),
       });
       if (res.status === 409) {
-        if (undoWindow) clearUndoDeadline(undoWindow.deadline);
         setUndoError("The undo period ended. Your count is saved.");
         setStatus("done");
         setDraft(false);
@@ -389,7 +387,6 @@ export default function LogForm({ view, onNewVisit, draft, setDraft, feedback }:
       }
       if (!res.ok || !(await res.json()).ok) throw new Error("Undo failed");
       saveKey.current = null;
-      if (undoWindow) clearUndoDeadline(undoWindow.deadline);
       setUndoWindow(null);
       restoreSaveFocus.current = true;
       if (currentView() !== "log") location.hash = "#log";
