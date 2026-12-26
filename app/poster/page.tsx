@@ -78,7 +78,7 @@ export default function Poster() {
               <p className="url">
                 {url && <a href={url}>{shown}<span className="sr-only"> (open visit form)</span></a>}
               </p>
-              <p className="fine">No account needed. Your contact information and location are optional and stay private.</p>
+              <p className="fine">You don’t need an account. Sharing your contact details or location is optional.</p>
             </>
           )}
         </div>

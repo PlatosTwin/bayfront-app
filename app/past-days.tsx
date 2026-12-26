@@ -136,7 +136,7 @@ export default function PastDays({ pending }: { pending: boolean }) {
       <Chart data={data} retry={error ? retry : undefined} metric={metric} setMetric={setMetric} selected={selected} select={setSelected} />
       {data.days.some(day => day.entries.some(entry => entry.qualityFlagged)) && (
         <p className="count-note flag-legend">
-          <Icon name="flagFilled" size={16} /> A red flag marks a report with questionable data quality.
+          <Icon name="flagFilled" size={16} /> A red flag means an organizer thinks the report may be inaccurate.
         </p>
       )}
       {data.days.filter(day => !selected || day.date === selected).map((d) => (
@@ -174,7 +174,7 @@ function Chart({ data, retry, metric, setMetric, selected, select }: {
           <h2>Highest counts</h2>
           <p className="hint" role="status">{retry
             ? <>Couldn’t refresh. <button type="button" className="refresh-retry" onClick={retry}>Try again</button></>
-            : "Largest single report each day"}</p>
+            : "Highest number in any one report each day"}</p>
         </div>
         <div className="metrics" role="group" aria-label="Show highest counts for">
           {(Object.keys(metrics) as Metric[]).map(key => (
@@ -260,18 +260,18 @@ function Chart({ data, retry, metric, setMetric, selected, select }: {
       {byDate.has(data.today) && (
         <p className="count-note">
           <Icon name="clock" size={17} />
-          Today’s counts appear at midnight PT so everyone can count independently.
+          Today’s counts stay hidden until midnight, so nobody is influenced by other people’s counts.
         </p>
       )}
       <details className="chart-guide">
         <summary>How to interpret these counts <Icon name="down" size={16} /></summary>
         <p>Volunteers count each person and dog they see over their whole visit, including anyone who passes through.
           A report of 20 people could mean ten left before the next ten arrived.</p>
-        <p>Each bar shows the highest count in one report for the group you chose. Longer visits can capture more people.
+        <p>Each bar shows the highest count in one report for the group you chose. Longer visits can include more people.
           People with dogs are included in the people count.</p>
         <p>Visits can overlap, so adding reports can count someone twice. A blank day means no reports.
-          A zero means someone counted none. Flagged reports still count. Counts over {LIMITS.largeCount}
-          are left out until an organizer reviews them.</p>
+          A zero means someone looked and counted none. Flagged reports still count. Counts over {LIMITS.largeCount}{" "}
+          are left out until an organizer approves them.</p>
       </details>
     </section>
   );
@@ -307,8 +307,8 @@ function ReportHint({ tipId, review }: { tipId: string; review?: () => void }) {
         {review ? "Flag" : <Icon name="flagFilled" size={16} />}
       </button>
       <span role="tooltip" id={tipId} hidden={!open}>
-        {review ? "Flagging asks the organizers to review this entry for data quality."
-          : "Flagged for questionable data quality."}
+        {review ? "Ask the organizers to check this report."
+          : "An organizer thinks this report may be inaccurate."}
       </span>
     </span>
   );

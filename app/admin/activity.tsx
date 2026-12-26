@@ -97,7 +97,7 @@ export function Activity({ rows, actions, today }: { rows: Traffic[]; actions: A
       <Breakdown title="Devices" groups={byDevice(range)} />
     </div>
     <Actions rows={actions.filter(row => row.day >= from)} visits={visits} />
-    <p className="fine-print">Each browser tab counts as one visit until 30 minutes of inactivity. A visit may include several reports.
-      Test-only visits are excluded. Older QR signs count as direct traffic. Older visits may show a broader device type or no operating system.</p>
+    <p className="fine-print">A visit here means one browser tab using the site. After 30 minutes without activity, the same tab counts as a new visit. One visit can save several reports.
+      Visits that saved only test reports are left out. Scans of older QR signs appear under Direct or other. Older visits may show “Phone or tablet” or no operating system.</p>
   </section>;
 }

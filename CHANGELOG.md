@@ -31,6 +31,10 @@ All dates and times are Pacific. Times are within about a minute of when the cha
 
 ### Other changes
 
+- **What we store** is now a list of short, plain lines. It also says that an organizer gets an email with the date, times and counts of each new report, and that erasing your details from a report leaves the counts, notes and photos. The site already did both.
+- The QR sign no longer says that a shared location stays private. Everyone can see that a report has a location, and whether that location was inside the park. Only organizers can see the exact location.
+- **How to interpret these counts** no longer runs two words together.
+- Messages, hints and labels across the site and Admin are easier to understand.
 - Erasing a report’s or message’s details also removes the times and device details from the sender’s activity on the site. The activity totals stay the same.
 - **What we store** says that organizers can also erase feedback messages.
 - **Keep editing** matches the other buttons.

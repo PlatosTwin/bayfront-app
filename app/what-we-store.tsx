@@ -14,31 +14,61 @@ export function WhatWeStore() {
         <h2 id="store-title">What we store</h2>
         <button type="button" aria-label="Close" onClick={() => dialog.current?.close()}><Icon name="close" size={23} /></button>
       </div>
+      {/* Each line must make sense to someone who reads only that line and its heading. */}
       <div className="stack store-details">
-        <h3>Everyone can see</h3>
-        <p>Your visit time and counts, photos you make public, whether you shared a location, and whether it was inside the park. Today’s counts appear after midnight.</p>
-        <h3>Only organizers can see</h3>
-        <p>Your notes, contact details, location, private photos and feedback. We email feedback to an organizer through Resend, an email service.
-          We haven’t set a date for deleting any of these.</p>
-        <h3>When you open this site</h3>
-        <p>We record your activity even if you only look around: when you came, your device model, browser, language, time zone, screen size,
-          approximate city, the site that sent you here and the buttons you used. We delete it after two years.
-          We also keep a scrambled form of your internet (IP) address for about a day to limit abuse.</p>
-        <h3>Saved with your report or feedback</h3>
-        <p>We link it to that activity for two years, and keep the scrambled IP address with it for about a month.</p>
-        <p>When you save a report, we give this browser a random “browser ID” and keep it with that report for two years. It helps us spot repeat reports.
-          The ID stands for a browser profile, not a person or device. It links every report saved from this browser, so a name on one can point to the others.
-          Reports sent before this notice have no ID.</p>
-        <h3>On this device</h3>
-        <p>Your contact details and whether you share location, for next time, plus the browser ID. Each save keeps the ID here for up to 400 more days.
-          Tap <b>Forget</b> under <b>Contact &amp; location</b> to clear them all. Reports you already sent keep their ID, and your next report starts a new one.</p>
-        <p>This tab also keeps an unfinished visit and its notes, your place on the page, and a random ID that groups your activity.
-          Closing the tab usually clears them.</p>
-        <h3>Erase your details</h3>
-        <p>Send <b>Feedback</b> with the date and time of your visit. An organizer can remove your contact details, location, browser ID and the link to your device from that report.
-          They can also erase the email address and text of a feedback message you sent, but not the copy we emailed.</p>
+        <h3>Reports you send</h3>
+        <ul>
+          <li>Everyone can see the date, times and counts of your visit. Counts for today stay hidden from the public until midnight.</li>
+          <li>Only organizers, the people who run this count, can see your name, email address, phone number and notes.</li>
+          <li>Only organizers can see your photos, unless you make your photos public.</li>
+          <li>If you share your location, everyone can see that you shared a location and whether that location was inside the park. Only organizers can see the exact location.</li>
+          <li>We email the date, times and counts of each new report to an organizer. A company called Resend delivers the email. The email says whether you added contact details, notes, photos or a location, but leaves the details out.</li>
+          <li>We haven’t set a date for deleting your report, contact details, notes, photos or location.</li>
+        </ul>
+        <h3>Feedback you send</h3>
+        <ul>
+          <li>On this site, only organizers can see your message and email address.</li>
+          <li>We email a copy of your message to an organizer. The email says whether you left an email address, but leaves the address out. A company called Resend delivers the email.</li>
+          <li>We haven’t set a date for deleting your message or email address.</li>
+        </ul>
+        <h3>Your activity on this site</h3>
+        <ul>
+          <li>We save an activity record each time you use this site, even if you never send anything. The record shows when you came, which buttons you used and when, and which website sent you here.</li>
+          <li>The activity record also shows your approximate city, based on your internet connection, and details about your device and browser, such as the model, language, time zone and screen size.</li>
+          <li>When you send a report or feedback, we link your report or message to your activity record. Organizers can use the link to look up everything in the activity record, such as your city and device.</li>
+          <li>We also save a description of your browser and device with each report. We delete the description from the report after two years.</li>
+          <li>We delete the activity record, and the link to your report or message, two years after you used this site.</li>
+        </ul>
+        <h3>Your internet (IP) address</h3>
+        <ul>
+          <li>We save a scrambled code made from your IP address, not the address itself. The code helps us stop spam and abuse.</li>
+          <li>We keep the code for about a day after you use this site.</li>
+          <li>If you send a report or feedback, we also keep the code with your report or message for about a month.</li>
+        </ul>
+        <h3>Browser ID</h3>
+        <ul>
+          <li>When you send a report, we give your browser a random ID and save the ID with your report. The ID helps organizers notice when one browser sends several reports.</li>
+          <li>Organizers can see which reports came from the same browser. If your name is on one of those reports, organizers could guess that you sent the other reports too.</li>
+          <li>The ID stands for a browser profile, not a person or device. People who share a browser can have the same ID.</li>
+          <li>We delete the ID from each report two years after you send that report.</li>
+          <li>Reports sent before we added browser IDs on December 25, 2026 have no ID.</li>
+        </ul>
+        <h3>Saved in your browser</h3>
+        <ul>
+          <li>Your browser remembers your name, email address, phone number and whether you share your location, to fill in the form next time.</li>
+          <li>Your browser keeps its own copy of the browser ID for up to 400 days after your last report.</li>
+          <li>To clear your contact details, location choice and browser ID from your browser, open <b>Contact &amp; location</b> in the form and tap <b>Forget</b>.</li>
+          <li><b>Forget</b> doesn’t change reports you already sent. Your next report gets a new browser ID.</li>
+          <li>Your browser also keeps an unfinished report, your place on the page and an ID for your activity record. Closing the tab usually clears all three.</li>
+        </ul>
+        <h3>Ask us to erase your details</h3>
+        <ul>
+          <li>Tap <b>Feedback</b> at the bottom of the page and say what you want erased. For a report, include the date and time of your visit.</li>
+          <li>An organizer can erase your name, contact details, location, browser ID, browser description and scrambled IP code from a report, and disconnect the report from your activity record. The counts, notes and photos stay.</li>
+          <li>An organizer can erase your feedback message and email address from this site. The copy of your message that we already emailed to an organizer stays.</li>
+        </ul>
         <a href="https://github.com/PlatosTwin/bayfront-app#privacy-and-sharing" target="_blank" rel="noopener noreferrer">
-          Read the full details<span className="sr-only"> on GitHub (opens in a new tab)</span></a>
+          Read more about privacy<span className="sr-only"> on GitHub (opens in a new tab)</span></a>
       </div>
     </dialog>
   </>;

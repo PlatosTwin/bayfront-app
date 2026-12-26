@@ -135,15 +135,15 @@ function shown(key: EditField, value: string | number | null) {
 export type StatusChange = "exclude" | "restore" | "approve_count" | "hide_photos" | "erase_contact";
 const statusForms: Record<StatusChange, { label: string; effect: string; done: string }> = {
   exclude: { label: "Exclude from public results", done: "Excluded from public results",
-    effect: "This report and its photos will leave Past Days, coverage, the highest counts and public downloads. You can restore it later." },
+    effect: "This removes the report and any photos from Past Days, Coverage, the highest counts and public downloads. You can restore the report later." },
   restore: { label: "Restore to public results", done: "Restored to public results",
-    effect: "This report and its public photos will appear in public results again." },
+    effect: "Everyone will see this report and any public photos again." },
   approve_count: { label: "Approve large count", done: "Count approved",
-    effect: "This count will be included in the day’s highest counts." },
+    effect: "The day’s highest counts will include this report." },
   hide_photos: { label: "Make photos private", done: "Photos are private",
-    effect: "All photos on this report will leave Past Days. Organizers can still see them. You can’t make them public again." },
+    effect: "This removes all of this report’s photos from Past Days. Organizers can still see the photos. You can’t make the photos public again." },
   erase_contact: { label: "Erase contact details", done: "Contact details erased",
-    effect: "This permanently removes the name, email, phone, location, browser ID and linked device details. It also removes old names, contact details and notes from Edit history. The counts, photos and current notes stay. Don’t repeat personal details in the reason." },
+    effect: "This permanently removes the name, email, phone, location, scrambled IP address, browser ID, device details and link to the visitor’s site activity. Old names, contact details and notes are also removed from Edit history. The counts, photos and current notes stay. Don’t put personal details in the reason." },
 };
 export const statusLabel = (change: StatusChange) => statusForms[change].label;
 
@@ -217,14 +217,14 @@ export function EraseFeedbackForm({ id, email, message, device, ...form }: Chang
   id: string; email: boolean; message: boolean; device: boolean;
 }) {
   return <ConfirmForm {...form} id={id} record="message" label="Erase details" done="Details erased"
-    effect={`This permanently removes what you tick${device ? " and the linked device details" : ""}. The date, category and status stay. Don’t repeat personal details in the reason.`}
+    effect={`This permanently removes ${email || message ? `each item you tick${device ? ", plus " : ""}` : ""}${device ? "the scrambled IP address and the link to the sender’s site activity" : ""}. The date, category and status stay. Don’t put personal details in the reason.`}
     choices={<>
       {(email || message) && <fieldset className="erase-choices">
         <legend className="sr-only">What to erase</legend>
         {email && <label><input type="checkbox" name="email" defaultChecked /> Email address</label>}
         {message && <label><input type="checkbox" name="message" defaultChecked={!email && !device} /> Message</label>}
       </fieldset>}
-      {message && <p>If this message was sent to an organizer as an email alert, that copy isn’t erased. Delete it from the inbox too.</p>}
+      {message && <p>Erasing the message here doesn’t erase the email alert that an organizer may have received. Delete the email from the inbox too.</p>}
     </>}
     note={<ChangeNote cite={false} />}
     save={data => ({ action: "erase_feedback", email: data.has("email"), message: data.has("message") })} />;

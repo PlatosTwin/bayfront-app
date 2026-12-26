@@ -27,7 +27,7 @@ export default function DataExport() {
         <span>CSV &amp; API</span><Icon name="down" />
       </summary>
       <div className="export-download">
-        <p>All dates, one row per public report. The ZIP includes a CSV and a README.</p>
+        <p>The ZIP file has a spreadsheet (CSV) with one row for each public report from every date, and a guide to the columns.</p>
         <a className="btn primary" href="/api/days?format=zip" download>
           <Icon name="download" size={17} /> Export CSV (.zip)
         </a>
@@ -38,10 +38,10 @@ export default function DataExport() {
           API &amp; agent guide <span className="sr-only">(opens in a new tab)</span><Icon name="external" size={15} />
         </a>
       </div>
-      <p>Run either curl command in a terminal. No API key required.</p>
+      <p>To download the data with a script, run either command in a terminal. You don’t need an API key.</p>
       <CurlExample format="CSV" query="format=csv" range="All dates" />
       <CurlExample format="JSON" query="days=30" range="Last 30 days (choose 1–365)" />
-      <p className="export-note">Times are Pacific. Today’s counts stay hidden until midnight. Coordinates and contact details stay private.</p>
+      <p className="export-note">Times are Pacific. Today’s counts stay hidden until midnight. The data leaves out exact locations, contact details and notes.</p>
     </details>
   );
 }

@@ -40,10 +40,10 @@ export function HealthPanel({ data, refresh }: { data: Health & { today: string 
       </div>
     </header>
     <Metrics items={[
-      ["Database", "Online", "Test query · " + (data.latency || "<1") + " ms"],
-      ["Server errors", sum("Server"), "Includes verification outages"],
-      ["Form & photo issues", sum("Submissions", "Photos"), "Includes rejected requests"],
-      ["Requests blocked", sum("Bots"), "Blocked by BotID"],
+      ["Database", "Online", "Answered a test in " + (data.latency || "<1") + " ms"],
+      ["Server errors", sum("Server"), "Includes times the bot check was down"],
+      ["Form & photo issues", sum("Submissions", "Photos"), "Includes counts and photos the site refused"],
+      ["Requests blocked", sum("Bots"), "Stopped by BotID, the bot check"],
     ]} />
     <article className="card pane">
       <header className="pane-head">
@@ -76,7 +76,7 @@ export function HealthPanel({ data, refresh }: { data: Health & { today: string 
         </div>
       </div> : <p className="fine-print">No events recorded for this selection.</p>}
     </article>
-    <p className="fine-print">Counts reflect recorded events. Offline devices and database outages can leave gaps. Repeated events are limited.
-      Only category, browser and operating system families, counts, and times are kept for the last 30 days.</p>
+    <p className="fine-print">Some problems are never recorded, for example while a phone is offline or the database is down. If one problem repeats quickly, some repeats aren’t counted.
+      For each problem, the site saves only the type, browser, operating system, daily total, and first and last times. The site deletes these records after 30 days.</p>
   </section>;
 }
