@@ -93,7 +93,7 @@ Each row has the visit date and times, the length in minutes, the three counts, 
 
 ### Privacy and sharing
 
-**What we store**, below the form on every tab, tells visitors what the site keeps, who can see it and how to ask for their details to be erased. Update [it](app/what-we-store.tsx) whenever stored data changes.
+**What we store**, below the form on every tab, tells visitors what the site keeps, who can see it and how to ask for their details to be erased. Update [it](app/what-we-store.tsx) whenever stored data changes. If the change stores something new or keeps it longer, raise the version in [`lib/notice.ts`](lib/notice.ts) and apply it only to reports sent under the new notice.
 
 **Photos are private unless you share them.** **Make photo public** or **Make photos public** shares every photo on that visit. Links to public photos keep working after the visit leaves Past Days. The site removes each photo’s original filename and hidden details, such as where it was taken. It doesn’t hide people or places in the picture.
 
@@ -110,7 +110,9 @@ Each row has the visit date and times, the length in minutes, the three counts, 
 - your name, email and phone number, after you save a visit;
 - whether you share your location. It remembers that you turned sharing on or off, not where you were, even if you don’t save the visit.
 
-If you shared your location last time, the form says so and gets your current location when you save. Opening the page or filling in the form never asks for your location. If your location doesn’t arrive within 15 seconds, the count saves without it and tells you so. To clear these details from your browser, tap **Forget** under **Contact & location**.
+If you shared your location last time, the form says so and gets your current location when you save. Opening the page or filling in the form never asks for your location. If your location doesn’t arrive within 15 seconds, the count saves without it and tells you so. To clear these details and the browser ID below, tap **Forget** under **Contact & location**.
+
+**Each saved report gets a random browser ID, kept for two years.** It helps organizers spot repeat reports over many months. A browser gets its ID the first time it saves a report, not from looking at the site. The ID stands for a browser profile, not a person or device. It still links every report saved from that profile, so a name on one can point to the others. See [how long it lasts and what it can’t show](#browser-ids).
 
 **An unfinished visit stays in its browser tab.** The tab keeps the date, times, counts and notes until you save, choose **Start over** or close the tab. Some browsers bring them back if you reopen the tab. The tab also remembers how far you scrolled in each section, so you return to the same place after a reload or the Back button.
 
@@ -201,7 +203,7 @@ Open a report to use these actions. Each one asks for your name and a reason, an
 | Exclude from public results | Removes a false report and its photos from Past Days, coverage, highest counts, the Overview, Coverage and Data quality summaries in Admin, and public downloads. The report stays in Admin. Choose **Restore to public results** to undo it. |
 | Approve large count | Adds a count over 150 people or dogs to the highest counts. Until then, the report is public but marked **Awaiting review**. |
 | Make photos private | Hides every photo on the report from the public. Organizers keep them. This can’t be undone. |
-| Erase contact details | Permanently removes the name, email, phone, location, scrambled IP address, browser details and the link to the visitor’s site activity. It also removes old names, contact details and notes from **Edit history**. The counts, photos and current notes stay. If the notes name someone, edit them first. This also works on test reports. |
+| Erase contact details | Permanently removes the name, email, phone, location, scrambled IP address, browser ID, browser details and the link to the visitor’s site activity. It also removes old names, contact details and notes from **Edit history**. The counts, photos and current notes stay. If the notes name someone, edit them first. This also works on test reports, and on reports with no contact details but a link to a device. |
 
 **What erasing doesn’t reach:** feedback messages, alert emails already sent, copies you downloaded and database backups. **Edit history** still shows that an erasure happened, along with your name and reason, so keep personal details out of the reason.
 
@@ -234,7 +236,7 @@ The `visit_actions` table keeps the time of each action from a [fixed list](lib/
 
 **What can be missing.** If a browser doesn’t share a detail, it stays empty. iPhones never share their model. Some browsers report an old system version that never changes. Totals are approximate, because browsers can block tracking or clear their storage.
 
-**Reports and feedback are linked to a session.** Each one stores the ID of the session that sent it, in the `site_visit_id` column. This connects the report or message, including any name and contact details, to that session’s device, city and actions. The link is empty on older records, and when the browser sends no ID. It is only in the database. It never appears on public pages, in Admin or in a CSV. To list the actions behind report 42:
+**Reports and feedback are linked to a session.** Each one stores the ID of the session that sent it, in the `site_visit_id` column. This connects the report or message, including any name and contact details, to that session’s device, city and actions. The link is empty on older records, when the browser sends no ID, and [after two years](#review-flags-and-storage). It is only in the database. It never appears on public pages, in Admin or in a CSV. To list the actions behind report 42:
 
 ```sql
 select a.happened_at, a.action
@@ -400,7 +402,7 @@ The app adds [review flags](lib/park.ts) to reports that organizers may want to 
 
 Before a visit is saved, the form asks visitors to confirm more than six dogs for each person with dogs. A confirmed count still gets the flag. The form never compares a visit with other reports, because that would reveal a hidden count.
 
-**IP addresses.** Reports and feedback store a scrambled form of the sender’s IP address (a salted hash), not the address itself. The app clears it from records older than 30 days, the next time a visit is saved. A separate [limits](lib/limits.ts) table keeps the scrambled address for about a day. Reports also store the browser’s user-agent string.
+**IP addresses and device details.** Reports and feedback store a scrambled form of the sender’s IP address (a salted hash), not the address itself. The app clears it after 30 days. Reports also store the browser’s user-agent string, and both reports and feedback store a link to the visitor’s [site activity](#site-activity). The app clears these after 730 days. It clears old details whenever someone saves a visit or opens the site in a new tab. The reports and messages themselves stay. A separate [limits](lib/limits.ts) table keeps the scrambled address for about a day.
 
 **Limits on submissions.** In an hour, each IP address can send 20 visits and 10 feedback messages, and start 60 activity sessions. The hour starts with the first one. Visits that were undone still count.
 
@@ -413,5 +415,25 @@ Before a visit is saved, the form asks visitors to confirm more than six dogs fo
 Change these numbers in [`LIMITS`](lib/park.ts).
 
 To take photos down, use **Make photos private** in Admin.
+
+### Browser IDs
+
+A browser ID is a random value in a cookie named `bayfront-browser`. Each report keeps a copy in its `browser_id` column. The two copies end at different times.
+
+| Copy | When it ends |
+| --- | --- |
+| On a report | Two calendar years after that report was saved. A report saved at 3 PM on March 5, 2027 loses its ID at 3 PM on March 5, 2029. The visit date and later saves don’t change this. |
+| In the browser | 400 days after the last save, the longest Chrome allows. Each save starts the 400 days again and keeps the same ID. **Forget** or clearing cookies ends it at once. |
+
+- **After two years,** Admin ignores the report’s ID right away. The app erases it the next time anyone saves a report or opens the site in a new tab. The report and its counts stay.
+- **Matching** works until the older of two reports is two years old. Someone who keeps saving can keep the same ID in their browser for longer, but reports more than two years apart are never matched.
+- **Forget** doesn’t change reports already sent. They keep the old ID until it expires or an organizer uses **Erase contact details**. The next save creates a new ID.
+- **Undo** removes the report and its copy of the ID. The browser keeps its cookie.
+- **Older reports have no ID.** Neither do reports from a page opened before the note about browser IDs went live. Feedback never gets one.
+- **Database backups** can hold an erased ID for a short time longer.
+
+Admin shows **Same browser profile as** with links to the latest five reports. It never shows the ID itself, and the ID is not in any download or public result.
+
+**A match doesn’t prove the same person or device.** Several people can share a profile. **No match proves nothing.** The same person gets a different ID in another browser, profile or device, in a private window, in the home screen app on an iPhone, or after clearing cookies. A browser that blocks cookies gets a new ID with every report. Someone trying to hide repeats can do any of these.
 
 </details>

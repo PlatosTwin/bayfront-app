@@ -2,12 +2,10 @@ import "server-only";
 import { userAgent } from "next/server";
 import { ACTION_BATCH, isAction, type Action, type ActionRow } from "./actions";
 import type { Query } from "./db";
+import { ACTIVITY_DAYS } from "./limits";
 import { platform } from "./monitor";
 import { addDays, parkToday } from "./park";
 import { isUuid } from "./validate";
-
-// Keep visits for two years. Admin shows only the last 30 days.
-const KEEP_DAYS = 730;
 
 type Visit = { id: string; qr: boolean };
 type Stage = "open" | "start" | "save" | "test" | "actions";
@@ -101,7 +99,7 @@ export async function recordVisit(
       device_model = case when site_visits.details is null and excluded.details is not null
         then excluded.device_model else site_visits.device_model end,
       details = coalesce(site_visits.details, excluded.details)`,
-  [addDays(date, -KEEP_DAYS), visit.id, date, visit.qr, started,
+  [addDays(date, -ACTIVITY_DAYS), visit.id, date, visit.qr, started,
     stage === "save" ? 1 : 0, stage === "test", category, system,
     clean(version), clean(device.vendor), clean(model), clean(browser.name), clean(browser.version),
     clean(agent, 500), place(request, "country"), place(request, "country-region"), place(request, "city"),

@@ -27,7 +27,7 @@ const CHANGES: Record<string, string> = {
   // an open editor from saving the old details again.
   erase_contact: `with saved as (
       update entries set name = null, email = null, phone = null, lat = null, lng = null, accuracy_m = null,
-        distance_m = null, ip_hash = null, user_agent = null, site_visit_id = null, revision = revision + 1
+        distance_m = null, ip_hash = null, user_agent = null, site_visit_id = null, browser_id = null, revision = revision + 1
       where id = $1 and ${ENTRY_IS_FINAL} and revision = $5 returning id
     ), history as (
       update entry_edits set changes = changes - array['name', 'email', 'phone', 'notes'] || '{"erased": true}'::jsonb
