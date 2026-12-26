@@ -13,6 +13,7 @@ export function FeedbackButton({ dialog, receipt = false }: {
         trackAction("feedback_open");
         event.currentTarget.focus({ preventScroll: true });
         dialog.current?.showModal();
+        dialog.current?.querySelector(".dialog-scroll")?.scrollTo(0, 0);
       }}>
       <Icon name="message" size={16} /> {receipt ? "Leave feedback" : "Feedback"}
     </button>

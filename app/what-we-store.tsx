@@ -9,7 +9,8 @@ export function WhatWeStore() {
     <button type="button" className="what-we-store" aria-haspopup="dialog" onClick={event => {
       event.currentTarget.focus({ preventScroll: true });
       dialog.current?.showModal();
-      // The arrow keys scroll the note right away.
+      // Start at the top each time. The arrow keys scroll the note right away.
+      details.current?.scrollTo(0, 0);
       details.current?.focus({ preventScroll: true });
     }}>What we store</button>
     <dialog ref={dialog} className="card feedback" aria-labelledby="store-title">

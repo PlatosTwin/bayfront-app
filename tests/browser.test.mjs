@@ -1075,6 +1075,10 @@ describe("the app in a browser", { concurrency: 4 }, () => {
       assert.ok(Math.abs(places.side) <= 1, `${name}: the bar should sit at the card's edge`);
       assert.ok(places.close >= 0 && places.close < 30, `${name}: the close button moved`);
       assert.ok(places.last >= 0, `${name}: the last line is cut off`);
+      await page.keyboard.press("Escape");
+      await page.getByRole("button", { name: "What we store" }).click();
+      await page.getByRole("heading", { name: "Reports you send" }).waitFor();
+      assert.equal(await dialog.locator(".dialog-scroll").evaluate(e => e.scrollTop), 0, `${name}: reopening should start at the top`);
     }
   });
 
