@@ -31,7 +31,7 @@ All dates and times are Pacific. Times are within about a minute of when the cha
 
 ### Other changes
 
-- On a phone, scrolling in a pop-up such as **What we store** no longer moves the page behind the pop-up. The heading and close button of **What we store** and the feedback forms stay in place while the text scrolls, and the scroll bar no longer runs into the rounded corners.
+- On a phone, scrolling in a pop-up such as **What we store** no longer moves the page behind the pop-up. The heading and close button of **What we store** and the feedback forms stay in place while the text scrolls, and the scroll bar no longer runs into the rounded corners. While the phone’s keyboard is open in a form, the page can still move, so that you can reach the whole form.
 - Buttons no longer keep a green outline after you click or tap them and close what they opened, such as **What we store** or a time picker. The outline still shows when you use a keyboard.
 - On a phone, opening the **To** time picker no longer pushes the page sideways.
 - The browser no longer keeps the time of your last save after the ten seconds for **Undo** end. If you close the page sooner, the browser clears the time the next time you open the site. **Forget** also clears the time.

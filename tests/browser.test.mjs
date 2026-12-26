@@ -1036,6 +1036,7 @@ describe("the app in a browser", { concurrency: 4 }, () => {
         await send("touchEnd", []);
         await page.waitForTimeout(60);
       };
+      if (name === "Feedback") await page.getByLabel("Message", { exact: true }).evaluate(field => field.focus({ preventScroll: true }));
       const box = await popup.boundingBox();
       const middle = box.y + box.height / 2;
       // Up at the top, down, again during the momentum, the heading and the backdrop.
@@ -1051,6 +1052,36 @@ describe("the app in a browser", { concurrency: 4 }, () => {
     }
   });
 
+  test("a form can move while the phone's keyboard is open, but its heading holds the page", async t => {
+    const { page } = await open(t);
+    await page.getByRole("button", { name: "Feedback", exact: true }).tap();
+    await page.locator("dialog[open]").waitFor();
+    const held = selector => page.locator(`dialog[open] ${selector}`).first().evaluate(element => {
+      const { x, y } = element.getBoundingClientRect();
+      const finger = new Touch({ identifier: 1, target: element, clientX: x + 5, clientY: y + 5 });
+      const send = type => element.dispatchEvent(new TouchEvent(type, { touches: [finger], bubbles: true, cancelable: true }));
+      send("touchstart");
+      return !send("touchmove");
+    });
+    const keyboard = height => page.evaluate(height => {
+      Object.defineProperty(visualViewport, "height", { configurable: true, value: innerHeight - height });
+      visualViewport.dispatchEvent(new Event("resize"));
+    }, height);
+    assert.equal(await held("textarea"), true);
+    await keyboard(300);
+    assert.equal(await held("textarea"), false);
+    assert.equal(await held("h2"), true);
+    await keyboard(0);
+    assert.equal(await held("textarea"), true);
+  });
+
+  test("the flag form keeps room to scroll on a sideways phone with the largest text", async t => {
+    const { page } = await open(t, { view: "#past", size: { width: 640, height: 360 }, textSize: 53 });
+    await page.getByRole("button", { name: "Flag", exact: true }).tap();
+    const room = await page.locator("dialog[open] form").evaluate(form => form.clientHeight);
+    assert.ok(room >= 150, `only ${room}px to scroll`);
+  });
+
   test("a long pop-up keeps its heading in place and its scroll bar clear of the corners", async t => {
     for (const [size, textSize] of [[phone, 17], [{ width: 320, height: 640 }, 53], [{ width: 1280, height: 800 }, 17]]) {
       const { page } = await open(t, { size, textSize });
@@ -1063,7 +1094,7 @@ describe("the app in a browser", { concurrency: 4 }, () => {
         const scroller = [...element.querySelectorAll("*")].find(e =>
           e.scrollHeight > e.clientHeight + 1 && getComputedStyle(e).overflowY === "auto");
         if (!scroller) return null;
-        while (scroller.scrollTop + scroller.clientHeight < scroller.scrollHeight - 1) await new Promise(requestAnimationFrame);
+        for (let i = 0; i < 300 && scroller.scrollTop + scroller.clientHeight < scroller.scrollHeight - 1; i++) await new Promise(requestAnimationFrame);
         const card = element.getBoundingClientRect(), text = scroller.getBoundingClientRect();
         const close = element.querySelector("button").getBoundingClientRect();
         return { top: text.top - card.top, bottom: card.bottom - text.bottom, side: card.right - text.right,

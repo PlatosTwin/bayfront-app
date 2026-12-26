@@ -1679,8 +1679,8 @@ summary::-webkit-details-marker { display: none; }
   background: var(--cover) top / 100% 2px no-repeat local, var(--cover) bottom / 100% 2px no-repeat local,
     var(--rule) top / 100% 1px no-repeat, var(--rule) bottom / 100% 1px no-repeat;
 }
-/* The keyboard can cover the end of a form. Let the browser move the rest of the form into view. */
-.dialog-scroll:has(textarea:focus, input:not([type=radio]):focus) { overscroll-behavior: auto; }
+/* The keyboard can cover the end of a form. lib/dialog-scroll.ts marks when it is open. */
+:root[data-keyboard] .dialog-scroll { overscroll-behavior: auto; }
 :root:not([data-pointer]) .dialog-scroll:focus-visible { outline-offset: -3px; }
 /* See lib/dialog-scroll.ts for touches outside the scrolling part. */
 body:has(dialog[open]) { overflow: hidden; }
@@ -1795,9 +1795,11 @@ body:has(dialog[open]) { overflow: hidden; }
   .park-header h1 { font-size: min(var(--text-28), 18cqw); }
   .park-header p { margin-bottom: calc(var(--scene-height) * .61); }
 }
+/* On a short screen with large text, leave most of the pop-up to the part that scrolls. */
+@media (max-height: 480px) { .feedback-heading h2 { font-size: min(var(--text-23), 9vh); } }
 @container feedback (width < 15em) {
   .visit-warnings li { grid-template-columns: minmax(0, 1fr); }
-  .feedback-heading h2 { font-size: min(var(--text-23), 16cqw); }
+  .feedback-heading h2 { font-size: min(var(--text-23), 16cqw, 9vh); }
   .feedback-types { grid-template-columns: 1fr; }
   .feedback-types label { padding: 5px; }
 }
