@@ -15,6 +15,7 @@ All dates and times are Pacific. Times are within about a minute of when the cha
 
 ### Other changes
 
+- **What we store** now says that the site records activity from people who only look around, that feedback is emailed to an organizer, and what an open tab keeps. The site already did these things.
 - Organizers can erase device details from a report that has no contact details or location. Before, Admin didn’t offer it.
 
 ## December 25, 2026
