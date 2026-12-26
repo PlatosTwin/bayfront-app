@@ -757,6 +757,42 @@ describe("the app in a browser", { concurrency: 4 }, () => {
     assert.equal(flashed, false);
   });
 
+  test("the privacy note and What we store share a line, or wrap without overflowing", async t => {
+    for (const [width, textSize, view, oneLine] of [
+      [375, 17, "", true], [390, 17, "", true], [390, 17, "#coverage", true], [390, 17, "#past", true], [1280, 17, "", true],
+      [320, 17, "", false], [390, 28, "", false], [320, 34, "", false], [320, 53, "", false], [195, 17, "", false],
+    ]) {
+      const { page } = await open(t, { size: { width, height: 740 }, textSize, view });
+      // System fonts differ between computers. Space the text to match Apple’s, using widths from a screenshot of the old layout.
+      await page.evaluate(() => {
+        for (const [selector, words, weight, size, width] of [
+          [".privacy-note", "Notes, contact info, and coordinates stay private.", 400, 13, 297],
+          [".what-we-store", "What we store", 600, 14, 96],
+        ]) {
+          const sample = document.createElement("span");
+          sample.textContent = words;
+          sample.style.cssText = `position: absolute; white-space: nowrap; font-size: ${size}px; font-weight: ${weight}`;
+          document.body.append(sample);
+          const spacing = (width - sample.getBoundingClientRect().width) / words.length / size;
+          sample.remove();
+          document.querySelector(selector).style.letterSpacing = `${spacing}em`;
+        }
+      });
+      const note = await page.locator(".privacy-note").boundingBox();
+      const link = await page.getByRole("button", { name: "What we store" }).boundingBox();
+      const name = `${width}px at ${textSize}pt ${view}`;
+      assert.ok(link.height >= 44, name);
+      if (oneLine) {
+        assert.ok(Math.abs(note.y + note.height / 2 - link.y - link.height / 2) <= 1, `${name} is not on one line`);
+        assert.ok(link.x >= note.x + note.width + 7, `${name} overlaps`);
+      } else {
+        assert.ok(link.y >= note.y + note.height, `${name} did not wrap below the note`);
+        assert.ok(Math.abs(link.x + link.width / 2 - width / 2) <= 1, `${name} is not centered`);
+      }
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${name} scrolls sideways`);
+    }
+  });
+
   test("What we store opens by keyboard, fits large text and returns focus", async t => {
     for (const [size, textSize] of [[{ width: 320, height: 640 }, 17], [{ width: 320, height: 640 }, 53], [{ width: 1280, height: 800 }, 17]]) {
       const { page } = await open(t, { size, textSize });
