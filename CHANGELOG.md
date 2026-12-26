@@ -11,11 +11,13 @@ All dates and times are Pacific. Times are within about a minute of when the cha
 ### Changes to the data
 
 - **Reports and feedback lose their device details after two years, as “What we store” says.** That covers the browser type on a report and the link to the visitor’s activity on this site. Before, the activity was set to be deleted after two years, but these had no end date. No report is that old yet. In the organizers’ private download, `user_agent` will go blank for older reports. The counts and public data don’t change.
+- **Organizers can erase the email address or text of a feedback message.** In the organizers’ private feedback download, erased values are blank and the row stays. Counts and public data don’t change.
 
 ### Other changes
 
 - **What we store** now says that the site records activity from people who only look around, that feedback is emailed to an organizer, and what an open tab keeps. The site already did these things.
 - Organizers can erase device details from a report that has no contact details or location. Before, Admin didn’t offer it.
+- Erasing details from a feedback message also removes the link to the sender’s device. Admin still shows that a message arrived and who erased it.
 
 ## December 25, 2026
 

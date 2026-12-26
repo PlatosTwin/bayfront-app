@@ -12,6 +12,7 @@ import { overview, coverage, quality } from "@/lib/insights";
 import { hasRecentErrors, readHealth, recordAfter } from "@/lib/monitor";
 import { checkReport, editReport } from "@/lib/report-edit";
 import { changeReportStatus } from "@/lib/report-status";
+import { eraseFeedback } from "@/lib/feedback-erase";
 import { isRecordId } from "@/lib/validate";
 import { countRows, feedbackFilter, readReports, reportFilter, reportsById, searchText } from "@/lib/records";
 
@@ -74,7 +75,8 @@ export async function GET(req: NextRequest) {
     const matches = await countRows(q, filter);
     const { page, pages, offset } = paginate(matches);
     const n = filter.values.length;
-    const rows = await q(`select id::text, created_at, category, message, email, is_read, resolved, archived, report_entry_id::text
+    const rows = await q(`select id::text, created_at, category, message, email, is_read, resolved, archived, report_entry_id::text,
+      erasures, ip_hash is not null or site_visit_id is not null as has_device_details
       ${filter.where} order by created_at desc, feedback.id desc limit $${n + 1} offset $${n + 2}`, [...filter.values, PAGE_SIZE, offset]);
     return result({ rows, id, page, pages, matches });
   }
@@ -113,6 +115,10 @@ export async function PATCH(req: NextRequest) {
   }
   if (body?.action === "change_report_status") {
     const { status, error } = await changeReportStatus(await db(), body);
+    return privateJson(error ? { error } : { ok: true }, status);
+  }
+  if (body?.action === "erase_feedback") {
+    const { status, error } = await eraseFeedback(await db(), body);
     return privateJson(error ? { error } : { ok: true }, status);
   }
   if (body?.action === "set_quality_flag") {

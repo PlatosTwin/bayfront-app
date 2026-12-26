@@ -100,6 +100,8 @@ const SCHEMA = [
       add column if not exists site_visit_id uuid,
       add column if not exists report_entry_id bigint references entries(id) on delete set null`,
   `alter table feedback add column if not exists archived boolean not null default false`,
+  // Who erased what from a message, when and why. Never the erased values.
+  `alter table feedback add column if not exists erasures jsonb not null default '[]'`,
   // Organizer corrections. The revision stops one edit from silently replacing another.
   `alter table entries add column if not exists revision integer not null default 0`,
   // An organizer looked at this report, so it leaves the review queue until an edit.

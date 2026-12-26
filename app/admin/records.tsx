@@ -6,10 +6,10 @@ import { addDays, INBOX_CATEGORIES, LIMITS } from "@/lib/park";
 import { fmtDate, fullDate, plural } from "@/lib/format";
 import { fmtRange } from "@/lib/visit-time";
 import { parseRef } from "@/lib/record-ref";
-import { FLAG_LABELS, typoReason, type ReportEdit } from "@/lib/report-fields";
+import { FLAG_LABELS, typoReason, type FeedbackErasure, type ReportEdit } from "@/lib/report-fields";
 import { Pages, parkFormat, parkTimestamp } from "./charts";
 import { sendAdmin } from "./send";
-import { EditHistory, ReportEditor, savedName, saveName, StatusForm, statusLabel, type StatusChange } from "./report-editor";
+import { EditHistory, EraseFeedbackForm, ErasureHistory, ReportEditor, savedName, saveName, StatusForm, statusLabel, type StatusChange } from "./report-editor";
 import { RecordId } from "./record-id";
 import { RecordList, RecordRow } from "./record-list";
 import { adminRequest, views, type Load, type Open, type Target } from "./target";
@@ -25,6 +25,7 @@ export type Report = {
 export type Message = {
   id: string; category: string; created_at: string; email: string | null; message: string;
   is_read: boolean; resolved: boolean; archived: boolean; report_entry_id: string | null;
+  has_device_details: boolean; erasures: FeedbackErasure[];
 };
 const isHeld = (r: Report) => r.held && !r.excluded;
 
@@ -226,7 +227,18 @@ export function ReportCard({ report: r, feedback, matching = [], open, refresh }
 export function FeedbackCard({ message: m, refresh, open }: { message: Message; refresh: () => void; open: Open }) {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
+  const [erasing, setErasing] = useState(false);
+  const [saved, setSaved] = useState("");
+  const readButton = useRef<HTMLButtonElement>(null);
+  const eraseButton = useRef<HTMLButtonElement>(null);
   const reportId = m.report_entry_id;
+
+  function closeErase(message = "") {
+    flushSync(() => { setErasing(false); setSaved(message); });
+    // Erasing everything removes the button that started it.
+    (message ? readButton : eraseButton).current?.focus();
+  }
+
   async function change(action: string) {
     if (busy) return;
     setBusy(true);
@@ -251,15 +263,21 @@ export function FeedbackCard({ message: m, refresh, open }: { message: Message; 
         <span>{parkTimestamp.format(new Date(m.created_at))}</span>
       </header>
       <RecordId kind="Feedback" id={m.id} />
-      <p>{m.message}</p>
+      {m.message ? <p>{m.message}</p> : <p className="hint">Message erased</p>}
       {m.email && <p className="record-email">
         <a href={`mailto:${m.email}?subject=${encodeURIComponent("Your message about Bayfront Park Count")}`}>{m.email}</a>
       </p>}
+      {m.erasures.length > 0 && <details>
+        <summary>Edit history ({m.erasures.length})<Icon name="down" size={17} /></summary>
+        <ErasureHistory erasures={m.erasures} />
+      </details>}
+      {erasing && <EraseFeedbackForm id={m.id} email={!!m.email} message={!!m.message} device={m.has_device_details}
+        onClose={() => closeErase()} onConflict={refresh} onSaved={message => { closeErase(message); refresh(); }} />}
       <div className="record-actions">
         {reportId && <button className="text-action" onClick={() => open("Report", reportId, m.id)}>
           View report #{reportId} →
         </button>}
-        <button className="text-action" aria-disabled={busy} onClick={() => change(m.is_read ? "unread" : "read")}>
+        <button className="text-action" ref={readButton} aria-disabled={busy} onClick={() => change(m.is_read ? "unread" : "read")}>
           {m.is_read ? "Mark unread" : "Mark read"}
         </button>
         <button className="text-action" aria-disabled={busy} onClick={() => change(m.resolved ? "reopen" : "resolve")}>
@@ -268,6 +286,9 @@ export function FeedbackCard({ message: m, refresh, open }: { message: Message; 
         <button className="text-action" aria-disabled={busy} onClick={() => change(m.archived ? "unarchive" : "archive")}>
           {m.archived ? "Unarchive" : "Archive"}
         </button>
+        {!erasing && (m.email || m.message || m.has_device_details) && <button type="button" className="text-action" ref={eraseButton}
+          onClick={() => { setSaved(""); setErasing(true); }}>Erase details</button>}
+        <span role="status" className="edit-status">{saved}</span>
       </div>
       {problem && <p role="alert" className="error">{problem}</p>}
     </article>
@@ -366,7 +387,7 @@ function FeedbackRows({ rows, archived, request, open, refresh }: {
         cells={<>
           <span>{received.format(new Date(m.created_at))}</span>
           <span>{m.category}</span>
-          <span className="excerpt">{m.message}</span>
+          <span className="excerpt">{m.message || "Message erased"}</span>
           <span className="excerpt">{m.email}</span>
           <span>{m.report_entry_id && "#" + m.report_entry_id}</span>
           <Chips items={[!m.is_read && "Unread", m.resolved && "Resolved"]} />

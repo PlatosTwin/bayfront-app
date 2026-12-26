@@ -100,7 +100,7 @@ Sign in to [Admin](https://bayfront-app.vercel.app/admin) to review counts and s
 | Coverage | The last 30 days by weekday and hour. Each cell counts dates with any observation during that hour, even under 15 minutes. A dash means no observation. Switch from 6 AM–10 PM to **All 24 hours**. |
 | Data quality | Location, time and count flags, [possible typing mistakes](#review-flags-and-storage), plus possible duplicates with the same visit date, times, and counts. Each row says why it’s there and which report it matches. Open it to check, flag or edit it. **Mark checked** clears it from the queue for every organizer. Choose **Checked** to see those reports or put one back. Editing a checked report puts it back too. Checks and flags leave reports intact, but a count over 150 needs [approval](#control-what-the-public-sees). |
 | Activity | Visits, starts, completions, and trends by source, device type, and operating system. It also shows how often people used the main controls, except the count buttons. A visit with multiple saves counts as one completion. |
-| Feedback | Search, or filter by category or status. Mark messages read or unread, resolve them, or reopen them. Select an email address to reply from your own mail app. Archive a message to move it out of the inbox and its counts. Find it under **Archived** to restore it. Status is shared across organizers. Resolving or archiving also marks a message read. |
+| Feedback | Search, or filter by category or status. Mark messages read or unread, resolve them, or reopen them. Select an email address to reply from your own mail app. Archive a message to move it out of the inbox and its counts. Find it under **Archived** to restore it. [Erase details](#erase-details-from-a-message) when someone asks. Status is shared across organizers. Resolving or archiving also marks a message read. |
 | System health | Check database response time and review issues by category, browser, and operating system. The dot turns amber for server errors recorded in the last hour. |
 
 ### Work through reports and messages
@@ -137,9 +137,19 @@ Open a report to use these actions. Each asks for your name and a reason, and ap
 | Make photos private | Removes every photo on the report from public view. Organizers keep them. This can't be undone. |
 | Erase contact details | Permanently removes the name, email, phone, location, IP hash, browser details and the link to the visitor's site activity. It also removes old names, contact details and notes from **Edit history**. The counts, photos and current notes stay. Edit the notes first if they name someone. This also works on test reports, and on reports with no contact details but a link to a device. |
 
-Erasing doesn't change feedback messages, alert emails already sent, copies you downloaded or database backups. **Edit history** records only that an erasure happened, so keep personal details out of the reason.
+Erasing doesn't change feedback messages, alert emails already sent, copies you downloaded or database backups. If the visitor asked through Feedback, [erase their details from that message](#erase-details-from-a-message) too. **Edit history** records only that an erasure happened, so keep personal details out of the reason.
 
-Someone who saved a photo's direct link may still be able to open it for about an hour after either action removes it, because Vercel keeps a temporary copy. Use the flag filter in Reports to list excluded reports or large counts awaiting approval.
+### Erase details from a message
+
+Open a message in Feedback and choose **Erase details**. Tick **Email address**, **Message** or both, then enter your name and a reason. This can't be undone. It also removes the IP hash and the link to the sender's site activity, whatever you tick. If the message has a device link, you can untick both to remove only that.
+
+The date, category, status and any report the message was about stay, so the inbox still shows that a message arrived and was handled. An erased message reads **Message erased**, and it's blank in the CSV. **Edit history** shows what was erased, when, by whom and why. It never holds the erased text, so keep personal details out of the reason.
+
+Alert emails contain the message, though not the email address. Erasing doesn't reach them. Delete the alert from the inbox too. Resend may also keep a copy. Copies you downloaded and database backups don't change either.
+
+### Photo links and exports
+
+Someone who saved a photo's direct link may still be able to open it for about an hour after you exclude the report or make its photos private, because Vercel keeps a temporary copy. Use the flag filter in Reports to list excluded reports or large counts awaiting approval.
 
 **Export all CSV** in Reports and Feedback includes every page regardless of filters. Keep downloads private. Observation summaries exclude test reports and use the visit date. Site activity excludes test-only visits and uses the date the browser tab first opened.
 

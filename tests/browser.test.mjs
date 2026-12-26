@@ -1120,4 +1120,68 @@ describe("Admin on a desktop", () => {
     assert.equal(await page.evaluate(() => document.activeElement.textContent), "Edit report");
     assert.equal(await page.getByRole("button", { name: "Erase contact details" }).count(), 0);
   });
+
+  test("an organizer can erase a message's details by keyboard, at any text size", async t => {
+    const q = await globalThis.__bayfrontDb;
+    const [{ id }] = await q(`insert into feedback (category, message, email, ip_hash, site_visit_id)
+      values ('Idea', 'I am Lee Park', 'lee@example.org', 'hash', gen_random_uuid()) returning id::text`);
+    t.after(() => q("delete from feedback where id = $1", [id]));
+    const { page, section, row } = await admin(t);
+    const asked = [];
+    page.on("dialog", dialog => { asked.push(dialog.message()); return dialog.dismiss(); });
+    const message = row(id);
+    const button = message.getByRole("button", { name: "Erase details" });
+    const focused = () => page.evaluate(() => document.activeElement.name || document.activeElement.textContent);
+    await section("Feedback");
+    await message.locator(".record-line").focus();
+    await page.keyboard.press("Enter");
+    await button.focus();
+    await page.keyboard.press("Enter");
+    const form = page.getByRole("form", { name: `Erase details, feedback #${id}` });
+    await form.getByText("copy isn’t erased").waitFor();
+    assert.equal(await focused(), "email");
+    assert.equal(await form.getByLabel("Email address").isChecked(), true);
+    assert.equal(await form.getByLabel("Message", { exact: true }).isChecked(), false);
+    await page.keyboard.press("Escape");
+    assert.equal(await focused(), "Erase details");
+
+    // A changed tick counts as unsaved work.
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Space");
+    await page.keyboard.press("Escape");
+    assert.deepEqual(asked, ["Discard what you typed?"]);
+    await page.keyboard.press("Space");
+
+    for (const [width, textSize] of [[390, 17], [320, 17], [320, 28], [320, 34], [320, 53], [1440, 53], [1440, 17]]) {
+      await page.setViewportSize({ width, height: 800 });
+      await page.addStyleTag({ content: `:root { --type-unit: ${textSize / 17}px !important; }` });
+      const extra = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+      assert.ok(extra <= 0, `the form is ${extra}px too wide at ${width}px with ${textSize}pt text`);
+      const short = await form.locator("button, label").evaluateAll(all =>
+        all.filter(element => element.getBoundingClientRect().height < 44).length);
+      assert.equal(short, 0, `touch targets at ${width}px`);
+      if (process.env.SHOTS) await message.screenshot({ path: `${process.env.SHOTS}/erase-${width}-${textSize}.png` });
+    }
+
+    await form.getByLabel("Your name").fill("Pat");
+    await form.getByLabel("Reason for change").fill("Sender asked");
+    await page.keyboard.press("Enter");
+    await message.locator(".edit-status", { hasText: "Details erased" }).waitFor();
+    assert.equal(await focused(), "Mark read");
+    await message.getByText("lee@example.org").first().waitFor({ state: "detached" });
+    await message.locator(".feedback-card").getByText("I am Lee Park").waitFor();
+    await message.getByText("Edit history (1)").waitFor();
+
+    // Only the message is left, so it is ticked already.
+    await button.click();
+    assert.equal(await form.getByLabel("Message", { exact: true }).isChecked(), true);
+    await form.getByLabel("Reason for change").fill("Sender asked again");
+    await page.keyboard.press("Enter");
+    await message.locator(".feedback-card").getByText("Message erased", { exact: true }).first().waitFor();
+    await button.waitFor({ state: "detached" });
+    if (process.env.SHOTS) await message.screenshot({ path: `${process.env.SHOTS}/erased.png` });
+    const [saved] = await q("select message, email, ip_hash, site_visit_id from feedback where id = $1", [id]);
+    assert.deepEqual(saved, { message: "", email: null, ip_hash: null, site_visit_id: null });
+  });
 });

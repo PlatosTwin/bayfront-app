@@ -22,6 +22,9 @@ export type ReportEdit = {
   changes: Partial<Record<EditField, [string | number | null, string | number | null]>> & StatusChanges;
 };
 
+// One time an organizer erased details from a feedback message.
+export type FeedbackErasure = { at: string; editor: string; reason: string; erased: ("email" | "message" | "device")[] };
+
 // The automatic review flags, in the organizers' words.
 export const FLAG_LABELS: Record<string, string> = {
   outside_park: "Outside park", odd_hour: "Unusual time", large_count: "Large count",
