@@ -3,6 +3,7 @@ import { COUNT_IS_HELD, FINAL_ENTRIES, IS_TEST_VISIT, POSSIBLE_TYPO, REVIEW_FLAG
 import { metersToBoundary } from "./boundary";
 import { INBOX_CATEGORIES, TEST_VISIT_MARKER } from "./park";
 import { parseRef } from "./record-ref";
+import { conditionsFor, visitOf } from "./weather";
 import { isDate, isRecordId } from "./validate";
 
 // The filters behind the Reports and Feedback lists. Exports use the same ones,
@@ -111,8 +112,9 @@ export async function readReports(q: Query, { where, values }: Filter, order: st
       'changes', changes, 'feedback', feedback_id::text) order by entry_edits.id desc) from entry_edits where entry_id = entries.id), '[]') as edits
     ${where} order by ${order} limit $${n + 1} offset $${n + 2}`, [...values, limit, offset]);
   // Coordinates stay on the server. Admin shows only how far outside a report was.
-  return rows.map(({ lat, lng, ...row }): Record<string, unknown> => ({
-    ...row, meters_outside: row.within_park === false ? Math.round(metersToBoundary(Number(lat), Number(lng))) : null,
+  const conditions = await conditionsFor(q, rows.map(visitOf));
+  return rows.map(({ lat, lng, ...row }, i): Record<string, unknown> => ({
+    ...row, conditions: conditions[i], meters_outside: row.within_park === false ? Math.round(metersToBoundary(Number(lat), Number(lng))) : null,
   }));
 }
 

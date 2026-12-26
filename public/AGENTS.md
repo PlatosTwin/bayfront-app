@@ -52,12 +52,26 @@ The CSV uses UTF-8, a header row and commas between fields.
 | `within_park` | True if the shared location is inside the park or on its boundary, false if outside, blank if the report has no location |
 | `quality_flagged` | True when an organizer thinks the report may be inaccurate |
 | `awaiting_review` | True when a report has more than 150 people or dogs and no organizer has approved the count. Blank while counts are hidden |
+| `temperature_f` | Temperature in degrees Fahrenheit |
+| `cloud_cover` | `clear`, `mostly clear`, `partly cloudy`, `mostly cloudy`, `overcast`, or `obscured` when fog or smoke hid the sky. Airport sensors don't see clouds above 12,000 feet |
+| `wind_mph`, `wind_gust_mph` | Wind and gust speeds in miles per hour. A wind of 0 means no wind. The gust speed is blank if there were no gusts |
+| `wind_from` | The direction the wind came from, such as `NW`, or `variable`. Blank when there was no wind |
+| `rain_12h_in`, `rain_24h_in` | Inches of rain in the 12 and 24 hours before the middle of the visit. Less than 0.01 inch counts as 0. Blank if any hourly report is missing |
+| `weather_observed_at` | Time of the temperature, cloud and wind reading, in YYYY-MM-DD HH:MM format |
+| `weather_station` | Airport that measured temperature, clouds and wind. `KDVO` is Gnoss Field in Novato, 18 miles from the park |
+| `rain_station` | Airport that measured the rain. `KOAK` is Oakland airport, 20 miles from the park |
+| `sunrise`, `sunset` | Times at the park on the visit date, in HH:MM format |
+| `mars_light_seconds` | Distance from Earth to Mars in light seconds, just for fun |
 
 JSON includes `today`, `from` and a `days` array. Each day has `date`,
 `reports`, `entries` and, for earlier dates, `peakPeople`, `peakPeopleWithDogs` and `peakDogs`.
 Each entry includes `reportId` (a public report identifier), `start`, `end`, `hasLocation`, `qualityFlagged` and
 `photos` (public photo IDs). Earlier visits also include `people`,
-`peopleWithDogs` and `dogs`. Flagged reports stay in the data and count
+`peopleWithDogs` and `dogs`. Every entry has `sunrise`, `sunset`,
+`marsLightSeconds` and a `weather` object. The object holds `temperatureF`,
+`cloudCover`, `windMph`, `windGustMph`, `windFrom`, `rain12hIn`, `rain24hIn`,
+`observedAt`, `station` and `rainStation`. These fields match the CSV columns,
+with `null` in place of a blank. Flagged reports stay in the data and count
 toward the peaks, unless they are waiting for approval.
 
 A report with more than 150 people or dogs stays out of the peaks until an
@@ -78,6 +92,19 @@ report from all public data. CSV and ZIP downloads can be a minute old.
   including the dog park. Files downloaded before December 25, 2026 at 3:41 PM
   Pacific time show `false` for locations in the dog park. GPS can be wrong,
   and volunteers can send a report after leaving the park.
+- Weather and the distance to Mars are for the moment halfway between the
+  start and end of the visit. A blank means there was no usable reading. A
+  blank never means zero. The temperature, cloud and wind reading is the
+  closest one to that moment, and never more than an hour away. The rain
+  gauge reports once an hour, so each rain period can start and end up to 30
+  minutes early or late.
+- The weather at the park can differ from the weather at the airports. Rain
+  varies most, because hills make some places much wetter than others.
+- Weather readings come from the National Weather Service's
+  [Aviation Weather Center](https://aviationweather.gov/data/metar/?ids=KDVO,KOAK).
+  Sunrise, sunset and the distance to Mars are calculated with
+  [Astronomy Engine](https://github.com/cosinekitty/astronomy). Sunrise and
+  sunset are for a flat horizon, without the hills.
 - Public data leaves out test reports, reports that organizers excluded,
   reports sent in the last ten seconds (which can still be undone), exact
   locations, contact details and notes.

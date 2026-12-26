@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Icon } from "../icons";
+import { VisitConditions } from "../visit-conditions";
 import { PhotoGrid } from "../visit-photos";
 import { addDays, INBOX_CATEGORIES, LIMITS } from "@/lib/park";
 import { fmtDate, fullDate, plural } from "@/lib/format";
+import type { Conditions } from "@/lib/conditions";
 import { fmtRange } from "@/lib/visit-time";
 import { parseRef } from "@/lib/record-ref";
 import { FLAG_LABELS, typoReason, type FeedbackErasure, type ReportEdit } from "@/lib/report-fields";
@@ -21,7 +23,7 @@ export type Report = {
   flags: string[]; quality_flagged: boolean; within_park: boolean | null; meters_outside: number | null; is_test: boolean;
   excluded: boolean; held: boolean; same_time: { id: string; dogs: number } | null;
   has_device_details: boolean; same_browser: { total: number; ids: string[] };
-  revision: number; edits: ReportEdit[]; checked_by: string | null; checked_at: string | null;
+  conditions: Conditions; revision: number; edits: ReportEdit[]; checked_by: string | null; checked_at: string | null;
 };
 export type Message = {
   id: string; category: string; created_at: string; email: string | null; message: string;
@@ -160,6 +162,7 @@ export function ReportCard({ report: r, feedback, matching = [], open, refresh }
         <span><Icon name="paw" size={17}/>{plural(r.dogs, "dog")}</span>
         {r.within_park !== null && <span><Icon name="pin" size={17}/>{r.within_park ? "Inside park" : "Outside park"}</span>}
       </div>
+      <VisitConditions entry={r.conditions} tipId={`mars-tip-${r.id}`} />
       {r.notes && <div className="record-note">
         <strong><Icon name="note" size={16} /> Visit notes</strong>
         <p>{r.notes}</p>

@@ -32,6 +32,7 @@ export const DIAGNOSTICS = {
   report_error: { label: "Count submission failed", group: "Server", source: "server" },
   feedback_error: { label: "Feedback submission failed", group: "Server", source: "server" },
   alert_failed: { label: "Email alert failed", group: "Server", source: "server" },
+  weather_error: { label: "Weather readings unavailable", group: "Server", source: "server" },
   server_error: { label: "Unexpected server error", group: "Server", source: "server" },
 } as const;
 

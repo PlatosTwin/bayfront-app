@@ -20,7 +20,16 @@ const yesterday = {
     people: 12, peopleWithDogs: 3, dogs: 4 }],
 };
 const phone = { width: 390, height: 664 };
+const conditions = {
+  weather: { temperatureF: 61, cloudCover: "mostly clear", windMph: 12, windGustMph: 21, windFrom: "WNW", rain12hIn: 0, rain24hIn: 0.05,
+    observedAt: "2026-06-14 16:15", station: "KDVO", rainStation: "KOAK" },
+  sunrise: "05:47", sunset: "20:34", marsLightSeconds: 1034,
+};
 let app, server, dir, origin, browser;
+// The server collects weather after a page opens. No test reaches the real service.
+const realFetch = globalThis.fetch;
+globalThis.fetch = async (url, options) =>
+  String(url).startsWith("https://aviationweather.gov/") ? Response.json([]) : realFetch(url, options);
 
 before(async () => {
   dir = await mkdtemp(join(tmpdir(), "bayfront-browser-test-"));
@@ -910,6 +919,48 @@ describe("the app in a browser", { concurrency: 4 }, () => {
     await page.keyboard.press("Shift+Tab");
     await page.keyboard.press("Tab");
     await page.getByText("Ask the organizers to check this report.").waitFor();
+  });
+
+  test("each report shows its weather, and the planet gives the distance to Mars by tap, mouse and keyboard", async t => {
+    for (const [size, textSize] of [[phone, 17], [{ width: 320, height: 664 }, 28], [{ width: 320, height: 664 }, 53]]) {
+      const { page, api } = await open(t, { size, textSize });
+      const missing = { ...conditions, weather: { ...conditions.weather, windMph: null, windGustMph: null, windFrom: null, rain12hIn: null, rain24hIn: null } };
+      const none = Object.fromEntries(Object.keys(conditions.weather).map(key => [key, null]));
+      const entry = (reportId, details) => ({ ...yesterday.entries[0], reportId, ...details });
+      api.days = [{ ...yesterday, reports: 3, entries: [entry("1", conditions), entry("2", missing), entry("3", { ...conditions, weather: none })] }];
+      await page.locator(".tabs a").nth(2).click();
+      const rows = page.locator(".entries li");
+      const lines = n => rows.nth(n).locator(".conditions > span").evaluateAll(spans => spans.map(span => span.firstChild.textContent));
+      await rows.first().waitFor();
+      const sun = "Sunrise 5:47 AM · Sunset 8:34 PM";
+      assert.deepEqual(await lines(0), ["61°F · Mostly clear · Wind 12 mph from WNW, gusts 21", "Rain 0 in (12 hr) · 0.05 in (24 hr)", sun]);
+      assert.deepEqual(await lines(1), ["61°F · Mostly clear · Wind not available", "Rain not available", sun]);
+      assert.deepEqual(await lines(2), ["Weather not available", sun]);
+
+      const planet = rows.first().getByRole("button", { name: "Distance to Mars" }), tip = rows.first().getByRole("tooltip");
+      const text = "Mars was 1,034 light seconds from Earth halfway through this visit. Light takes about 17 minutes to travel that far.";
+      await planet.tap();
+      assert.equal(await tip.innerText(), text);
+      const box = await tip.boundingBox(), icon = await planet.boundingBox();
+      assert.ok(box.x >= 0 && box.x + box.width <= size.width, JSON.stringify(box));
+      assert.ok(box.y + box.height <= icon.y + 4, "the tip covers the planet");
+      assert.equal(await page.evaluate(() => innerWidth), size.width);
+      const target = await planet.evaluate(button => getComputedStyle(button, "::after").width);
+      assert.ok(parseFloat(target) >= 44, target);
+      await page.keyboard.press("Escape");
+      await tip.waitFor({ state: "hidden" });
+      await page.keyboard.press("Shift+Tab");
+      await page.keyboard.press("Tab");
+      await tip.waitFor();
+      assert.equal((await focused(page)).ring, true);
+      await page.keyboard.press("Tab");
+      await tip.waitFor({ state: "hidden" });
+      await planet.hover();
+      await tip.waitFor();
+      await page.mouse.move(0, 0);
+      await tip.waitFor({ state: "hidden" });
+      assert.equal(await page.getByRole("link", { name: "National Weather Service airport reports" }).count(), 1);
+    }
   });
 
   for (const [view, name] of [["#past", "Past Days"], ["#coverage", "Coverage"], ["", "Log a visit"]]) {

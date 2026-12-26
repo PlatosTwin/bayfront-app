@@ -65,6 +65,25 @@ If two visits overlap, the shared minutes count once. Visits from 2:00 to 2:10 a
 
 The **Highest counts** chart covers 14 days. For each past day, it shows the largest number from any single report. Choose **People**, **People with dogs** or **Dogs**. A check mark means someone reported a visit today. Select a day to see its reports.
 
+### Weather, sun and Mars
+
+Each report in Past Days and Admin shows the weather halfway between the start and end of the visit, with that day’s sunrise and sunset. A small planet at the end shows how far Mars was from Earth, just for fun. Point at the planet, tap it or reach it with the Tab key.
+
+| Detail | Where it comes from |
+| --- | --- |
+| Temperature, clouds and wind | Gnoss Field in Novato (`KDVO`), 18 miles from the park. Gnoss Field is the nearest airport with current readings of all three. The site uses the reading closest to the middle of the visit, and none from more than an hour away. |
+| Rain in the last 12 and 24 hours | Oakland airport (`KOAK`), 20 miles from the park. Oakland is the nearest airport with a working rain gauge. |
+| Sunrise and sunset | Calculated for the park with [Astronomy Engine](https://github.com/cosinekitty/astronomy), for a flat horizon without the hills. |
+| Distance to Mars | Calculated with Astronomy Engine, in light seconds. |
+
+- **Source.** Both airports’ readings come from the National Weather Service’s [Aviation Weather Center](https://aviationweather.gov/data/metar/?ids=KDVO,KOAK), which is free and needs no key.
+- **Why not Gnoss Field for rain?** Its gauge misses most rain. In January 2026 the gauge recorded about 1 mm, when Oakland had 74 mm and Kentfield had 180 mm.
+- **The park’s own weather can differ.** Rain varies most, because hills make some places much wetter than others.
+- **Rain periods** end at the hourly report closest to the middle of the visit, so they can start and end up to 30 minutes early or late. Less than 0.01 inch counts as 0.
+- **Missing readings** say **not available** on the page and are blank in downloads. They never show as zero. One missing hourly report leaves that rain total blank.
+- **New reports** can show **not available** for up to an hour or so, until the readings arrive.
+- **Privacy.** The site asks the weather service only for an airport and a range of times. The request says nothing about a visit or a visitor. The site stores the airport readings in their own table, and saves no weather with a report.
+
 ### How to interpret these counts
 
 - **Each report covers a whole visit.** A count of 20 could mean that ten people left before another ten arrived. Longer visits can include more people.
@@ -87,7 +106,7 @@ On a computer, open **Data export** above **Highest counts** and choose **Export
 - `bayfront-count-data-mm-dd-yyyy.csv`, a spreadsheet file with one row for each public report. The file always covers all dates, even if you selected one day.
 - `README.md`, which explains the columns and what is left out for privacy.
 
-Each row has the visit date and times, the length in minutes, the three counts, whether a location was attached, whether that location was inside the park, the number of shared photos, and whether the report is flagged or awaiting review.
+Each row has the visit date and times, the length in minutes, the three counts, whether a location was attached, whether that location was inside the park, the number of shared photos, whether the report is flagged or awaiting review, and the [weather, sunrise, sunset and distance to Mars](#weather-sun-and-mars).
 
 - Dates and times are Pacific. Visit dates look like `YYYY-MM-DD`, and times use a 24-hour clock. The date in the filename is the day you downloaded it.
 - Today’s counts are blank, with `counts_hidden=true`, until midnight Pacific time. To get today’s counts, download again after midnight.
@@ -303,7 +322,7 @@ To make a sign for another page on this site, add `?url=` and the page’s URL-e
 
 ## Run locally
 
-You need Node.js 24 and npm. Run these commands from the repository’s top folder. The commands use a local Postgres database (PGlite) in `.data/pglite` and turn off email alerts, even if `.env.local` holds real keys.
+You need Node.js 24 and npm. Run these commands from the repository’s top folder. The commands use a local Postgres database (PGlite) in `.data/pglite` and turn off email alerts, even if `.env.local` holds real keys. The app still asks the National Weather Service for airport readings.
 
 ```sh
 npm ci
@@ -448,6 +467,8 @@ The app clears old details whenever someone saves a visit or opens the site. The
 Change these numbers in [`LIMITS`](lib/park.ts).
 
 To take photos down, use **Make photos private** in Admin.
+
+**Weather readings.** The `weather_observations` table keeps every report from both airports, with the original text. When someone opens the site or reads the public data, the server asks for new readings, at most once in ten minutes. After a quiet spell the server asks for everything it missed, up to 29 days back, because the weather service keeps 30 days. The table grows by about 100 short rows a day and is never cleared, so old visits keep their weather. The app works out the weather each time someone reads a report, so a corrected visit time also corrects the weather. If the service doesn’t answer, System health shows **Weather readings unavailable**, and the app tries again later. To change the airports, edit [`lib/weather.ts`](lib/weather.ts).
 
 ### Browser IDs
 

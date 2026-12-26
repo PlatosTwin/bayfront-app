@@ -1,9 +1,11 @@
 import type { NextRequest } from "next/server";
 import { connection } from "next/server";
+import { CONDITION_COLUMNS, conditionCells } from "@/lib/conditions";
 import { COUNT_IS_HELD, db, FINAL_ENTRIES, IS_TEST_VISIT, REVIEW_FLAGS, WITHIN_PARK } from "@/lib/db";
 import { LIMITS, TEST_VISIT_MARKER } from "@/lib/park";
 import { feedbackFilter, reportFilter, searchText } from "@/lib/records";
 import { isRecordId } from "@/lib/validate";
+import { conditionsFor, visitOf } from "@/lib/weather";
 import { privateJson, sameSecret, sessionSeconds } from "@/lib/organizer";
 
 // Full export for organizers, with contact details, location, and quality flags.
@@ -94,7 +96,11 @@ export async function GET(req: NextRequest) {
     "id", "created_at", "visit_date", "start_time", "end_time", "people",
     "people_with_dogs", "dogs", "name", "email", "phone", "notes", "lat", "lng",
     "accuracy_m", "distance_m", "ip_hash", "user_agent", "flags", "photo_count", "public_photo_count", "is_test",
-    "quality_flagged", "excluded", "awaiting_approval", "within_park",
+    "quality_flagged", "excluded", "awaiting_approval", "within_park", ...CONDITION_COLUMNS,
   ];
-  return csv(filtered ? "entries-filtered" : "entries", cols, rows);
+  const conditions = await conditionsFor(q, rows.map(visitOf));
+  return csv(filtered ? "entries-filtered" : "entries", cols, rows.map((row, i) => {
+    const cells = conditionCells(conditions[i]);
+    return { ...row, ...Object.fromEntries(CONDITION_COLUMNS.map((name, n) => [name, cells[n]])) };
+  }));
 }

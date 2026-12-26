@@ -80,6 +80,44 @@ and a volunteer can send a report after leaving the park.
 
 \`public_photo_count\` is the number of photos the volunteer made public.
 
+## Weather, sun and Mars
+
+These columns describe the moment halfway between \`start_time\` and
+\`end_time\`. A blank means there was no usable reading. A blank never means zero.
+
+- \`temperature_f\` is the temperature in degrees Fahrenheit.
+- \`cloud_cover\` is \`clear\`, \`mostly clear\`, \`partly cloudy\`,
+  \`mostly cloudy\`, \`overcast\`, or \`obscured\` when fog or smoke hid the
+  sky. Airport sensors don't see clouds above 12,000 feet.
+- \`wind_mph\` is the wind speed in miles per hour, and 0 means no wind.
+  \`wind_gust_mph\` is the speed of gusts, and is blank if there were none.
+- \`wind_from\` is the direction the wind came from, such as \`NW\`, or
+  \`variable\`. The column is blank when there was no wind.
+- \`rain_12h_in\` and \`rain_24h_in\` are the inches of rain in the 12 and 24
+  hours before that moment. The gauge reports once an hour, so each period can
+  start and end up to 30 minutes early or late. Less than 0.01 inch counts as
+  0. If one hourly report is missing, the total is blank.
+- \`weather_observed_at\` is the time of the temperature, cloud and wind
+  reading (YYYY-MM-DD HH:MM). The site uses the reading closest to the
+  middle of the visit, and none from more than an hour away.
+- \`weather_station\` is the airport that measured temperature, clouds and wind.
+  \`KDVO\` is Gnoss Field in Novato, 18 miles from the park.
+- \`rain_station\` is the airport that measured the rain. \`KOAK\` is Oakland
+  airport, 20 miles from the park.
+- \`sunrise\` and \`sunset\` are the times at the park on the visit date
+  (HH:MM). They are calculated for a flat horizon, without the hills.
+- \`mars_light_seconds\` is the distance from Earth to Mars in light seconds.
+  One light second is the distance light travels in a second, about 186,000
+  miles. This column is just for fun.
+
+The weather at the park can differ from the weather at the airports. Rain
+varies most, because hills make some places much wetter than others.
+
+Weather readings come from the National Weather Service's
+[Aviation Weather Center](https://aviationweather.gov/data/metar/?ids=KDVO,KOAK).
+Sunrise, sunset and the distance to Mars are calculated with
+[Astronomy Engine](https://github.com/cosinekitty/astronomy).
+
 This file leaves out exact locations, names, contact details, notes and photos.
 `;
 }

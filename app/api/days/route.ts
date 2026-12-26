@@ -1,7 +1,9 @@
-import { connection } from "next/server";
+import { after, connection } from "next/server";
+import { CONDITION_COLUMNS, conditionCells, type Conditions } from "@/lib/conditions";
 import { COUNT_IS_HELD, db, IS_TEST_VISIT, PUBLIC_ENTRIES, WITHIN_PARK } from "@/lib/db";
 import { addDays, parkToday, TEST_VISIT_MARKER, visitDuration } from "@/lib/park";
 import { publicExport } from "@/lib/public-export";
+import { conditionsFor, refreshWeather } from "@/lib/weather";
 
 type Row = {
   report_id: string;
@@ -16,6 +18,7 @@ type Row = {
   held: boolean;
   within_park: boolean | null;
   photos: string[];
+  conditions: Conditions;
 };
 
 export async function GET(req: Request) {
@@ -42,6 +45,9 @@ export async function GET(req: Request) {
      order by visit_date desc, start_time, end_time, id`,
     [TEST_VISIT_MARKER, from, today],
   )) as Row[];
+  const conditions = await conditionsFor(q, rows.map(r => ({ date: r.date, start: r.start_time, end: r.end_time })));
+  rows.forEach((row, i) => { row.conditions = conditions[i]; });
+  after(() => refreshWeather(q));
 
   const result = [...Map.groupBy(rows, row => row.date)].map(([date, list]) => {
     // Only publish counts once the visit day has ended in Mill Valley.
@@ -64,6 +70,7 @@ export async function GET(req: Request) {
         qualityFlagged: r.quality_flagged,
         ...(exporting && { withinPark: r.within_park }),
         photos: r.photos,
+        ...r.conditions,
         ...(showCounts && { people: r.people, peopleWithDogs: r.people_with_dogs, dogs: r.dogs }),
         // Before midnight this would hint at the hidden count.
         ...(showCounts && r.held && { awaitingReview: true }),
@@ -74,7 +81,8 @@ export async function GET(req: Request) {
   if (exporting) {
     // Use only the public entries above. Dates and times are validated on submission.
     const lines = [
-      "visit_date,start_time,end_time,duration_minutes,people,people_with_dogs,dogs,counts_hidden,has_location,public_photo_count,within_park,quality_flagged,awaiting_review",
+      ["visit_date,start_time,end_time,duration_minutes,people,people_with_dogs,dogs,counts_hidden,has_location,public_photo_count,within_park,quality_flagged,awaiting_review",
+        ...CONDITION_COLUMNS].join(","),
     ];
     for (const day of result) {
       for (const entry of day.entries) {
@@ -84,6 +92,7 @@ export async function GET(req: Request) {
           entry.hasLocation, entry.photos.length, entry.withinPark, entry.qualityFlagged,
           // Blank with the counts, because it would hint at them.
           entry.people === undefined ? undefined : !!entry.awaitingReview,
+          ...conditionCells(entry),
         ].join(","));
       }
     }

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { trackAction, undoTimeLeft } from "@/lib/browser-visit";
 import { reportClientIssue } from "@/lib/client-errors";
+import type { Conditions } from "@/lib/conditions";
 import type { Counts } from "@/lib/counter";
 import { hasFocusRing } from "@/lib/focus-ring";
 import { fmtDate, plural, shortDate } from "@/lib/format";
@@ -9,9 +10,11 @@ import { fmtRange, minutes } from "@/lib/visit-time";
 import { FeedbackDialog, type ReviewTarget } from "./feedback";
 import { Icon } from "./icons";
 import { Loading } from "./loading-card";
+import { ReportHint } from "./report-hint";
+import { VisitConditions, WeatherSources } from "./visit-conditions";
 import { PhotoGrid } from "./visit-photos";
 
-type Entry = { reportId: string; start: string; end: string; hasLocation: boolean; photos: string[]; qualityFlagged: boolean; awaitingReview?: boolean } & Partial<Counts>;
+type Entry = { reportId: string; start: string; end: string; hasLocation: boolean; photos: string[]; qualityFlagged: boolean; awaitingReview?: boolean } & Partial<Counts> & Partial<Conditions>;
 type Day = { date: string; reports: number; peakPeople?: number; peakPeopleWithDogs?: number; peakDogs?: number; entries: Entry[] };
 export type DaysResponse = { today: string; from: string; days: Day[] };
 
@@ -140,6 +143,7 @@ export default function PastDays({ pending }: { pending: boolean }) {
         <DayCard key={selected ? "selected-" + d.date : d.date} day={d} today={data.today} metric={metric}
           selected={!!selected} openReview={openReview} />
       ))}
+      <WeatherSources />
       {report && <FeedbackDialog dialog={reviewDialog} report={report} onClose={() => setReport(null)} />}
     </>
   );
@@ -274,43 +278,6 @@ function Chart({ data, retry, metric, setMetric, selected, select }: {
   );
 }
 
-function ReportHint({ tipId, review }: { tipId: string; review?: () => void }) {
-  const [open, setOpen] = useState(false);
-  const returning = useRef(false);
-  useEffect(() => {
-    if (!open) return;
-    const dismiss = (event: KeyboardEvent) => { if (event.key === "Escape") setOpen(false); };
-    document.addEventListener("keydown", dismiss);
-    return () => document.removeEventListener("keydown", dismiss);
-  }, [open]);
-
-  return (
-    <span className={review ? "report-hint review-hint" : "report-hint flag-help"}
-      onPointerEnter={event => { if (event.pointerType !== "touch") setOpen(true); }}
-      onPointerLeave={event => { if (event.pointerType !== "touch") setOpen(false); }}>
-      <button type="button" className={review ? "report-review" : "quality-flag"} aria-label={review ? undefined : "Flagged report"}
-        aria-haspopup={review ? "dialog" : undefined} aria-describedby={tipId}
-        onFocus={() => {
-          // Closing the form returns focus here. That isn't a request for the tip.
-          if (returning.current) returning.current = false;
-          else setOpen(true);
-        }} onBlur={() => setOpen(false)}
-        onClick={event => {
-          event.currentTarget.focus({ preventScroll: true });
-          setOpen(!review);
-          returning.current = !!review;
-          review?.();
-        }}>
-        {review ? "Flag" : <Icon name="flagFilled" size={16} />}
-      </button>
-      <span role="tooltip" id={tipId} hidden={!open}>
-        {review ? "Ask the organizers to check this report."
-          : "An organizer thinks this report may be inaccurate."}
-      </span>
-    </span>
-  );
-}
-
 function DayCard({ day, today, metric, selected, openReview }: {
   day: Day; today: string; metric: Metric; selected: boolean; openReview: (report: ReviewTarget) => void;
 }) {
@@ -380,7 +347,8 @@ function DayCard({ day, today, metric, selected, openReview }: {
                 <div className="report-time">
                   <span className="time-range">
                     {timeRange}
-                    {entry.qualityFlagged && <ReportHint tipId={`flag-tip-${entry.reportId}`} />}
+                    {entry.qualityFlagged && <ReportHint className="quality-flag" label="Flagged report" tipId={`flag-tip-${entry.reportId}`}
+                      tip="An organizer thinks this report may be inaccurate."><Icon name="flagFilled" size={16} /></ReportHint>}
                     {entry.hasLocation && (
                       <span role="img" aria-label="Location attached" title="Location shared with organizers">
                         <Icon name="pin" size={16} />
@@ -418,10 +386,12 @@ function DayCard({ day, today, metric, selected, openReview }: {
                       {entry.awaitingReview && <span>Awaiting review</span>}
                     </div>
                   )}
-                  <ReportHint tipId={`review-tip-${entry.reportId}`} review={() => openReview({
-                    id: entry.reportId, label: `${shortDate(day.date)} · ${timeRange}`,
-                  })} />
+                  <ReportHint className="report-review" tipId={`review-tip-${entry.reportId}`}
+                    tip="Ask the organizers to check this report." review={() => openReview({
+                      id: entry.reportId, label: `${shortDate(day.date)} · ${timeRange}`,
+                    })}>Flag</ReportHint>
                 </div>
+                <VisitConditions entry={entry} tipId={`mars-tip-${entry.reportId}`} />
                 {!!entry.photos?.length && <PhotoGrid photos={entry.photos}
                   context={`${shortDate(day.date)}, ${timeRange}`}
                   onOpen={() => trackAction("shared_photo_open")} />}

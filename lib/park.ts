@@ -87,7 +87,7 @@ function parkWallTime(timestamp: number) {
   return Date.parse(`${parkToday(time)}T${parkClock.format(time)}:00Z`);
 }
 
-function parkTimestamp(date: string, time: string) {
+export function parkTimestamp(date: string, time: string) {
   const wallTime = Date.parse(`${date}T${time}:00Z`);
   if (!Number.isFinite(wallTime)) return NaN;
   // Sample both sides of a possible daylight-saving change. Round-trip each
@@ -106,6 +106,12 @@ export function visitDuration(date: string, start: string, end: string) {
     if (Number.isFinite(elapsed)) return elapsed;
   }
   return (Date.parse(`${date}T${end}:00Z`) - Date.parse(`${date}T${start}:00Z`)) / 60_000;
+}
+
+/** Halfway between the start and end of a visit, or null if the start time never happened. */
+export function visitMidpoint(date: string, start: string, end: string) {
+  const middle = new Date(parkTimestamp(date, start) + visitDuration(date, start, end) * 30_000);
+  return Number.isNaN(middle.getTime()) ? null : middle;
 }
 
 type VisitCheck =
