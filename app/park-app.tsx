@@ -105,7 +105,7 @@ export default function ParkApp({ buildVersion }: { buildVersion: string }) {
           )}
         </main>
         <div className="privacy-line">
-          <p className="privacy-note"><Icon name="lock" size={15} />Private: notes, contact info, coordinates</p>
+          <p className="privacy-note"><Icon name="lock" size={15} />Private: notes, contact info, coordinates.</p>
           <WhatWeStore />
         </div>
       </div>
