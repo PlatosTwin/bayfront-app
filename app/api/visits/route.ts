@@ -2,7 +2,7 @@ import { after, type NextRequest } from "next/server";
 import { checkBrowser } from "@/lib/bots";
 import { db, type Query } from "@/lib/db";
 import { sameOrigin } from "@/lib/organizer";
-import { forgetOldBrowserIds, reserve } from "@/lib/limits";
+import { forgetOldDetails, reserve } from "@/lib/limits";
 import { recordAfter } from "@/lib/monitor";
 import { LIMITS } from "@/lib/park";
 import { boundedPayload, ipHashFor, isJson } from "@/lib/submission";
@@ -42,6 +42,7 @@ export async function POST(req: NextRequest) {
   const q = await db();
   if (!await allowed(q, visit.id)) return new Response(null, { status: 429 });
   await recordVisit(q, visit, data.stage, req, visitDetails(data.details));
-  if (data.stage === "open") after(() => forgetOldBrowserIds(q));
+  // Saving a report does this too. Without it, old details would stay through a quiet spell.
+  if (data.stage === "open") after(() => forgetOldDetails(q));
   return new Response(null, { status: 204 });
 }

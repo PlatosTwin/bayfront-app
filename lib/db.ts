@@ -47,7 +47,7 @@ export const POSSIBLE_TYPO = `(entries.dogs > ${LIMITS.dogsPerPerson} * entries.
   or exists (select 1 from entries as other where ${missedDogs("entries", "other")}))`;
 
 // A browser ID counts for two years from the moment its report was saved. Reads check this too,
-// so an expired ID is never used, even before forgetOldBrowserIds clears it.
+// so an expired ID is never used, even before forgetOldDetails clears it.
 export const BROWSER_ID_LASTS = "interval '2 years'";
 // Other reports saved from the same browser profile: how many, and the latest five.
 export const SAME_BROWSER = `(select json_build_object('total', count(*)::int,
