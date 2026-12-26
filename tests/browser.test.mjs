@@ -489,6 +489,24 @@ describe("the app in a browser", { concurrency: 4 }, () => {
     await shows("12:00 AM");
   });
 
+  test("a late scroll from the roll can't undo AM or PM picked by hand", async t => {
+    const { page, turn, shows } = await openWheels(t, "11:00", { motion: true });
+    await turn("Hour", 1);
+    await shows("12:00 PM");
+    // When the page pauses mid-roll, the browser can finish the roll after the tap.
+    await page.evaluate(() => {
+      const wheel = document.querySelector(".time-wheel:last-child");
+      const pm = wheel.scrollTop;
+      wheel.firstElementChild.click();
+      wheel.scrollTop = pm;
+    });
+    await page.waitForTimeout(400);
+    await shows("12:00 AM");
+    // Turning the wheel by hand still works afterwards.
+    await turn("AM or PM", 1);
+    await shows("12:00 PM");
+  });
+
   test("an open time picker follows a rotation but not the address bar", async t => {
     const { page } = await open(t, { size: { width: 390, height: 500 } });
     await page.locator("button[name=start]").tap();
