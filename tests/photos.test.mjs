@@ -2234,6 +2234,11 @@ eveningTest("saving a visit again with different photos updates its one report",
   assert.deepEqual((await send(late, [photo, photo], { attempt: 2, photosChanged: true, sharePhotos: true })).photos, { count: 1, shared: false });
   assert.deepEqual((await report(late)).sizes, [30]);
   assert.equal((await send(late, [], { attempt: 0 })).status, 400);
+  // The same goes for a photo that the newer try left out.
+  const removed = key();
+  assert.equal((await send(removed, [], { attempt: 1 })).status, 201);
+  assert.equal((await send(removed, [], { attempt: 3, photosChanged: true })).status, 200);
+  assert.deepEqual((await send(removed, [photo], { attempt: 2, photosChanged: true, sharePhotos: true })).photos, { count: 0, shared: false });
 
   // Without room for more photos, the saved ones stay, and nobody is asked to remove theirs.
   await q("insert into limit_usage (key, started_at, used) values ('photos', now(), 25000000) on conflict (key) do update set used = 25000000, started_at = now()");

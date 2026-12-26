@@ -230,17 +230,18 @@ export async function POST(req: Request) {
   }
   const photoBytes = photos.reduce((sum, { jpeg, thumbnail }) => sum + jpeg.length + (thumbnail?.length ?? 0), 0);
   if (photoBytes && !await reserve(q, "photos", { max: LIMITS.photoBytesPerDay, seconds: 86_400 }, photoBytes))
-    return bad(retried ? "Your count is already saved, but we can’t store more photos today."
+    return bad(retried || await savedReport(q, undoHash) ? "Your count is already saved, but we can’t store more photos today."
       : "We can’t store more photos today. Remove the photos to save your count.", 429, "photo_storage");
 
   async function answerRetry() {
     let report = await savedReport(q, undoHash);
-    if (report && photosChanged && (photos.length || report.photos.count)) {
+    // Claim the report even without photos, so an older try can’t attach any later.
+    if (report && photosChanged) {
       const replaced = await replacePhotos(q, undoHash, attempt || 1, photos);
       report = await savedReport(q, undoHash);
       // If a newer try won, the answer says what that one saved.
       const newer = report && report.photo_attempt > (attempt || 1) && report.photo_attempt < PHOTOS_FIXED;
-      if (report && !replaced && !newer)
+      if (report && !replaced && !newer && (photos.length || report.photos.count))
         return bad("Your count is already saved, but its photos can’t be changed now.", 409);
     }
     return report ? alreadySaved(report)

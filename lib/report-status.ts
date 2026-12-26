@@ -18,12 +18,10 @@ const CHANGES: Record<string, string> = {
       update entries set count_approved = true where id = $1 and ${ENTRY_IS_FINAL} and ${COUNT_IS_HELD} returning id
     ) ${record} '{"count_approved": [false, true]}'::jsonb from saved`,
   // Removing the public ID ends every public link. The full photo stays for organizers.
-  hide_photos: `with fixed as (
-      update entries set photo_attempt = ${PHOTOS_FIXED} where id = $1 and ${ENTRY_IS_FINAL}
-        and exists (select 1 from entry_photos where entry_id = $1 and public_id is not null) returning id
-    ), hidden as (
+  hide_photos: `with hidden as (
       update entry_photos set public_id = null, thumbnail = null
-      from fixed where entry_id = fixed.id and public_id is not null returning entry_id
+      where entry_id = $1 and public_id is not null and exists (select 1 from entries where id = $1 and ${ENTRY_IS_FINAL})
+      returning entry_id
     ), saved as (select entry_id as id, count(*)::int as photos from hidden group by entry_id)
     ${record} jsonb_build_object('public_photos', jsonb_build_array(photos, 0)) from saved`,
   // Clears what could identify the visitor, here, in earlier edits and in the activity behind it. Every
@@ -48,6 +46,9 @@ export async function changeReportStatus(q: Query, body: Record<string, unknown>
   if ("error" in note) return note;
   if (!(await q(`select 1 from entries where id = $1 and ${ENTRY_IS_FINAL}`, [id])).length)
     return bad("Report not found.", 404);
+  // A save sent again could still be adding photos. Stop that first, so the change sees them all.
+  if (change === "hide_photos")
+    await q(`update entries set photo_attempt = ${PHOTOS_FIXED} where id = $1 and ${ENTRY_IS_FINAL}`, [id]);
   const values = [id, note.editor, note.reason, note.feedback];
   if (change !== "erase_contact") await q(CHANGES[change], values);
   // An edit saved a moment ago may have added details the organizer hasn't seen.
