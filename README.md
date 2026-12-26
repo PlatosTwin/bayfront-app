@@ -13,7 +13,7 @@ Neighbors count people and dogs at Bayfront Park in Mill Valley, California. No 
 
 **If the page reloads before you save,** your date, times, counts and notes come back. Your photos and location don’t, so add them again. Contact details come back only if they were remembered from an earlier visit. To clear the count, choose **Start over**.
 
-**If the page reloads or loses its connection while saving,** tap **Save count** again. The visit is added only once, unless you change it or add photos again first. In that case, check Past Days before you save: if the first save worked, your visit is already there.
+**If the page reloads or loses its connection while saving,** tap **Save count** again. The visit is added only once, even if you have to add its photos again. The receipt shows how many photos were saved, and whether they are public. If you change anything else, such as a count or the location setting, it is saved as a new visit. Check Past Days first: if the first save worked, your visit is already there.
 
 ### Time rules
 

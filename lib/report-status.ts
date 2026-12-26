@@ -1,5 +1,5 @@
 import "server-only";
-import { COUNT_IS_HELD, ENTRY_IS_FINAL, type Query } from "./db";
+import { COUNT_IS_HELD, ENTRY_IS_FINAL, PHOTOS_FIXED, type Query } from "./db";
 import { bad, editNote, type Result } from "./report-edit";
 import { unlinkVisit } from "./traffic";
 import { isRecordId } from "./validate";
@@ -46,6 +46,9 @@ export async function changeReportStatus(q: Query, body: Record<string, unknown>
   if ("error" in note) return note;
   if (!(await q(`select 1 from entries where id = $1 and ${ENTRY_IS_FINAL}`, [id])).length)
     return bad("Report not found.", 404);
+  // A save sent again could still be adding photos. Stop that first, so the change sees them all.
+  if (change === "hide_photos")
+    await q(`update entries set photo_attempt = ${PHOTOS_FIXED} where id = $1 and ${ENTRY_IS_FINAL}`, [id]);
   const values = [id, note.editor, note.reason, note.feedback];
   if (change !== "erase_contact") await q(CHANGES[change], values);
   // An edit saved a moment ago may have added details the organizer hasn't seen.

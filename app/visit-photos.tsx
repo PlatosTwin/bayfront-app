@@ -59,6 +59,7 @@ export function PhotoPicker({ value, testVisit, onChange }: {
   }, [files.length, message]);
 
   async function add(event: React.ChangeEvent<HTMLInputElement>) {
+    event.stopPropagation(); // To the form, a change means a different visit. New photos don't.
     const taken = event.currentTarget === camera.current;
     const selection = Array.from(event.currentTarget.files ?? []);
     event.currentTarget.value = ""; // Let the user choose the same photo again.

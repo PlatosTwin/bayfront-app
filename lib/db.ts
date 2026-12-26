@@ -63,6 +63,9 @@ export const REVIEW_FLAGS = `(case when not ${WITHIN_PARK} then array['outside_p
   || array_remove(entries.flags, 'outside_park')
   || case when ${POSSIBLE_TYPO} then array['possible_typo'] else '{}'::text[] end)`;
 
+// The photo_attempt of a report whose photos an organizer made private. No later save can change them.
+export const PHOTOS_FIXED = 2_000_000_000;
+
 const SCHEMA = [
   `create table if not exists schema_versions (version text primary key)`,
   `create table if not exists entries (
@@ -119,6 +122,8 @@ const SCHEMA = [
       add column if not exists checked_at timestamptz`,
   // One browser profile, not a person or device. Only for reports sent under the notice about it.
   `alter table entries add column if not exists browser_id uuid`,
+  // Which try to save this visit chose its photos. A late answer to an older try can't replace them.
+  `alter table entries add column if not exists photo_attempt integer not null default 0`,
   `create table if not exists entry_edits (
     id bigserial primary key,
     entry_id bigint not null references entries(id) on delete cascade,

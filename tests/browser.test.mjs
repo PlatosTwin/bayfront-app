@@ -323,6 +323,58 @@ describe("the app in a browser", { concurrency: 4 }, () => {
     assert.deepEqual(new Set(keys), new Set([saves[0].saveKey]));
   });
 
+  test("photos added again after an interrupted save go to the same report", async t => {
+    const { page, save } = await open(t);
+    const sent = [];
+    let answer = null;
+    await page.route("**/api/entries", route => {
+      const body = route.request().postDataBuffer().toString("latin1");
+      const { saveKey, photosChanged, people } = JSON.parse(body.match(/\{"saveKey".*\}/)[0]);
+      sent.push({ saveKey, photosChanged, people });
+      if (answer === "offline") return route.abort();
+      if (answer) return route.fulfill(answer); // Otherwise the answer never arrives.
+    });
+    const pixel = { name: "park.png", mimeType: "image/png", buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64") };
+    const addPhoto = async n => {
+      await page.locator("input[type=file][multiple]").setInputFiles(pixel);
+      await page.getByText(`${n} of 10 photos`).waitFor();
+    };
+    const next = () => page.waitForRequest("**/api/entries");
+    await count(page, 7);
+    await addPhoto(1);
+    let request = next();
+    await save.click();
+    await request;
+    await page.reload();
+    await page.getByText("Please add your photos again.").waitFor();
+    await addPhoto(1);
+    answer = "offline";
+    await save.click();
+    await page.getByText("We couldn’t confirm the save.").waitFor();
+    // Sending the same photos once more still says that they changed, as the last try may not have arrived.
+    answer = { status: 200, json: { ok: true, undoMs: 0, photos: { count: 1, shared: false } } };
+    await save.click();
+    await savedHeading(page).waitFor();
+    await page.getByText("1 photo saved for organizers only").waitFor();
+    assert.deepEqual(sent.map(({ photosChanged }) => photosChanged), [false, true, true]);
+    assert.equal(new Set(sent.map(({ saveKey }) => saveKey)).size, 1);
+  });
+
+  test("changing a count after an interrupted save makes it a new visit", async t => {
+    const { page, saves, save } = await open(t);
+    await page.route("**/api/entries", route => route.abort(), { times: 1 });
+    await count(page, 7);
+    const lost = page.waitForRequest("**/api/entries");
+    await save.click();
+    const first = (await lost).postDataJSON().saveKey;
+    await page.getByText("We couldn’t confirm the save.").waitFor();
+    await count(page, 8);
+    await save.click();
+    await savedHeading(page).waitFor();
+    assert.notEqual(saves[0].saveKey, first);
+    assert.equal(saves[0].photosChanged, false);
+  });
+
   test("turning location off before saving sends no location", async t => {
     const { page, saves, save } = await open(t, { location: "allow", shared: true });
     await page.getByRole("button", { name: "Contact & location" }).click();

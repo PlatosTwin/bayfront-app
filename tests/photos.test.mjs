@@ -1287,14 +1287,14 @@ test("an unfinished visit survives a reload and ignores unreadable drafts", asyn
   assert.equal(readDraft(), null);
   const draft = {
     date: "2026-07-04", start: "09:00", end: "09:30", counts: { people: 7, peopleWithDogs: 2, dogs: 3 },
-    notes: "Soccer practice", photos: 2, saveKey: randomUUID(),
+    notes: "Soccer practice", photos: 2, attempts: 1, saveKey: randomUUID(),
   };
   keepDraft(draft);
   assert.deepEqual(readDraft(), draft);
   keepDraft(null);
   assert.equal(store.size, 0);
   for (const bad of [
-    { date: "July 4" }, { start: "9:00" }, { end: "24:00" }, { notes: null }, { photos: -1 }, { counts: null },
+    { date: "July 4" }, { start: "9:00" }, { end: "24:00" }, { notes: null }, { photos: -1 }, { attempts: "1" }, { counts: null },
     { counts: { people: 1, peopleWithDogs: 2, dogs: 1 } }, { counts: { people: 1, peopleWithDogs: 0, dogs: 1 } },
     { counts: { people: "7", peopleWithDogs: 0, dogs: 0 } },
   ]) {
@@ -2174,6 +2174,97 @@ test("erasing a report or message also clears the times and device of its activi
   }
   assert.deepEqual(await session(other), untouched);
   assert.deepEqual(await totals(), before);
+});
+
+eveningTest("saving a visit again with different photos updates its one report", async t => {
+  const q = await globalThis.__bayfrontDb;
+  const keys = [];
+  t.after(() => q("delete from entries where notes = 'Photo retry'"));
+  const send = async (saveKey, files, extra = {}) => {
+    const form = new FormData();
+    const entry = JSON.stringify({ date, start: "06:10", end: "06:40", people: 5, peopleWithDogs: 0, dogs: 0, notes: "Photo retry", saveKey, ...extra });
+    form.set("entry", entry);
+    files.forEach(file => form.append("photo", file, "photo.jpg"));
+    const response = await fetch(origin + "/api/entries", {
+      method: "POST", body: files.length ? form : entry,
+      headers: { "fly-client-ip": "192.0.2.155", ...(!files.length && { "content-type": "application/json" }) },
+    });
+    return { status: response.status, ...await response.json() };
+  };
+  const other = new Blob([await sharp({ create: { width: 30, height: 20, channels: 3, background: "#00f" } }).jpeg().toBuffer()], { type: "image/jpeg" });
+  const report = async saveKey => {
+    const rows = await q("select id::text, people from entries where undo_hash = encode(sha256($1::bytea), 'hex')", [Buffer.from(saveKey)]);
+    assert.equal(rows.length, 1);
+    const photos = await q("select position, jpeg, public_id, thumbnail from entry_photos where entry_id = $1 order by position", [rows[0].id]);
+    return { id: rows[0].id, sizes: await Promise.all(photos.map(async ({ jpeg }) => (await sharp(jpeg).metadata()).width)),
+      shared: photos.map(row => !!row.public_id && !!row.thumbnail) };
+  };
+  const key = () => { keys.push(randomUUID()); return keys.at(-1); };
+  const first = key(), wide = (await sharp(Buffer.from(await photo.arrayBuffer())).autoOrient().toBuffer({ resolveWithObject: true })).info.width;
+
+  // The first save works, but its answer is lost. The person adds other photos and keeps them private.
+  assert.equal((await send(first, [photo, photo], { sharePhotos: true })).status, 201);
+  const { id, shared } = await report(first);
+  assert.deepEqual(shared, [true, true]);
+  const again = await send(first, [other], { photosChanged: true });
+  assert.deepEqual([again.status, again.photos], [200, { count: 1, shared: false }]);
+  assert.deepEqual(await report(first), { id, sizes: [30], shared: [false] });
+  // More photos than before, and public.
+  assert.deepEqual((await send(first, [other, photo], { photosChanged: true, sharePhotos: true })).photos, { count: 2, shared: true });
+  assert.deepEqual(await report(first), { id, sizes: [30, wide], shared: [true, true] });
+  // Without a change, the answer says what the report has.
+  assert.deepEqual((await send(first, [])).photos, { count: 2, shared: true });
+  assert.deepEqual((await send(first, [], { photosChanged: true })).photos, { count: 0, shared: false });
+
+  // The first save never arrived, so the retry has to add the visit.
+  const lost = key();
+  assert.equal((await send(lost, [other], { photosChanged: true })).status, 201);
+  assert.deepEqual((await report(lost)).sizes, [30]);
+
+  // Both attempts can arrive together. One report remains, with the later photos.
+  const race = key();
+  const both = await Promise.all([send(race, [photo]), send(race, [other], { photosChanged: true })]);
+  assert.deepEqual(both.map(({ status }) => status).sort(), [200, 201]);
+  assert.deepEqual((await report(race)).sizes, [30]);
+
+  // A slow older try can't replace the photos of a newer one. The answer says what the report has.
+  const late = key();
+  assert.equal((await send(late, [photo], { attempt: 1, sharePhotos: true })).status, 201);
+  assert.equal((await send(late, [other], { attempt: 3, photosChanged: true })).status, 200);
+  assert.deepEqual((await send(late, [photo, photo], { attempt: 2, photosChanged: true, sharePhotos: true })).photos, { count: 1, shared: false });
+  assert.deepEqual((await report(late)).sizes, [30]);
+  assert.equal((await send(late, [], { attempt: 0 })).status, 400);
+  // The same goes for a photo that the newer try left out.
+  const removed = key();
+  assert.equal((await send(removed, [], { attempt: 1 })).status, 201);
+  assert.equal((await send(removed, [], { attempt: 3, photosChanged: true })).status, 200);
+  assert.deepEqual((await send(removed, [photo], { attempt: 2, photosChanged: true, sharePhotos: true })).photos, { count: 0, shared: false });
+
+  // Without room for more photos, the saved ones stay, and nobody is asked to remove theirs.
+  await q("insert into limit_usage (key, started_at, used) values ('photos', now(), 25000000) on conflict (key) do update set used = 25000000, started_at = now()");
+  const full = await send(late, [photo], { attempt: 4, photosChanged: true });
+  assert.deepEqual([full.status, full.error], [429, "Your count is already saved, but we can’t store more photos today."]);
+  assert.deepEqual((await report(late)).sizes, [30]);
+  await q("delete from limit_usage where key = 'photos'");
+
+  // A photo that can't be read changes nothing.
+  assert.equal((await send(lost, [new Blob(["x"], { type: "image/jpeg" })], { photosChanged: true })).status, 400);
+  // An organizer's decision about the photos stands, and the person is told.
+  await send(lost, [other], { photosChanged: true, sharePhotos: true });
+  await q("update entries set undo_until = now() where notes = 'Photo retry'");
+  const { change } = await organizer("192.0.2.156");
+  assert.equal((await change((await report(lost)).id, "hide_photos")).status, 200);
+  await q("delete from entry_edits where entry_id = $1", [(await report(lost)).id]); // The report itself refuses, too.
+  await q("update entries set checked_at = now() where undo_hash = encode(sha256($1::bytea), 'hex')", [Buffer.from(race)]);
+  await q("update entries set excluded = true where undo_hash = encode(sha256($1::bytea), 'hex')", [Buffer.from(late)]);
+  for (const handled of [lost, race, late]) {
+    const refused = await send(handled, [photo], { photosChanged: true, sharePhotos: true, attempt: 9 });
+    assert.deepEqual([refused.status, refused.error], [409, "Your count is already saved, but its photos can’t be changed now."]);
+    const { sizes, shared } = await report(handled);
+    assert.deepEqual([sizes, shared], [[30], [false]]);
+    assert.equal((await send(handled, [])).status, 200);
+  }
+  assert.equal((await q("select count(*)::int as n from entries where notes = 'Photo retry'"))[0].n, keys.length);
 });
 
 eveningTest("erasing contact details clears old copies and stops an open editor from restoring them", async () => {
