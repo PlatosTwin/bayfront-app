@@ -930,6 +930,38 @@ describe("the app in a browser", { concurrency: 4 }, () => {
     assert.equal(await forget.count(), 0);
   });
 
+  test("the browser keeps the time of a save only while it can be undone", async t => {
+    const { page, save } = await open(t);
+    const key = "bayfront-history-refresh";
+    const kept = () => page.evaluate(key => localStorage.getItem(key), key);
+    const saveVisit = async () => {
+      await count(page, 2);
+      await save.click();
+      await savedHeading(page).waitFor();
+      assert.ok(await kept()); // Another tab needs it to show the report on time.
+    };
+    await saveVisit();
+    await page.clock.runFor(10_100);
+    assert.equal(await kept(), null);
+
+    // A tab closed in those ten seconds can't clear it. The next page does.
+    await page.evaluate(key => localStorage.setItem(key, String(Date.now() - 60_000)), key);
+    await page.reload();
+    await page.locator("#people").waitFor();
+    await page.waitForFunction(key => localStorage.getItem(key) === null, key);
+
+    // Forget clears it at once, even if the save was in another tab.
+    await page.evaluate(key => {
+      localStorage.setItem("bayfront-details", JSON.stringify({ name: "Dana" }));
+      localStorage.setItem(key, String(Date.now() + 9_000));
+    }, key);
+    await page.reload();
+    await page.getByRole("button", { name: "Contact & location" }).click();
+    assert.ok(await kept());
+    await page.getByRole("button", { name: /^Forget/ }).click();
+    assert.equal(await kept(), null);
+  });
+
   test("What we store says what a browser ID means and how long it lasts", async t => {
     const { page } = await open(t);
     await page.getByRole("button", { name: "What we store" }).click();

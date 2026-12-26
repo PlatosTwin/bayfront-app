@@ -415,7 +415,7 @@ The app adds [review flags](lib/park.ts) to reports that organizers may want to 
 
 Before a visit is saved, the form asks visitors to confirm more than six dogs for each person with dogs. A confirmed count still gets the flag. The form never compares a visit with other reports, because that would reveal a hidden count.
 
-**IP addresses and device details.** Reports and feedback store a scrambled form of the sender’s IP address (a salted hash), not the address itself. The app clears it after 30 days. Reports also store the browser’s user-agent string, and both reports and feedback store a link to the visitor’s [site activity](#site-activity). The app clears these after 730 days. It clears old details whenever someone saves a visit or opens the site in a new tab. The reports and messages themselves stay. A separate [limits](lib/limits.ts) table keeps the scrambled address for about a day.
+**IP addresses and device details.** Reports and feedback store a scrambled form of the sender’s IP address (a salted hash), not the address itself. The app clears it after 30 days. Reports also store the browser’s user-agent string, and both reports and feedback store a link to the visitor’s [site activity](#site-activity). The app clears these after 730 days. It clears old details whenever someone saves a visit or opens the site in a new tab. The reports and messages themselves stay. A separate [limits](lib/limits.ts) table keeps the scrambled address for about a day. The app also clears the scrambled address from a failed organizer sign-in after a day.
 
 **Limits on submissions.** In an hour, each IP address can send 20 visits and 10 feedback messages, and start 60 activity sessions. The hour starts with the first one. Visits that were undone still count.
 

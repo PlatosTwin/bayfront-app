@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { historyRefreshKey, trackAction } from "@/lib/browser-visit";
+import { trackAction, undoTimeLeft } from "@/lib/browser-visit";
 import { reportClientIssue } from "@/lib/client-errors";
 import { COVERAGE_END, COVERAGE_GOAL, COVERAGE_START, coveragePrompt, hourLabel, type DailyCoverage } from "@/lib/coverage";
 import { fmtDate, plural } from "@/lib/format";
@@ -176,13 +176,10 @@ export default function TodayCoverage({ hint = false }: { hint?: boolean }) {
     // A second tab can open before the server's ten-second undo window closes.
     let pending: number | undefined;
     function afterSave() {
-      try {
-        const wait = Number(localStorage.getItem(historyRefreshKey)) - Date.now();
-        if (wait > 0 && wait <= 10_000) {
-          window.clearTimeout(pending);
-          pending = window.setTimeout(refresh, wait + 100);
-        }
-      } catch { /* Regular refresh still works without storage. */ }
+      const wait = undoTimeLeft();
+      if (!wait) return;
+      window.clearTimeout(pending);
+      pending = window.setTimeout(refresh, wait + 100);
     }
     function returned() {
       if (hint && withinHours(parkMinute())) setShowHint(true);

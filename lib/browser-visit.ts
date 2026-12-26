@@ -1,7 +1,31 @@
 import type { Action } from "./actions";
 
 // The undo deadline lets another tab refresh public reports once the save is final.
-export const historyRefreshKey = "bayfront-history-refresh";
+// It isn't needed after that, so nothing keeps the time of the last save.
+const undoDeadlineKey = "bayfront-history-refresh";
+
+export function keepUndoDeadline(deadline: number) {
+  try { localStorage.setItem(undoDeadlineKey, String(deadline)); } catch { /* Storage disabled. */ }
+}
+
+/** Clears this deadline, or any deadline if none is given. Another tab may have saved since. */
+export function clearUndoDeadline(deadline?: number) {
+  try {
+    if (deadline === undefined || localStorage.getItem(undoDeadlineKey) === String(deadline))
+      localStorage.removeItem(undoDeadlineKey);
+  } catch { /* Storage disabled. */ }
+}
+
+/** Milliseconds until the latest save is final, or 0. Clears a deadline left by a closed tab. */
+export function undoTimeLeft() {
+  try {
+    const saved = localStorage.getItem(undoDeadlineKey);
+    const left = Number(saved) - Date.now();
+    if (left > 0 && left <= 10_000) return left;
+    if (saved !== null) localStorage.removeItem(undoDeadlineKey);
+  } catch { /* Regular refresh still works without storage. */ }
+  return 0;
+}
 
 // A random tab ID survives reloads. No cookies, full URLs, or form fields.
 const key = "bayfront-visit";
