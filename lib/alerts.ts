@@ -47,7 +47,7 @@ async function withinLimit(q: Query) {
   await writeDiagnostic("alert_limit");
   await sendAlert("Email alerts paused: many new reports and messages", "view=overview", [
     `You’ve had ${daily ? `${alertsPerDay} alerts in a day` : `${alertsPerHour} alerts in an hour`}, so alerts are paused until ${fmtTime(resume)} Pacific time${daily ? " tomorrow" : ""}.`,
-    "Reports and messages still arrive in Admin. Check there for anything sent during the pause.",
+    "Reports and messages sent during the pause are still in Admin, but you won’t get an email about them later.",
   ]);
   return false;
 }
@@ -65,7 +65,7 @@ export async function alertReport(q: Query, report: ReportSummary) {
 export async function alertFeedback(q: Query, id: string, category: string, message: string, reply: boolean) {
   if (!configured() || !await withinLimit(q)) return;
   return sendAlert(`New message #${id}: ${category}`, `feedback=${id}`, [
-    ...(reply ? ["They left an email address for a reply. Find it in Admin.", ""] : []),
+    ...(reply ? ["The visitor left an email address for a reply. The address is in Admin.", ""] : []),
     // Quote every line so a message cannot pass for the alert's own text or link.
     "Message from a visitor:",
     ...message.split(/\r\n|[\r\n\u2028\u2029]/).map(line => "> " + line),

@@ -82,7 +82,7 @@ export function FeedbackDialog({ dialog, report, onClose }: {
     <dialog ref={dialog} className="card feedback" aria-labelledby={titleId}
       onClose={() => { if (status === "sent") setStatus("idle"); onClose?.(); }}>
       <div className="feedback-heading">
-        <h2 id={titleId}>{report ? "Flag a data quality concern" : "Share feedback"}</h2>
+        <h2 id={titleId}>{report ? "Ask organizers to check a report" : "Share feedback"}</h2>
         <button type="button" aria-label={report ? "Close review request" : "Close feedback"}
           onClick={() => dialog.current?.close()}>
           <Icon name="close" size={23} />
@@ -100,7 +100,7 @@ export function FeedbackDialog({ dialog, report, onClose }: {
           <span className="sr-only" role="status">{sending ? "Sending…" : ""}</span>
           <fieldset className="stack" disabled={sending}>
             {report && <p className="hint">{report.label}</p>}
-            <p className="hint">{report ? "Only the organizers can read your request. The public report stays as it is while they review it."
+            <p className="hint">{report ? "Only the organizers can read your request. Sending a request doesn’t change the report."
               : "Only the organizers can read your message."}</p>
             {!report && <fieldset className="feedback-types" aria-label="Message type">
               {FEEDBACK_TYPES.map((type, i) => (

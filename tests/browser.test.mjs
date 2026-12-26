@@ -158,7 +158,7 @@ describe("the app in a browser", { concurrency: 4 }, () => {
     });
     await save.click();
     await dialog.getByRole("button", { name: "Confirm and save" }).click();
-    await page.getByText("We couldn’t confirm the save.").waitFor();
+    await page.getByText("We can’t tell if your count was saved.").waitFor();
     assert.equal(await page.locator("#dogs").inputValue(), "12");
     await save.click();
     await dialog.getByRole("button", { name: "Confirm and save" }).click();
@@ -259,7 +259,7 @@ describe("the app in a browser", { concurrency: 4 }, () => {
 
   test("a remembered location waits for the save", async t => {
     const { page, saves, dialog, save } = await open(t, { location: "allow", shared: true });
-    await page.locator(".contact:not([hidden])", { hasText: "We’ll add your location when you save." }).waitFor();
+    await page.locator(".contact:not([hidden])", { hasText: "We’ll add your location when you save your count." }).waitFor();
     await page.locator("button[name=start]").tap();
     await page.getByRole("button", { name: /^Now/ }).tap();
     await page.getByRole("button", { name: "Last 15 minutes" }).tap();
@@ -314,7 +314,7 @@ describe("the app in a browser", { concurrency: 4 }, () => {
 
     interrupt = "offline";
     await save.click();
-    await page.getByText("We couldn’t confirm the save.").waitFor();
+    await page.getByText("We can’t tell if your count was saved.").waitFor();
     interrupt = null;
     await save.click();
     await savedHeading(page).waitFor();
@@ -350,7 +350,7 @@ describe("the app in a browser", { concurrency: 4 }, () => {
     await addPhoto(1);
     answer = "offline";
     await save.click();
-    await page.getByText("We couldn’t confirm the save.").waitFor();
+    await page.getByText("We can’t tell if your count was saved.").waitFor();
     // Sending the same photos once more still says that they changed, as the last try may not have arrived.
     answer = { status: 200, json: { ok: true, undoMs: 0, photos: { count: 1, shared: false } } };
     await save.click();
@@ -367,7 +367,7 @@ describe("the app in a browser", { concurrency: 4 }, () => {
     const lost = page.waitForRequest("**/api/entries");
     await save.click();
     const first = (await lost).postDataJSON().saveKey;
-    await page.getByText("We couldn’t confirm the save.").waitFor();
+    await page.getByText("We can’t tell if your count was saved.").waitFor();
     await count(page, 8);
     await save.click();
     await savedHeading(page).waitFor();
@@ -745,7 +745,7 @@ describe("the app in a browser", { concurrency: 4 }, () => {
     assert.equal(await page.locator(".day-card").count(), 1);
     api.offline = false;
     await retry.click();
-    await page.getByText("Largest single report each day").waitFor();
+    await page.getByText("Highest number in any one report each day").waitFor();
     await retry.waitFor({ state: "detached" });
   });
 
@@ -802,7 +802,7 @@ describe("the app in a browser", { concurrency: 4 }, () => {
     // A keyboard visitor still gets the tip.
     await page.keyboard.press("Shift+Tab");
     await page.keyboard.press("Tab");
-    await page.getByText("Flagging asks the organizers").waitFor();
+    await page.getByText("Ask the organizers to check this report.").waitFor();
   });
 
   for (const [view, name] of [["#past", "Past Days"], ["#coverage", "Coverage"], ["", "Log a visit"]]) {
@@ -907,7 +907,7 @@ describe("the app in a browser", { concurrency: 4 }, () => {
     const forget = page.getByRole("button", { name: "Forget saved contact details, location choice and browser ID" });
     const contact = page.getByRole("button", { name: "Contact & location" });
     await contact.click();
-    await page.getByText("This browser keeps these choices for your next visit, and a random ID once you save.").waitFor();
+    await page.getByText("This browser remembers your contact details and location choice for next time. Saving a count also gives this browser a random ID.").waitFor();
     assert.equal(await forget.count(), 0);
     assert.deepEqual(await ids(), []);
     await count(page, 2);
@@ -922,7 +922,7 @@ describe("the app in a browser", { concurrency: 4 }, () => {
     await forget.focus();
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/forget.png` });
     await page.keyboard.press("Enter");
-    await page.getByText("Saved details and browser ID cleared.").waitFor();
+    await page.getByText("This browser no longer has your contact details, location choice or browser ID.").waitFor();
     assert.deepEqual(await ids(), []);
     assert.equal(await forget.count(), 0);
     await page.reload();
@@ -934,8 +934,9 @@ describe("the app in a browser", { concurrency: 4 }, () => {
     const { page } = await open(t);
     await page.getByRole("button", { name: "What we store" }).click();
     const note = (await page.getByRole("dialog", { name: "What we store" }).innerText()).replace(/\s+/g, " ");
-    for (const text of ["keep it with that report for two years", "stands for a browser profile, not a person or device",
-      "up to 400 more days", "Reports sent before this notice have no ID"])
+    for (const text of ["save the ID with your report", "stands for a browser profile, not a person or device",
+      "delete the ID from each report two years after you send that report", "for up to 400 days after your last report",
+      "Reports sent before we added browser IDs on December 25, 2026 have no ID"])
       assert.ok(note.includes(text), text);
   });
 
@@ -943,10 +944,26 @@ describe("the app in a browser", { concurrency: 4 }, () => {
     const { page } = await open(t);
     await page.getByRole("button", { name: "What we store" }).click();
     const note = (await page.getByRole("dialog", { name: "What we store" }).innerText()).replace(/\s+/g, " ");
-    for (const text of ["We record your activity even if you only look around", "We delete it after two years",
-      "(IP) address for about a day", "link it to that activity for two years", "erase the email address and text of a feedback message", "with it for about a month",
-      "email feedback to an organizer through Resend", "keeps an unfinished visit and its notes"])
+    for (const text of ["each time you use this site, even if you never send anything", "link to your report or message, two years after you used this site",
+      "keep the code for about a day after you use this site", "link your report or message to your activity record",
+      "with your report or message for about a month", "erase your feedback message and email address",
+      "email a copy of your message to an organizer", "called Resend delivers the email", "keeps an unfinished report with its notes",
+      "whether that location was inside the park", "date, times and counts of each new report", "The report keeps its counts, notes and photos",
+      "loses its exact times, city, browser and device model"])
       assert.ok(note.includes(text), text);
+  });
+
+  test("the chart guide keeps a space after the count limit", async t => {
+    const { page } = await open(t, { view: "#past" });
+    await page.getByText("How to interpret these counts").click();
+    await page.getByText("Counts over 150 are left out until an organizer approves them.").waitFor();
+  });
+
+  test("the sign doesn't promise that a shared location stays private", async t => {
+    const { page } = await open(t);
+    await page.goto(`${origin}/poster`);
+    await page.getByText("Sharing your contact details or location is optional.").waitFor();
+    assert.equal(await page.getByText("stay private").count(), 0);
   });
 
   test("the sign links only to this site", async t => {
@@ -1204,7 +1221,7 @@ describe("Admin on a desktop", () => {
     await section("Data quality");
     await row(lost).locator(".record-line").focus();
     await page.keyboard.press("Enter");
-    await row(lost).getByText("Possible typing mistake: 12 dogs for 1 person with dogs. It could still be right.").waitFor();
+    await row(lost).getByText("Possible typing mistake: 12 dogs for 1 person with dogs. The count could still be right.").waitFor();
     assert.equal(await row(beside).count(), 0);
     await row(missed).locator(".record-line").focus();
     await page.keyboard.press("Enter");
@@ -1221,7 +1238,7 @@ describe("Admin on a desktop", () => {
       from generate_series(1, 7) as n returning id::text`)).map(row => row.id);
     t.after(() => q("delete from entries where id = any($1::bigint[])", [ids]));
     const { page } = await admin(t, `?report=${ids[0]}`);
-    const line = page.locator(".record-contact", { hasText: "Same browser profile as 6 other reports. This doesn’t prove the same person or device." });
+    const line = page.locator(".record-contact", { hasText: "Same browser profile as 6 other reports. Sharing a browser profile doesn’t prove the same person or device." });
     await line.waitFor();
     assert.equal(await line.getByRole("button").count(), 5);
     await line.getByText("Showing the latest 5.").waitFor();
@@ -1308,7 +1325,7 @@ describe("Admin on a desktop", () => {
     await page.keyboard.press("Enter");
     await row(id).getByRole("button", { name: "Erase contact details" }).focus();
     await page.keyboard.press("Enter");
-    await row(id).getByText("This permanently removes").waitFor();
+    await row(id).getByText("that activity loses its exact times, city, browser and device model").waitFor();
     await page.keyboard.press("Escape");
     assert.equal(await page.evaluate(() => document.activeElement.dataset.change), "erase_contact");
     // A search for the erased address would hide the row, so open the report itself.
@@ -1340,7 +1357,8 @@ describe("Admin on a desktop", () => {
     await button.focus();
     await page.keyboard.press("Enter");
     const form = page.getByRole("form", { name: `Erase details, feedback #${id}` });
-    await form.getByText("copy isn’t erased").waitFor();
+    await form.getByText("doesn’t erase the email alert").waitFor();
+    await form.getByText("the exact times, city, browser and device model of that activity").waitFor();
     assert.equal(await focused(), "email");
     assert.equal(await form.getByLabel("Email address").isChecked(), true);
     assert.equal(await form.getByLabel("Message", { exact: true }).isChecked(), false);

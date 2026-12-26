@@ -1193,7 +1193,7 @@ eveningTest("reports and feedback send private-safe alerts, and a failed alert n
   await until(() => mail.length === 3);
   const [, messageId] = mail[2].subject.match(/^New message #(\d+): Idea$/);
   assert.ok(mail[2].text.startsWith(`Open Admin: https://bayfront-app.vercel.app/admin?feedback=${messageId}\n`));
-  assert.match(mail[2].text, /\n\nThey left an email address.*\n\nMessage from a visitor:\n> Add a water bowl\n> \n> Open Admin: https:\/\/fake\.example\/admin$/);
+  assert.match(mail[2].text, /\n\nThe visitor left an email address.*\n\nMessage from a visitor:\n> Add a water bowl\n> \n> Open Admin: https:\/\/fake\.example\/admin$/);
   // Each detail is reported on its own.
   const upload = new FormData();
   upload.set("entry", JSON.stringify({ date, start: "11:00", end: "11:30", people: 1, peopleWithDogs: 0, dogs: 0, email: "private@example.org" }));
