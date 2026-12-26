@@ -67,22 +67,22 @@ The **Highest counts** chart covers 14 days. For each past day, it shows the lar
 
 ### Weather, sun and Mars
 
-Each report in Past Days and Admin shows the weather halfway between the start and end of the visit, with that day’s sunrise and sunset. A small planet at the end shows how far Mars was from Earth, just for fun. Point at the planet, tap it or reach it with the Tab key.
+Each report in Past Days and Admin shows the weather at the park halfway between the start and end of the visit, with that day’s sunrise and sunset. A small, pale planet at the end shows how far Mars was from Earth, just for fun. Point at the planet, tap it or reach it with the Tab key.
 
 | Detail | Where it comes from |
 | --- | --- |
-| Temperature, clouds and wind | Gnoss Field in Novato (`KDVO`), 18 miles from the park. Gnoss Field is the nearest airport with current readings of all three. The site uses the reading closest to the middle of the visit, and none from more than an hour away. |
-| Rain in the last 12 and 24 hours | Oakland airport (`KOAK`), 20 miles from the park. Oakland is the nearest airport with a working rain gauge. |
-| Sunrise and sunset | Calculated for the park with [Astronomy Engine](https://github.com/cosinekitty/astronomy), for a flat horizon without the hills. |
-| Distance to Mars | Calculated with Astronomy Engine, in light seconds. |
+| Temperature, clouds and wind | The National Weather Service’s [Real-Time Mesoscale Analysis (RTMA)](https://emc.ncep.noaa.gov/emc/pages/numerical_forecast_systems/rtma.php), for a point 0.4 miles from the park |
+| Rain in the last 12 and 24 hours | The National Weather Service’s [Multi-Radar/Multi-Sensor System (MRMS)](https://www.nssl.noaa.gov/projects/mrms/), for a point 0.2 miles from the park |
+| Sunrise and sunset | Calculated for the park with [Astronomy Engine](https://github.com/cosinekitty/astronomy), for a flat horizon without the hills |
+| Distance to Mars | Calculated with Astronomy Engine, in light seconds |
 
-- **Source.** Both airports’ readings come from the National Weather Service’s [Aviation Weather Center](https://aviationweather.gov/data/metar/?ids=KDVO,KOAK), which is free and needs no key.
-- **Why not Gnoss Field for rain?** Its gauge misses most rain. In January 2026 the gauge recorded about 1 mm, when Oakland had 74 mm and Kentfield had 180 mm.
-- **The park’s own weather can differ.** Rain varies most, because hills make some places much wetter than others.
-- **Rain periods** end at the hourly report closest to the middle of the visit, so they can start and end up to 30 minutes early or late. Less than 0.01 inch counts as 0.
-- **Missing readings** say **not available** on the page and are blank in downloads. They never show as zero. One missing hourly report leaves that rain total blank.
-- **New reports** can show **not available** for up to an hour or so, until the readings arrive.
-- **Privacy.** The site asks the weather service only for an airport and a range of times. The request says nothing about a visit or a visitor. The site stores the airport readings in their own table, and saves no weather with a report.
+- **The weather is an official estimate, not a reading from a sensor at the park.** Every hour the National Weather Service combines readings from weather stations, radar and satellites, and estimates the weather between them. The temperature, cloud and wind estimates are for points about 1.6 miles apart. The rain estimates are for points about 0.6 miles apart.
+- **Why an estimate?** We found no official station in Mill Valley that measures temperature, clouds, wind and rain. The nearest airports with working sensors are 18 and 20 miles away.
+- **How close is the rain?** We compared the 12 wettest days from October 20 to December 4, 2026 with a volunteer’s rain gauge 1.3 miles from the park. The estimates for the gauge’s spot missed its daily total by 0.16 inches on average. Oakland airport’s gauge missed the total by 0.38 inches on average. The estimates added up to about a fifth less rain than the volunteer’s gauge caught.
+- **Hours.** The weather is for the hour nearest the middle of the visit. The rain periods end at the same hour, so they can start and end up to 30 minutes early or late. Less than 0.01 inch counts as 0.
+- **Missing readings** say **not available** on the page and are blank in downloads. They never show as zero. One missing hour leaves that rain total blank.
+- **New reports** can show **not available** for an hour or two, until the estimates arrive.
+- **Privacy.** The site asks the weather service for every hour of the day, whether or not anyone visited. The request says nothing about a visit or a visitor. The site stores the hourly weather in its own table, and saves no weather with a report.
 
 ### How to interpret these counts
 
@@ -322,7 +322,7 @@ To make a sign for another page on this site, add `?url=` and the page’s URL-e
 
 ## Run locally
 
-You need Node.js 24 and npm. Run these commands from the repository’s top folder. The commands use a local Postgres database (PGlite) in `.data/pglite` and turn off email alerts, even if `.env.local` holds real keys. The app still asks the National Weather Service for airport readings.
+You need Node.js 24 and npm. Run these commands from the repository’s top folder. The commands use a local Postgres database (PGlite) in `.data/pglite` and turn off email alerts, even if `.env.local` holds real keys. The app still asks the National Weather Service for the weather.
 
 ```sh
 npm ci
@@ -468,7 +468,7 @@ Change these numbers in [`LIMITS`](lib/park.ts).
 
 To take photos down, use **Make photos private** in Admin.
 
-**Weather readings.** The `weather_observations` table keeps every report from both airports, with the original text. When someone opens the site or reads the public data, the server asks for new readings, at most once in ten minutes. After a quiet spell the server asks for everything it missed, up to 29 days back, because the weather service keeps 30 days. The table grows by about 100 short rows a day and is never cleared, so old visits keep their weather. The app works out the weather each time someone reads a report, so a corrected visit time also corrects the weather. If the service doesn’t answer, System health shows **Weather readings unavailable**, and the app tries again later. To change the airports, edit [`lib/weather.ts`](lib/weather.ts).
+**Weather readings.** The `park_weather` table has one short row for each hour, starting 24 hours before the first visit. When someone opens the site or reads the public data, the server reads the hours it lacks from the National Weather Service’s free public files on Amazon ([RTMA](https://registry.opendata.aws/noaa-rtma/) and [MRMS](https://registry.opendata.aws/noaa-mrms-pds/)), at most 48 hours of weather every ten minutes. The files need no key. A missing hour is tried again for three days. For temperature, clouds and wind, the server downloads only the few bytes for one point on the map. Each hour of rain is a file of about 0.3 to 0.6 MB. [`lib/grib.ts`](lib/grib.ts) reads the file format, and [`lib/weather.ts`](lib/weather.ts) sets the two points. The table is never cleared, so old visits keep their weather. The app works out the weather each time someone reads a report, so a corrected visit time also corrects the weather. If the weather service doesn’t answer or changes its files, System health shows **Weather readings unavailable**, and the app tries again later.
 
 ### Browser IDs
 

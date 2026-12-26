@@ -82,39 +82,36 @@ and a volunteer can send a report after leaving the park.
 
 ## Weather, sun and Mars
 
-These columns describe the moment halfway between \`start_time\` and
-\`end_time\`. A blank means there was no usable reading. A blank never means zero.
+The weather is for the hour nearest the middle of the visit, halfway between
+\`start_time\` and \`end_time\`. A blank means the weather was not available. A
+blank never means zero.
 
 - \`temperature_f\` is the temperature in degrees Fahrenheit.
-- \`cloud_cover\` is \`clear\`, \`mostly clear\`, \`partly cloudy\`,
-  \`mostly cloudy\`, \`overcast\`, or \`obscured\` when fog or smoke hid the
-  sky. Airport sensors don't see clouds above 12,000 feet.
-- \`wind_mph\` is the wind speed in miles per hour, and 0 means no wind.
-  \`wind_gust_mph\` is the speed of gusts, and is blank if there were none.
-- \`wind_from\` is the direction the wind came from, such as \`NW\`, or
-  \`variable\`. The column is blank when there was no wind.
+- \`cloud_cover_percent\` is how much of the sky clouds covered, from 0 to 100.
+- \`wind_mph\` is the wind speed and \`wind_gust_mph\` is the speed of gusts, in
+  miles per hour.
+- \`wind_from\` is the direction the wind came from, such as \`NW\`. The column
+  is blank when the wind speed is 0.
 - \`rain_12h_in\` and \`rain_24h_in\` are the inches of rain in the 12 and 24
-  hours before that moment. The gauge reports once an hour, so each period can
-  start and end up to 30 minutes early or late. Less than 0.01 inch counts as
-  0. If one hourly report is missing, the total is blank.
-- \`weather_observed_at\` is the time of the temperature, cloud and wind
-  reading (YYYY-MM-DD HH:MM). The site uses the reading closest to the
-  middle of the visit, and none from more than an hour away.
-- \`weather_station\` is the airport that measured temperature, clouds and wind.
-  \`KDVO\` is Gnoss Field in Novato, 18 miles from the park.
-- \`rain_station\` is the airport that measured the rain. \`KOAK\` is Oakland
-  airport, 20 miles from the park.
+  hours before \`weather_hour\`. Less than 0.01 inch counts as 0. If one hour is
+  missing, the total is blank.
+- \`weather_hour\` is the hour that the weather is for (YYYY-MM-DD HH:MM).
 - \`sunrise\` and \`sunset\` are the times at the park on the visit date
   (HH:MM). They are calculated for a flat horizon, without the hills.
-- \`mars_light_seconds\` is the distance from Earth to Mars in light seconds.
+- \`mars_light_seconds\` is the distance from Earth to Mars in light seconds,
+  at the middle of the visit.
   One light second is the distance light travels in a second, about 186,000
   miles. This column is just for fun.
 
-The weather at the park can differ from the weather at the airports. Rain
-varies most, because hills make some places much wetter than others.
+The weather is an official estimate, not a reading from a sensor at the park.
+Every hour the National Weather Service combines readings from weather
+stations, radar and satellites, and estimates the weather between them.
+Temperature, clouds and wind come from the
+[Real-Time Mesoscale Analysis (RTMA)](https://emc.ncep.noaa.gov/emc/pages/numerical_forecast_systems/rtma.php),
+for a point 0.4 miles from the park. Rain comes from the
+[Multi-Radar/Multi-Sensor System (MRMS)](https://www.nssl.noaa.gov/projects/mrms/),
+for a point 0.2 miles from the park.
 
-Weather readings come from the National Weather Service's
-[Aviation Weather Center](https://aviationweather.gov/data/metar/?ids=KDVO,KOAK).
 Sunrise, sunset and the distance to Mars are calculated with
 [Astronomy Engine](https://github.com/cosinekitty/astronomy).
 

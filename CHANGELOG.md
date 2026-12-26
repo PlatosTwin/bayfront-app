@@ -10,7 +10,7 @@ All dates and times are Pacific. Times are within about a minute of when the cha
 
 ### Changes to the data
 
-- **Every report shows the weather, sunrise, sunset and distance to Mars.** Past Days, Admin, the public API and both report downloads now give the temperature, clouds, wind, and rain in the last 12 and 24 hours, for the middle of each visit. Older reports have them too. The readings come from the nearest airports with working sensors: Gnoss Field in Novato, and Oakland for rain. In the CSV files, 13 new columns follow the old ones, starting with `temperature_f`. The counts don’t change. [How the weather is matched](README.md#weather-sun-and-mars).
+- **Every report shows the weather, sunrise, sunset and distance to Mars.** Past Days, Admin, the public API and both report downloads now give the temperature, clouds, wind, and rain in the last 12 and 24 hours, for the middle of each visit. Older reports have them too. The weather is the National Weather Service’s hourly estimate for points within half a mile of the park. In the CSV files, 11 new columns follow the old ones, starting with `temperature_f`. The counts don’t change. [How the weather is matched](README.md#weather-sun-and-mars).
 
 ## December 25, 2026
 

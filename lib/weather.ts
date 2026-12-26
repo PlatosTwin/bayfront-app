@@ -1,82 +1,115 @@
 import "server-only";
+import { gunzipSync } from "node:zlib";
 import type { Conditions } from "./conditions";
 import type { Query } from "./db";
+import { type Grid, picturePoint, plainPoint } from "./grib";
 import { reserve } from "./limits";
-import { parseMetar } from "./metar";
 import { writeDiagnostic } from "./monitor";
 import { parkClock, parkToday, visitMidpoint } from "./park";
 import { marsLightSeconds, sunTimes } from "./sky";
 
-// Hourly airport reports from the National Weather Service. Requests name only an airport and a
-// time range, so the service learns nothing about a visit or a visitor.
-// Guide: https://aviationweather.gov/data/api/
-const SOURCE = "https://aviationweather.gov/api/data/metar";
+// The National Weather Service estimates the weather everywhere for every hour, from weather
+// stations, radar and satellites. No official station in Mill Valley measures all of this.
+// Each map's point is the one nearest the park, and each map appears within about an hour.
 
-// Gnoss Field in Novato is the nearest airport to the park with current readings. Its rain gauge
-// is no use: it recorded about 1 mm in January 2026, when Oakland had 74 mm and Kentfield 180 mm.
-// Oakland is the nearest airport with a working gauge.
-const AIR = "KDVO", RAIN = "KOAK";
-// Oakland sends its hourly report at 53 minutes past. Each one gives the rain since the last.
-const RAIN_MINUTE = 53;
+// Temperature, clouds and wind: points 1.6 miles apart. The nearest is 0.4 miles away, at 37.8896, -122.5263.
+// Guide: https://emc.ncep.noaa.gov/emc/pages/numerical_forecast_systems/rtma.php
+const AIR = "https://noaa-rtma-pds.s3.amazonaws.com", AIR_POINT = 1_810_658;
+const AIR_GRID: Grid = { kind: "lambert", columns: 2345, rows: 1597, first: [19_228_976, 233_723_448] };
+// Rain: points 0.6 miles apart. The nearest is 0.2 miles away, at 37.895, -122.525.
+// Guide: https://www.nssl.noaa.gov/projects/mrms/
+const RAIN = "https://noaa-mrms-pds.s3.amazonaws.com/CONUS/MultiSensor_QPE_01H_Pass2_00.00", RAIN_POINT = 11_970_747;
+const RAIN_GRID: Grid = { kind: "latitude", columns: 7000, rows: 3500, first: [54_995_000, 230_005_000] };
 
-const HOUR = 3_600_000;
-const KEPT_HOURS = 29 * 24; // The service keeps 30 days.
-const CHUNK_HOURS = 96; // The service sends at most 400 reports at once. Gnoss Field sends 72 a day.
-const LATE_HOURS = 6; // Ask again for the latest hours, for reports that came late or were corrected.
+const FIELDS = { temperature: "TMP:2 m above ground", clouds: "TCDC:entire atmosphere",
+  windFrom: "WDIR:10 m above ground", wind: "WIND:10 m above ground", gust: "GUST:10 m above ground" };
+const HEADER_BYTES = 256;
 
-type Metar = { obsTime: number; metarType: string; rawOb: string };
+const HOURS_AT_ONCE = 48, BATCH = 6;
 
-async function collect(q: Query, station: string) {
-  const now = Date.now();
-  const [{ latest }] = await q("select max(observed_at) as latest from weather_observations where station = $1", [station]);
-  let from = Math.max(now - KEPT_HOURS * HOUR, latest ? (latest as Date).getTime() - LATE_HOURS * HOUR : 0);
-  // Oldest first, so a failure partway leaves no gap behind the latest reading.
-  while (from < now) {
-    const to = Math.min(now, from + CHUNK_HOURS * HOUR);
-    const params = new URLSearchParams({ ids: station, format: "json", hours: String(Math.ceil((to - from) / HOUR)),
-      date: new Date(to).toISOString().slice(0, 16).replace(/[-:]/g, "").replace("T", "_") });
-    const res = await fetch(`${SOURCE}?${params}`, {
-      cache: "no-store", headers: { "user-agent": "park-weather/1.0" }, signal: AbortSignal.timeout(10_000),
-    });
-    // 204 means no reports in this period.
-    if (res.status !== 204 && !res.ok) throw new Error("Weather unavailable");
-    const reports: Metar[] = res.status === 204 ? [] : await res.json();
-    // A correction has the same time as the report it replaces, and comes first.
-    const rows = [...new Map(reports.toReversed().map(report => [report.obsTime, report])).values()].map(report => {
-      const { temperatureC, cloudCover, windFrom, windKnots, gustKnots, rainInches } = parseMetar(report.rawOb);
-      return { observed_at: new Date(report.obsTime * 1000).toISOString(), hourly: report.metarType === "METAR",
-        temperature_c: temperatureC, cloud_cover: cloudCover, wind_from: windFrom, wind_knots: windKnots,
-        gust_knots: gustKnots, rain_in: rainInches, raw: report.rawOb };
-    });
-    await q(`insert into weather_observations
-        (station, observed_at, hourly, temperature_c, cloud_cover, wind_from, wind_knots, gust_knots, rain_in, raw)
-      select $1, r.* from json_to_recordset($2::text::json) as r(observed_at timestamptz, hourly boolean, temperature_c float8,
-        cloud_cover text, wind_from int, wind_knots int, gust_knots int, rain_in float8, raw text)
-      on conflict (station, observed_at) do update set hourly = excluded.hourly, temperature_c = excluded.temperature_c,
-        cloud_cover = excluded.cloud_cover, wind_from = excluded.wind_from, wind_knots = excluded.wind_knots,
-        gust_knots = excluded.gust_knots, rain_in = excluded.rain_in, raw = excluded.raw
-      where weather_observations.raw <> excluded.raw`, [station, JSON.stringify(rows)]);
-    from = to;
-  }
+// Requests name only an hour and a place on the map, so the service learns nothing about a visit or
+// a visitor. The site asks for every hour of the day, not only the hours with visits.
+async function download(url: string, first?: number, last?: number) {
+  const res = await fetch(url, {
+    cache: "no-store", signal: AbortSignal.timeout(15_000),
+    headers: { "user-agent": "park-weather/1.0", ...(first !== undefined && { range: `bytes=${first}-${last}` }) },
+  });
+  if (res.status === 404) return null; // Not published yet, or never.
+  if (res.status !== (first === undefined ? 200 : 206)) throw new Error("Weather unavailable");
+  return Buffer.from(await res.arrayBuffer());
+}
+
+async function airAt(day: string, hour: string) {
+  const url = `${AIR}/rtma2p5.${day}/rtma2p5.t${hour}z.2dvaranl_ndfd.grb2_wexp`;
+  const contents = (await download(`${url}.idx`))?.toString().split("\n");
+  if (!contents) return null;
+  // Each record is about 6 MB. Its header says where to find the park's few bytes.
+  const values = await Promise.all(Object.entries(FIELDS).map(async ([name, field]) => {
+    const line = contents.find(line => line.includes(`:${field}`));
+    if (!line) return [name, null];
+    const start = Number(line.split(":")[1]);
+    const header = await download(url, start, start + HEADER_BYTES - 1);
+    const place = header && plainPoint(header, AIR_GRID, AIR_POINT);
+    const bytes = place && await download(url, start + place.first, start + place.last);
+    return [name, bytes ? place.decode(bytes) : null];
+  }));
+  return Object.fromEntries(values) as Record<keyof typeof FIELDS, number | null>;
+}
+
+async function rainAt(day: string, hour: string) {
+  const file = await download(`${RAIN}/${day}/MRMS_MultiSensor_QPE_01H_Pass2_00.00_${day}-${hour}0000.grib2.gz`);
+  const millimeters = file && picturePoint(gunzipSync(file), RAIN_GRID, RAIN_POINT);
+  return millimeters === null || millimeters < 0 ? null : millimeters; // Below zero means no reading.
+}
+
+async function readHour(time: Date) {
+  const day = time.toISOString().slice(0, 10).replaceAll("-", ""), hour = time.toISOString().slice(11, 13);
+  const [air, rain] = await Promise.all([airAt(day, hour), rainAt(day, hour)]);
+  return { hour: time.toISOString(), temperature_c: air?.temperature != null ? air.temperature - 273.15 : null,
+    cloud_percent: air?.clouds ?? null, wind_from: air?.windFrom ?? null, wind_ms: air?.wind ?? null,
+    gust_ms: air?.gust ?? null, rain_mm: rain };
 }
 
 // Runs after a response, when someone opens the site or reads the public data. A long quiet spell
-// needs no schedule, because the next visitor brings back up to 29 days.
+// needs no schedule, because the weather service keeps every past hour.
 export async function refreshWeather(q: Query) {
   try {
     if (!await reserve(q, "weather", { max: 1, seconds: 600 })) return;
-    for (const station of [AIR, RAIN]) await collect(q, station);
+    // Covers 24 hours of rain before the first visit. A missing reading is tried again for three
+    // days. Newest first, because recent visits are read most.
+    const due = await q(`select hour from generate_series(
+        date_trunc('hour', (select min(visit_date) from entries)::timestamp at time zone 'America/Los_Angeles' - interval '24 hours'),
+        date_trunc('hour', now()), interval '1 hour') as hours(hour)
+      left join park_weather using (hour)
+      where fetched_at is null
+        or (fetched_at < hour + interval '3 days' and (temperature_c is null or rain_mm is null))
+      order by hour desc limit ${HOURS_AT_ONCE}`);
+    let failed = false;
+    for (let i = 0; i < due.length; i += BATCH) {
+      const results = await Promise.allSettled(due.slice(i, i + BATCH).map(row => readHour(row.hour as Date)));
+      const rows = results.flatMap(result => result.status === "fulfilled" ? [result.value] : []);
+      await q(`insert into park_weather (hour, temperature_c, cloud_percent, wind_from, wind_ms, gust_ms, rain_mm)
+        select * from json_to_recordset($1::text::json) as r(hour timestamptz, temperature_c float8, cloud_percent float8,
+          wind_from float8, wind_ms float8, gust_ms float8, rain_mm float8)
+        on conflict (hour) do update set fetched_at = now(),
+          temperature_c = coalesce(excluded.temperature_c, park_weather.temperature_c),
+          cloud_percent = coalesce(excluded.cloud_percent, park_weather.cloud_percent),
+          wind_from = coalesce(excluded.wind_from, park_weather.wind_from),
+          wind_ms = coalesce(excluded.wind_ms, park_weather.wind_ms),
+          gust_ms = coalesce(excluded.gust_ms, park_weather.gust_ms),
+          rain_mm = coalesce(excluded.rain_mm, park_weather.rain_mm)`, [JSON.stringify(rows)]);
+      failed ||= rows.length < results.length;
+      if (!rows.length) break; // No answer at all. A later refresh tries again.
+    }
+    if (failed) await writeDiagnostic("weather_error");
   } catch {
     await writeDiagnostic("weather_error");
   }
 }
 
-const mph = (knots: unknown) => knots === null ? null : Math.round(Number(knots) * 1.150779);
+const rounded = (value: unknown, scale = 1) => value === null ? null : Math.round(Number(value) * scale);
+const mph = (metersPerSecond: unknown) => rounded(metersPerSecond, 2.236936);
 const compass = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"];
-function windFrom(degrees: unknown, knots: unknown) {
-  if (!knots) return null; // Calm, or no reading.
-  return degrees === null ? "variable" : compass[Math.round(Number(degrees) / 22.5) % 16];
-}
 
 type Visit = { date: string; start: string; end: string };
 export const visitOf = (row: Record<string, unknown>): Visit =>
@@ -86,39 +119,33 @@ export const visitOf = (row: Record<string, unknown>): Visit =>
 // the report, so an organizer's correction to the times also corrects the weather.
 export async function conditionsFor(q: Query, visits: Visit[]): Promise<Conditions[]> {
   const middles = visits.map(visit => visitMidpoint(visit.date, visit.start, visit.end));
+  // The hour nearest the middle of the visit. One missing hour leaves a rain total blank.
   const rows = visits.length ? await q(
     `select air.*, rain.*
      from unnest($1::text[]) with ordinality as visit(middle, n)
+     left join lateral (select date_trunc('hour', middle::timestamptz + interval '30 minutes') as nearest) as time on true
+     left join park_weather as air on air.hour = nearest
+       and coalesce(temperature_c, cloud_percent, wind_ms, air.rain_mm) is not null
      left join lateral (
-       select observed_at, temperature_c, cloud_cover, wind_from, wind_knots, gust_knots from weather_observations
-       where station = '${AIR}' and observed_at between middle::timestamptz - interval '1 hour' and middle::timestamptz + interval '1 hour'
-       order by abs(extract(epoch from observed_at - middle::timestamptz)), observed_at limit 1
-     ) as air on true
-     -- The hourly report nearest the middle of the visit ends both periods. One missing hour leaves a total blank.
-     left join lateral (select date_trunc('hour', middle::timestamptz - interval '${RAIN_MINUTE - 30} minutes') as hour) as last on true
-     left join lateral (
-       select case when count(rain_in) filter (where hour > last.hour - interval '12 hours') = 12
-           then round((sum(rain_in) filter (where hour > last.hour - interval '12 hours'))::numeric, 2)::float8 end as rain_12h,
-         case when count(rain_in) = 24 then round(sum(rain_in)::numeric, 2)::float8 end as rain_24h
-       from (select distinct on (date_trunc('hour', observed_at)) date_trunc('hour', observed_at) as hour, rain_in
-         from weather_observations where station = '${RAIN}' and hourly
-           and observed_at >= last.hour - interval '23 hours' and observed_at < last.hour + interval '1 hour'
-         order by date_trunc('hour', observed_at), observed_at desc) as hours
+       select case when count(rain_mm) filter (where hour > nearest - interval '12 hours') = 12
+           then round((sum(rain_mm) filter (where hour > nearest - interval '12 hours') / 25.4)::numeric, 2)::float8 end as rain_12h,
+         case when count(rain_mm) = 24 then round((sum(rain_mm) / 25.4)::numeric, 2)::float8 end as rain_24h
+       from park_weather where hour > nearest - interval '24 hours' and hour <= nearest
      ) as rain on true
      order by n`, [middles.map(middle => middle?.toISOString() ?? null)]) : [];
 
   const suns = new Map([...new Set(visits.map(visit => visit.date))].map(date => [date, sunTimes(date)]));
   return visits.map(({ date }, i) => {
     const row = rows[i], middle = middles[i];
-    const observed = row.observed_at as Date | null;
+    const wind = mph(row.wind_ms), hour = row.hour as Date | null;
     return {
       weather: {
         temperatureF: row.temperature_c === null ? null : Math.round(Number(row.temperature_c) * 1.8 + 32),
-        cloudCover: row.cloud_cover as string | null,
-        windMph: mph(row.wind_knots), windGustMph: mph(row.gust_knots), windFrom: windFrom(row.wind_from, row.wind_knots),
+        cloudCoverPercent: rounded(row.cloud_percent), windMph: wind, windGustMph: mph(row.gust_ms),
+        // No direction for still air.
+        windFrom: wind && row.wind_from !== null ? compass[Math.round(Number(row.wind_from) / 22.5) % 16] : null,
         rain12hIn: row.rain_12h as number | null, rain24hIn: row.rain_24h as number | null,
-        observedAt: observed && `${parkToday(observed)} ${parkClock.format(observed)}`,
-        station: observed && AIR, rainStation: row.rain_12h === null && row.rain_24h === null ? null : RAIN,
+        hour: hour && `${parkToday(hour)} ${parkClock.format(hour)}`,
       },
       ...suns.get(date)!,
       marsLightSeconds: middle && marsLightSeconds(middle),

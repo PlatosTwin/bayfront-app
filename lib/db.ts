@@ -188,19 +188,16 @@ const SCHEMA = [
   )`,
   `alter table entries add column if not exists excluded boolean not null default false,
       add column if not exists count_approved boolean not null default false`,
-  // Airport weather reports, matched to visits by time when a report is read. Nothing about visitors.
-  `create table if not exists weather_observations (
-    station text not null,
-    observed_at timestamptz not null,
-    hourly boolean not null,
+  // The weather at the park for each hour, matched to visits by time when a report is read. Nothing about visitors.
+  `create table if not exists park_weather (
+    hour timestamptz primary key,
     temperature_c double precision,
-    cloud_cover text,
-    wind_from integer,
-    wind_knots integer,
-    gust_knots integer,
-    rain_in double precision,
-    raw text not null,
-    primary key (station, observed_at)
+    cloud_percent double precision,
+    wind_from double precision,
+    wind_ms double precision,
+    gust_ms double precision,
+    rain_mm double precision,
+    fetched_at timestamptz not null default now()
   )`,
   `create table if not exists entry_photos (
     entry_id bigint not null references entries(id) on delete cascade,

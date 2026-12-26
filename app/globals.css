@@ -1466,13 +1466,16 @@ summary::-webkit-details-marker { display: none; }
 .conditions .icon-hint { display: inline-block; margin-left: 7px; vertical-align: middle; }
 /* The planet is always on the last line. Keep its tip off the counts. */
 .conditions [role="tooltip"] { bottom: 1.8em; }
-.conditions .planet svg { margin-block: -3px; color: #a4482c; }
+/* Just for fun, so paler than the text around it. */
+.conditions .planet { color: var(--control-edge); }
+.conditions .planet:focus-visible { color: var(--green); }
 .weather-sources { margin: var(--gap) calc(var(--pad) + 1px) 0; text-wrap: wrap; }
 .weather-sources svg { flex: none; }
 .weather-sources a { color: var(--green); }
 @media (hover: hover) {
   .metrics button[aria-pressed="false"]:hover, .feedback-types label:hover { color: var(--deep); }
   .chart-caption button:hover { text-decoration: underline; text-underline-offset: 3px; }
+  .conditions .planet:hover { color: var(--green); }
   .day-head:hover { color: var(--green); background: color-mix(in srgb, var(--tint), var(--green) 12%); }
   /* The highlight is wider than the dividers. Round it and hide the dividers it touches. */
   .entries li:hover::before {

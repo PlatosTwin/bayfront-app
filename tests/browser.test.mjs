@@ -21,15 +21,15 @@ const yesterday = {
 };
 const phone = { width: 390, height: 664 };
 const conditions = {
-  weather: { temperatureF: 61, cloudCover: "mostly clear", windMph: 12, windGustMph: 21, windFrom: "WNW", rain12hIn: 0, rain24hIn: 0.05,
-    observedAt: "2026-06-14 16:15", station: "KDVO", rainStation: "KOAK" },
+  weather: { temperatureF: 61, cloudCoverPercent: 30, windMph: 12, windGustMph: 21, windFrom: "WNW", rain12hIn: 0, rain24hIn: 0.05,
+    hour: "2026-06-14 16:00" },
   sunrise: "05:47", sunset: "20:34", marsLightSeconds: 1034,
 };
 let app, server, dir, origin, browser;
 // The server collects weather after a page opens. No test reaches the real service.
 const realFetch = globalThis.fetch;
 globalThis.fetch = async (url, options) =>
-  String(url).startsWith("https://aviationweather.gov/") ? Response.json([]) : realFetch(url, options);
+  /^https:\/\/noaa-/.test(url) ? new Response(null, { status: 404 }) : realFetch(url, options);
 
 before(async () => {
   dir = await mkdtemp(join(tmpdir(), "bayfront-browser-test-"));
@@ -959,7 +959,7 @@ describe("the app in a browser", { concurrency: 4 }, () => {
       await tip.waitFor();
       await page.mouse.move(0, 0);
       await tip.waitFor({ state: "hidden" });
-      assert.equal(await page.getByRole("link", { name: "National Weather Service airport reports" }).count(), 1);
+      assert.equal(await page.getByRole("link", { name: /^(temperature, clouds and wind|rain) \(opens/ }).count(), 2);
     }
   });
 
