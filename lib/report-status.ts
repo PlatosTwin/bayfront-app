@@ -1,6 +1,7 @@
 import "server-only";
 import { COUNT_IS_HELD, ENTRY_IS_FINAL, type Query } from "./db";
 import { bad, editNote, type Result } from "./report-edit";
+import { stripVisit } from "./traffic";
 import { isRecordId } from "./validate";
 
 // Each change updates the report and its audit record in one statement. It returns
@@ -23,7 +24,8 @@ const CHANGES: Record<string, string> = {
       returning entry_id
     ), saved as (select entry_id as id, count(*)::int as photos from hidden group by entry_id)
     ${record} jsonb_build_object('public_photos', jsonb_build_array(photos, 0)) from saved`,
-  // Clears what could identify the visitor, here and in earlier edits. A new revision stops
+  // Clears what could identify the visitor, here, in earlier edits and in the activity behind it. Every
+  // part of the statement reads the report as it was, so the link is still there to follow. A new revision stops
   // an open editor from saving the old details again.
   erase_contact: `with saved as (
       update entries set name = null, email = null, phone = null, lat = null, lng = null, accuracy_m = null,
@@ -32,7 +34,7 @@ const CHANGES: Record<string, string> = {
     ), history as (
       update entry_edits set changes = changes - array['name', 'email', 'phone', 'notes'] || '{"erased": true}'::jsonb
       where entry_id in (select id from saved) and changes ?| array['name', 'email', 'phone', 'notes']
-    ) ${record} '{"contact_erased": true}'::jsonb from saved returning entry_id`,
+    ), ${stripVisit("select site_visit_id from entries where id in (select id from saved)")} ${record} '{"contact_erased": true}'::jsonb from saved returning entry_id`,
 };
 
 export async function changeReportStatus(q: Query, body: Record<string, unknown>): Promise<Result> {

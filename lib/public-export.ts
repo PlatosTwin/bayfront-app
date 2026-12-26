@@ -51,9 +51,12 @@ Organizers can exclude a false report. Excluded reports do not appear here.
 
 ## Location and privacy
 
-\`has_location\` is true when the volunteer attached a location.
+\`has_location\` is true when the volunteer attached a location. Reports sent
+before December 23, 2026 at 11:30 AM never show one, because the form then
+said that only organizers could see it.
 \`within_park\` compares that point with [Marin County's map of Bayfront Park](https://gis.marinpublic.com/arcgis/rest/services/MarinMap2/Open_Data_Download/MapServer/38),
-including the dog park. Files downloaded before December 26, 2026 left out the dog park.
+including the dog park. Files downloaded before
+December 25, 2026 at 3:41 PM Pacific time left out the dog park.
 
 - \`true\` means the point is inside the park or on its boundary.
 - \`false\` means the point is outside the park.

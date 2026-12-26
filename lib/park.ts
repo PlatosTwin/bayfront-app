@@ -1,5 +1,6 @@
 // Settings for the park and for the quality flags.
-// PARK_LAT / PARK_LNG are approximate: check them on a map before launch.
+// PARK_LAT / PARK_LNG set the point that distance_m is measured from. The default is about 150 m
+// outside the park. The inside-park check uses the boundary in lib/bayfront-park.json instead.
 
 export const PARK = {
   name: "Bayfront Park",

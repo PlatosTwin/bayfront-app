@@ -30,6 +30,10 @@ export const COUNT_IS_HELD = `(not count_approved and greatest(people, dogs) > $
 export const WITHIN_PARK = `(${PARK_AREAS.map(area =>
   `'(${area.map(([x, y]) => `(${x},${y})`).join(",")})'::polygon @> point(entries.lng, entries.lat)`).join(" or ")})`;
 
+// Until this moment, the form said "Only organizers can see it" about a location. For those reports,
+// public pages and downloads say nothing about one. Organizers still see it.
+export const LOCATION_IS_PUBLIC = "entries.created_at >= '2026-12-23 11:30:00-08'";
+
 // True when one report has no dogs, but another real report from the same time counted many.
 // Both arguments are table names. A count awaiting approval is no basis for doubting another.
 export const missedDogs = (report: string, other: string) => `(${report}.dogs = 0 and ${other}.dogs >= ${LIMITS.missedDogs}

@@ -1566,6 +1566,8 @@ test("public CSV exports individual reports across all dates and keeps the Pacif
              ('2018-09-01','11:00','11:30',3,0,0,null,null,37.8970442,-122.5253611),
              ('2018-09-01','15:30','16:00',500,2,2,null,'##314##',null,null)
       returning id`);
+  // The database shares the mocked clock. Reports this old would hide their location.
+  await q("update entries set created_at = '2026-12-24' where visit_date in ('2020-01-02', '2018-09-01')");
   await q(`insert into entry_photos (entry_id, position, jpeg, public_id)
            values ($1, 1, 'test', $2), ($1, 2, 'test', null)`, [row.id, randomUUID()]);
   const login = await fetch(origin + "/api/admin", {
@@ -2122,6 +2124,64 @@ eveningTest("Vercel can serve repeat photo views, and other addresses never reac
   assert.equal(paused.headers.get("vercel-cdn-cache-control"), null);
   assert.equal((await fetch(origin + "/api/days")).status, 200);
   await q("delete from limit_usage where key = 'photo-reads'");
+});
+
+test("a location sent when only organizers could see it stays out of public results", async t => {
+  const q = await globalThis.__bayfrontDb;
+  const cutoff = Date.parse("2026-12-23T11:30:00-08:00");
+  const ids = [];
+  for (const [time, created] of [["06:01", cutoff - 1000], ["06:02", cutoff]])
+    ids.push((await q(`insert into entries (visit_date, start_time, end_time, people, people_with_dogs, dogs, lat, lng, created_at)
+      values ($1::date - 4, $2, '06:30', 3, 0, 0, 37.895, -122.5253, $3) returning id::text`, [date, time, new Date(created)]))[0].id);
+  t.after(() => q("delete from entries where id = any($1::bigint[])", [ids]));
+  const entries = (await history()).days.flatMap(day => day.entries);
+  assert.deepEqual(["06:01", "06:02"].map(time => entries.find(entry => entry.start === time).hasLocation), [false, true]);
+  const [head, ...lines] = (await (await fetch(origin + "/api/days?format=csv")).text()).trim().split("\r\n").map(line => line.split(","));
+  assert.deepEqual(["06:01", "06:02"].map(time => {
+    const line = lines.find(cells => cells[head.indexOf("start_time")] === time);
+    return [line[head.indexOf("has_location")], line[head.indexOf("within_park")]];
+  }), [["false", ""], ["true", "true"]]);
+  const { get } = await organizer("192.0.2.153");
+  for (const id of ids) assert.equal((await get("view=reports&id=" + id)).rows[0].within_park, true);
+});
+
+test("erasing a report or message also clears the times and device of its activity, but not the totals", async t => {
+  const q = await globalThis.__bayfrontDb;
+  const [first, second, other] = [randomUUID(), randomUUID(), randomUUID()];
+  for (const id of [first, second, other]) {
+    await q(`insert into site_visits (id, opened_on, qr, started, reports, test, device, os, opened_at, started_at, saved_at, last_event_at,
+        os_version, device_vendor, device_model, browser, browser_version, user_agent, country, region, city, details)
+      values ($1, $2, true, true, 1, false, 'phone', 'iOS', now(), now(), now(), now(), '18', 'Apple', 'iPhone', 'Safari', '18', 'agent', 'US', 'CA', 'Mill Valley', '{"screen":"1x1"}')`, [id, date]);
+    await q("insert into visit_actions (visit_id, action, happened_at) values ($1, 'past_open', now())", [id]);
+  }
+  const [{ id: report }] = await q(`insert into entries (visit_date, start_time, end_time, people, people_with_dogs, dogs, site_visit_id)
+    values ($1::date - 4, '06:05', '06:30', 3, 0, 0, $2) returning id::text`, [date, first]);
+  const [{ id: message }] = await q(`insert into feedback (category, message, email, site_visit_id)
+    values ('Idea', 'Hello', 'dana@example.org', $1) returning id::text`, [second]);
+  t.after(async () => {
+    await q("delete from entries where id = $1", [report]);
+    await q("delete from feedback where id = $1", [message]);
+    await q("delete from site_visits where id = any($1::uuid[])", [[first, second, other]]);
+  });
+  const session = async id => (await q(`select site_visits.*, opened_on::text as opened_on, action,
+      to_char(happened_at at time zone 'America/Los_Angeles', 'YYYY-MM-DD HH24:MI:SS') as happened
+    from site_visits join visit_actions on visit_id = site_visits.id where site_visits.id = $1`, [id]))[0];
+  const untouched = await session(other);
+  const { change, cookie } = await organizer("192.0.2.154");
+  // A refused request changes nothing.
+  assert.equal((await change(report, "erase_contact", { revision: 7 })).status, 409);
+  assert.equal((await session(first)).device_model, "iPhone");
+  assert.equal((await change(report, "erase_contact", { revision: 0 })).status, 200);
+  assert.equal((await fetch(origin + "/api/admin", {
+    method: "PATCH", headers: { cookie, origin, "content-type": "application/json" },
+    body: JSON.stringify({ action: "erase_feedback", id: message, email: true, message: false, editor: "Sam", reason: "Sender asked" }),
+  })).status, 200);
+  for (const id of [first, second]) {
+    const kept = Object.fromEntries(Object.entries(await session(id)).filter(([, value]) => value !== null));
+    assert.deepEqual(kept, { id, opened_on: date, qr: true, started: true, reports: 1, test: false, device: "phone", os: "iOS",
+      action: "past_open", happened: date + " 00:00:00" });
+  }
+  assert.deepEqual(await session(other), untouched);
 });
 
 eveningTest("erasing contact details clears old copies and stops an open editor from restoring them", async () => {

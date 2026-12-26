@@ -101,11 +101,12 @@ Each row has the visit date and times, the length in minutes, the three counts, 
 
 **Only organizers can see your notes, contact details, exact location and feedback.**
 
-**If you share your location, it is saved with your report.** The site keeps the map coordinates, how accurate your device says they are, and the distance to a point in the park.
+**If you share your location, it is saved with your report.** The site keeps the map coordinates, how accurate your device says they are, and the distance to a fixed point beside the park, about 150 meters outside its boundary.
 
 - **Organizers** can get the exact coordinates in their private download.
 - **Everyone** can see that you shared a location, but not the coordinates. Past Days shows a pin on the report. The number beside the pin in the day’s heading is how many reports have a location.
 - **Everyone** can also see whether that location was inside the park, in the `within_park` column of the public CSV. It is `true` inside the park or on its boundary, `false` outside, and blank if you didn’t share a location.
+- **Reports sent before December 23, 2026 at 11:30 AM Pacific** never show a location to the public: no pin, `has_location=false` and a blank `within_park`. The form said then that only organizers could see it. Organizers still can.
 
 **Your browser remembers some details for next time.** They stay on your device:
 
@@ -207,6 +208,8 @@ Open a report to use these actions. Each one asks for your name and a reason, an
 | Make photos private | Hides every photo on the report from the public. Organizers keep them. This can’t be undone. |
 | Erase contact details | Permanently removes the name, email, phone, location, scrambled IP address, browser ID, browser details and the link to the visitor’s site activity. It also removes old names, contact details and notes from **Edit history**. The counts, photos and current notes stay. If the notes name someone, edit them first. This also works on test reports, and on reports with no contact details but a link to a device. |
 
+**The site activity behind the report** loses its exact times, device model, browser and place, so its times can’t lead back to the report. Its day, device type, operating system and actions stay for the totals in Activity. Other reports sent in the same session keep their own details.
+
 **What erasing doesn’t reach:** feedback messages, alert emails already sent, copies you downloaded and database backups. If the visitor asked through Feedback, [erase their details from that message](#erase-details-from-a-message) too. **Edit history** still shows that an erasure happened, along with your name and reason, so keep personal details out of the reason.
 
 **Photo links can work a little longer.** After you exclude a report or make its photos private, someone who saved a photo’s direct link may still be able to open it for about an hour. Vercel, which hosts the site, keeps a temporary copy.
@@ -217,7 +220,7 @@ To list excluded reports or large counts waiting for approval, use the flag filt
 
 Open a message in Feedback and choose **Erase details**. Tick **Email address**, **Message** or both, then enter your name and a reason. This can’t be undone.
 
-- **Always removed:** the scrambled IP address and the link to the sender’s site activity, whatever you tick. If the message still has either, you can untick both boxes to remove only those.
+- **Always removed:** the scrambled IP address and the link to the sender’s site activity, whatever you tick. That activity also loses its exact times and device details, as it does for [a report](#control-what-the-public-sees). If the message still has either, you can untick both boxes to remove only those.
 - **What stays:** the date, category, status and any report the message was about. An erased message reads **Message erased** in Admin and is blank in the CSV.
 - **Edit history** shows what was erased, when, by whom and why. It never holds the erased text, so keep personal details out of the reason.
 - **What erasing doesn’t reach:** the alert email, which contains the message but not the email address. Delete it from the inbox too. Resend may also keep a copy. Copies you downloaded and database backups don’t change either.
@@ -348,7 +351,7 @@ These are environment variables. On Vercel, add them to the project’s environm
 | `RESEND_API_KEY` | **Yes** | Optional. The key for [Resend](https://resend.com), which sends the [email alerts](lib/alerts.ts). Alerts also need `ALERT_EMAIL`. Set both for Production only. |
 | `ALERT_EMAIL` | Private, but not a key | Optional. The organizer address that gets the alerts. |
 | `ALERT_FROM` | Private, but not a key | Optional. The address alerts come from. Its domain must be verified in Resend. Without this setting, alerts can only reach the address on the Resend account. |
-| `PARK_LAT`, `PARK_LNG` | No | Optional. Replace the [point in the park](lib/park.ts) used to measure `distance_m` in the private CSV. |
+| `PARK_LAT`, `PARK_LNG` | No | Optional. Replace the [fixed point](lib/park.ts) used to measure `distance_m` in the private CSV. |
 
 <details>
 <summary>Organizer access, exports, and data review</summary>

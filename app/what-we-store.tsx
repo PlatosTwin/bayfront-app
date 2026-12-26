@@ -35,7 +35,8 @@ export function WhatWeStore() {
         <p>This tab also keeps an unfinished visit and its notes, your place on the page, and a random ID that groups your activity.
           Closing the tab usually clears them.</p>
         <h3>Erase your details</h3>
-        <p>Send <b>Feedback</b> with the date and time of your visit. An organizer can remove your contact details, location, browser ID and the link to your device from that report.</p>
+        <p>Send <b>Feedback</b> with the date and time of your visit. An organizer can remove your contact details, location, browser ID and the link to your device from that report.
+          They can also erase the email address and text of a feedback message you sent, but not the copy we emailed.</p>
         <a href="https://github.com/PlatosTwin/bayfront-app#privacy-and-sharing" target="_blank" rel="noopener noreferrer">
           Read the full details<span className="sr-only"> on GitHub (opens in a new tab)</span></a>
       </div>

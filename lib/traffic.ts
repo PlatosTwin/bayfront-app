@@ -4,7 +4,7 @@ import { ACTION_BATCH, isAction, type Action, type ActionRow } from "./actions";
 import type { Query } from "./db";
 import { ACTIVITY_DAYS } from "./limits";
 import { platform } from "./monitor";
-import { addDays, parkToday } from "./park";
+import { addDays, PARK, parkToday } from "./park";
 import { isUuid } from "./validate";
 
 type Visit = { id: string; qr: boolean };
@@ -105,6 +105,19 @@ export async function recordVisit(
     clean(agent, 500), place(request, "country"), place(request, "country-region"), place(request, "city"),
     details && JSON.stringify(details)]);
 }
+
+// For erasing. Clearing the link on a report or message isn't enough, because its time would still
+// match one session. This also clears the session's times and device, and leaves only what the daily
+// totals count. The argument is SQL that selects one session ID or null. Add the result to a WITH list.
+export const stripVisit = (id: string) => `stripped as (
+    update site_visits set opened_at = null, started_at = null, saved_at = null, last_event_at = null,
+      os_version = null, device_vendor = null, device_model = null, browser = null, browser_version = null,
+      user_agent = null, country = null, region = null, city = null, details = null
+    where id = (${id}) returning id, opened_on
+  ), untimed as (
+    update visit_actions set happened_at = opened_on::timestamp at time zone '${PARK.timeZone}'
+    from stripped where visit_id = stripped.id
+  )`;
 
 type Tap = { action: Action; ago: number };
 

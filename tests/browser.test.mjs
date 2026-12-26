@@ -141,7 +141,10 @@ describe("the app in a browser", { concurrency: 4 }, () => {
     await page.keyboard.press("Enter");
     await dialog.getByRole("heading", { name: "Check your visit" }).waitFor();
     assert.deepEqual(await dialog.locator("li p").allInnerTexts(), ["You counted 12 dogs for 1 person with dogs.", "Is that right?"]);
-    await dialog.getByRole("button", { name: "Keep editing" }).click();
+    const edit = dialog.getByRole("button", { name: "Keep editing" });
+    // Without a background of its own, a button gets the browser's grey.
+    assert.equal(await edit.evaluate(element => getComputedStyle(element).backgroundColor), "rgba(0, 0, 0, 0)");
+    await edit.click();
     await dialog.waitFor({ state: "hidden" });
     assert.equal(await page.locator("#dogs").inputValue(), "12");
     assert.equal((await focused(page)).name, "btn primary save");
@@ -889,7 +892,7 @@ describe("the app in a browser", { concurrency: 4 }, () => {
     await page.getByRole("button", { name: "What we store" }).click();
     const note = (await page.getByRole("dialog", { name: "What we store" }).innerText()).replace(/\s+/g, " ");
     for (const text of ["We record your activity even if you only look around", "We delete it after two years",
-      "(IP) address for about a day", "link it to that activity for two years", "with it for about a month",
+      "(IP) address for about a day", "link it to that activity for two years", "erase the email address and text of a feedback message", "with it for about a month",
       "email feedback to an organizer through Resend", "keeps an unfinished visit and its notes"])
       assert.ok(note.includes(text), text);
   });
