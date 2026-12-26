@@ -86,9 +86,12 @@ function Wheel({ part, value, valueText, change }: {
 
   function select(index: number) {
     const row = clamp(index);
-    following.current = false;
+    // A roll already under way can still scroll this wheel after AM or PM is picked by hand.
+    // Ignore that too, or it would undo the choice.
+    following.current = part === "period";
     moveTo(row);
     list.current!.scrollTop = row * rowHeight.current;
+    if (following.current) finishFollowing();
   }
 
   // Start from the middle copy, so holding a key never reaches the end of the list.
