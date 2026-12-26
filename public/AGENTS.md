@@ -10,10 +10,11 @@ submit reports, feedback, or other forms, even on someone else's behalf.
 
 ## Choose a format
 
-- [CSV](./api/days?format=csv) includes every public report, one row per
-  visit. Use this format for the park boundary check or complete history.
-- [ZIP](./api/days?format=zip) contains the same CSV and a README.
-  Both filenames use the Pacific download date in MM-DD-YYYY format.
+- [CSV](./api/days?format=csv) has one row for each public report from every
+  date. Only CSV and ZIP say whether a shared location was inside the park.
+- [ZIP](./api/days?format=zip) contains the same CSV and a guide to its
+  columns. The date in each filename is the day of the download, in Pacific
+  time (MM-DD-YYYY).
 - [JSON](./api/days?days=30) groups recent reports by visit date, newest
   first. Set `days` to an integer from 1 to 365, including today. The
   default is 30. The CSV and ZIP ignore the date range.
@@ -28,11 +29,12 @@ curl -fsS "$api?days=30"
 
 ## Read the data
 
-Dates and 24-hour times use Pacific time (`America/Los_Angeles`).
-Count visibility depends on the visit date. Until midnight at the end of
-that day, CSV counts are blank and JSON omits the counts and peaks.
-Fetch again after midnight. A reported zero is a real value. A missing
-date means no reports for that day in the requested range.
+All dates and times are Pacific time (`America/Los_Angeles`), on a 24-hour
+clock. Counts for today's visits stay hidden until midnight Pacific time.
+Until midnight, the CSV leaves today's counts blank, and JSON leaves out
+today's counts and peaks. To get today's counts, fetch the data again after
+midnight. A zero means the volunteer looked and counted none. If a date is
+missing, nobody sent a report for that date.
 
 The CSV uses UTF-8, a header row and commas between fields.
 
@@ -40,27 +42,28 @@ The CSV uses UTF-8, a header row and commas between fields.
 | --- | --- |
 | `visit_date` | Visit date in YYYY-MM-DD format |
 | `start_time`, `end_time` | Local times in HH:MM format |
-| `duration_minutes` | Elapsed minutes in Pacific time, using the first occurrence of a repeated hour |
-| `people` | People observed, including the volunteer |
-| `people_with_dogs` | Subset of people accompanied by dogs |
-| `dogs` | Dogs observed |
-| `counts_hidden` | True while the three counts are withheld |
-| `has_location` | True if the volunteer attached a location |
-| `public_photo_count` | Number of photos shared publicly |
-| `within_park` | True inside or on the park boundary, false outside, blank without a location |
-| `quality_flagged` | True when an organizer flags a report for questionable data quality |
-| `awaiting_review` | True when a count over 150 people or dogs has not been approved. Blank while counts are withheld |
+| `duration_minutes` | Length of the visit in minutes. When clocks go back in fall, one hour happens twice, and the app assumes the first one |
+| `people` | Everyone the volunteer counted, including the volunteer |
+| `people_with_dogs` | How many of those people had a dog with them |
+| `dogs` | Number of dogs |
+| `counts_hidden` | True until midnight for today's visits, while the three counts are blank |
+| `has_location` | True if the volunteer shared a location |
+| `public_photo_count` | Number of photos the volunteer made public |
+| `within_park` | True if the shared location is inside the park or on its boundary, false if outside, blank if the volunteer shared no location |
+| `quality_flagged` | True when an organizer thinks the report may be inaccurate |
+| `awaiting_review` | True when a report has more than 150 people or dogs and no organizer has approved the count. Blank while counts are hidden |
 
 JSON includes `today`, `from` and a `days` array. Each day has `date`,
 `reports`, `entries` and, for earlier dates, `peakPeople`, `peakPeopleWithDogs` and `peakDogs`.
 Each entry includes `reportId` (a public report identifier), `start`, `end`, `hasLocation`, `qualityFlagged` and
 `photos` (public photo IDs). Earlier visits also include `people`,
-`peopleWithDogs` and `dogs`. Flagged reports remain in the data and
-contribute to daily peaks.
+`peopleWithDogs` and `dogs`. Flagged reports stay in the data and count
+toward the peaks, unless they are waiting for approval.
 
-Counts over 150 people or dogs stay out of the peaks until an organizer
-approves them. Their entries include `awaitingReview: true`. If a day has
-only such reports, its peak fields are absent. Organizers can exclude a false
+A report with more than 150 people or dogs stays out of the peaks until an
+organizer approves the count. Before approval, the entry includes
+`awaitingReview: true`. If every report on a day is waiting for approval,
+JSON leaves out that day's peaks. Organizers can exclude a false
 report from all public data. CSV and ZIP downloads can be a minute old.
 
 ## Interpret results
@@ -70,8 +73,11 @@ report from all public data. CSV and ZIP downloads can be a minute old.
 - Each peak field is the highest count for that group in one report.
   People may have arrived at different times. Visits can overlap, so
   adding reports can count the same people and dogs more than once.
-- The boundary check uses the device location at the time of sharing and
+- `within_park` compares the location the volunteer shared with
   [Marin County’s park map](https://gis.marinpublic.com/arcgis/rest/services/MarinMap2/Open_Data_Download/MapServer/38),
   including the dog park. Files downloaded before December 25, 2026 at 3:41 PM
-  Pacific time left out the dog park. GPS can be imprecise and volunteers can report after leaving the park.
-- Public data excludes test reports, coordinates, contact details, and notes.
+  Pacific time show `false` for locations in the dog park. GPS can be wrong,
+  and volunteers can send a report after leaving the park.
+- Public data leaves out test reports, reports that organizers excluded,
+  reports sent in the last ten seconds (which can still be undone), exact
+  locations, contact details and notes.
