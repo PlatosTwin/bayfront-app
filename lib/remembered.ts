@@ -1,4 +1,5 @@
 import { forgetBrowserId, hasBrowserId } from "./browser-id.ts";
+import { clearUndoDeadline } from "./browser-visit.ts";
 import { LIMITS } from "./park.ts";
 
 // Contact details and the location choice from the last visit. They stay in this
@@ -37,5 +38,6 @@ export function remember(change: Partial<Remembered>) {
 
 export function forget() {
   forgetBrowserId();
+  clearUndoDeadline();
   try { localStorage.removeItem(key); } catch { /* Storage disabled. */ }
 }

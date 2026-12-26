@@ -112,7 +112,7 @@ Each row has the visit date and times, the length in minutes, the three counts, 
 - your name, email and phone number, after you save a visit;
 - whether you share your location. It remembers that you turned sharing on or off, not where you were, even if you don’t save the visit.
 
-If you shared your location last time, the form says so and gets your current location when you save. Opening the page or filling in the form never asks for your location. If your location doesn’t arrive within 15 seconds, the count saves without it and tells you so. To clear these details and the browser ID below, tap **Forget** under **Contact & location**.
+If you shared your location last time, the form says so and gets your current location when you save. Opening the page or filling in the form never asks for your location. If your location doesn’t arrive within 15 seconds, the count saves without it and tells you so. To clear these details and the browser ID below, tap **Forget** under **Contact & location**. The browser also keeps the time of a save until the ten seconds for **Undo** end, so other open tabs know when to refresh.
 
 **Each saved report gets a random browser ID, kept for two years.** It helps organizers spot repeat reports over many months. A browser gets its ID the first time it saves a report, not from looking at the site. The ID stands for a browser profile, not a person or device. It still links every report saved from that profile, so a name on one can point to the others. See [how long it lasts and what it can’t show](#browser-ids).
 
@@ -415,7 +415,7 @@ The app adds [review flags](lib/park.ts) to reports that organizers may want to 
 
 Before a visit is saved, the form asks visitors to confirm more than six dogs for each person with dogs. A confirmed count still gets the flag. The form never compares a visit with other reports, because that would reveal a hidden count.
 
-**IP addresses and device details.** Reports and feedback store a scrambled form of the sender’s IP address (a salted hash), not the address itself. The app clears it after 30 days. Reports also store the browser’s user-agent string, and both reports and feedback store a link to the visitor’s [site activity](#site-activity). The app clears these after 730 days. It clears old details whenever someone saves a visit or opens the site in a new tab. The reports and messages themselves stay. A separate [limits](lib/limits.ts) table keeps the scrambled address for about a day.
+**IP addresses and device details.** Reports and feedback store a scrambled form of the sender’s IP address (a salted hash), not the address itself. The app clears it after 30 days. Reports also store the browser’s user-agent string, and both reports and feedback store a link to the visitor’s [site activity](#site-activity). The app clears these after 730 days. It clears old details whenever someone saves a visit or opens the site in a new tab. The reports and messages themselves stay. A separate [limits](lib/limits.ts) table keeps the scrambled address for about a day. The app also clears the scrambled address from a failed organizer sign-in after a day.
 
 **Limits on submissions.** In an hour, each IP address can send 20 visits and 10 feedback messages, and start 60 activity sessions. The hour starts with the first one. Visits that were undone still count.
 
