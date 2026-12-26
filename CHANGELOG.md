@@ -6,12 +6,6 @@ What changed on [Bayfront Park Count](https://bayfront-app.vercel.app), newest f
 
 All dates and times are Pacific. Times are within about a minute of when the change went live. A form already open in a browser could keep the old version until it was reloaded.
 
-## Waiting for release
-
-### Changes to the data
-
-- **IP hashes on new reports are kept for two years.** This can help organizers spot repeat reports over many months. A match shows only that two reports came from the same network, not the same device or person. It applies to reports sent from a page that shows the new **What we store** note. Reports sent before that, and all feedback, still lose theirs after about 30 days. In the organizers’ private download, `ip_hash` goes blank at those times. The counts and public data don’t change.
-
 ## December 25, 2026
 
 ### Changes to the data

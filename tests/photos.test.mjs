@@ -2157,42 +2157,16 @@ eveningTest("erasing contact details clears old copies and stops an open editor 
   await q("delete from entries where id = $1", [id]);
 });
 
-eveningTest("IP hashes last two years only for reports sent under the notice that says so", async t => {
+eveningTest("IP hashes are deleted after a month", async () => {
   const q = await globalThis.__bayfrontDb;
-  const { STORAGE_NOTICE } = await import("../lib/notice.ts");
-  t.after(async () => {
-    await q("delete from feedback where message = 'Age check'");
-    await q("delete from entries where notes = 'Age check'");
-  });
-  const send = (start, extra) => fetch(origin + "/api/entries", {
-    method: "POST", headers: { "content-type": "application/json", "fly-client-ip": "192.0.2.151" },
-    body: JSON.stringify({ date, start, end: "07:45", people: 2, peopleWithDogs: 0, dogs: 0, notes: "Age check", ...extra }),
-  });
-  // A page opened before the notice changed sends no version. Made-up versions count for nothing.
-  const sent = [["07:00", {}], ["07:05", { storageNotice: STORAGE_NOTICE }], ["07:10", { storageNotice: 99 }],
-    ["07:15", { storageNotice: "2" }], ["07:20", { storageNotice: 1 }]];
-  for (const [start, extra] of sent) assert.equal((await send(start, extra)).status, 201);
-  const stored = await q("select storage_notice, ip_hash from entries where notes = 'Age check' order by start_time");
-  assert.deepEqual(stored.map(row => row.storage_notice), [null, STORAGE_NOTICE, null, null, null]);
-  assert.ok(stored.every(row => row.ip_hash));
-
-  const report = (notice, age) => q(`insert into entries (visit_date, start_time, end_time, people, people_with_dogs, dogs, notes,
-      ip_hash, storage_notice, created_at)
-    values ($1::date - 6, '09:00', '09:30', 4, 0, 0, 'Age check', 'hash', $2, now() - $3::interval) returning id::text`,
-    [date, notice, age]).then(([row]) => row.id);
-  const kept = [await report(null, "29 days"), await report(STORAGE_NOTICE, "31 days"), await report(STORAGE_NOTICE, "729 days")];
-  const cleared = [await report(null, "31 days"), await report(null, "729 days"), await report(STORAGE_NOTICE, "732 days")];
-  for (const age of [31, 29])
-    await q("insert into feedback (category, message, ip_hash, created_at) values ('Idea', 'Age check', 'hash', now() - $1::int * interval '1 day')", [age]);
-
-  // Clearing runs after a save. Reports are cleared last.
-  assert.equal((await send("07:25", {})).status, 201);
-  const withHash = async ids => (await q("select id::text from entries where id = any($1::bigint[]) and ip_hash is not null order by id", [ids])).map(row => row.id);
-  for (let i = 0; i < 100 && (await withHash(cleared)).length; i++) await new Promise(resolve => setTimeout(resolve, 20));
-  assert.deepEqual(await withHash(cleared), []);
-  assert.deepEqual(await withHash(kept), kept);
-  const messages = await q("select ip_hash from feedback where message = 'Age check' order by created_at");
-  assert.deepEqual(messages.map(row => row.ip_hash), [null, "hash"]);
+  const add = age => q(`insert into feedback (category, message, ip_hash, created_at) values ('Idea', 'Age check', 'hash', now() - $1::int * interval '1 day')`, [age]);
+  await add(31);
+  await add(29);
+  assert.equal((await save(2, [], false, "192.0.2.151", "07:55")).status, 201);
+  const ages = () => q("select ip_hash from feedback where message = 'Age check' order by created_at");
+  for (let i = 0; i < 100 && (await ages())[0].ip_hash; i++) await new Promise(resolve => setTimeout(resolve, 20));
+  assert.deepEqual((await ages()).map(row => row.ip_hash), [null, "hash"]);
+  await q("delete from feedback where message = 'Age check'");
 });
 
 test("one address can start only so many activity sessions, and sessions already open keep working", async () => {

@@ -105,8 +105,6 @@ const SCHEMA = [
   // An organizer looked at this report, so it leaves the review queue until an edit.
   `alter table entries add column if not exists checked_by text,
       add column if not exists checked_at timestamptz`,
-  // The notice the visitor's page showed. Null means the 30-day limit on IP hashes. See lib/notice.ts.
-  `alter table entries add column if not exists storage_notice smallint`,
   `create table if not exists entry_edits (
     id bigserial primary key,
     entry_id bigint not null references entries(id) on delete cascade,

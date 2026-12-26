@@ -31,11 +31,8 @@ export async function tally(q: Query, key: string, seconds: number) {
   return { used: Number(row.used), ends: new Date((Number(row.started) + seconds) * 1000) };
 }
 
-// Messages keep the sender's IP hash for 30 days, to trace abuse. So do reports, unless the
-// visitor's page said two years. The longer time helps spot repeat reports, but a match shows
-// only a shared network, never the same device or person.
+// Saved reports and messages keep the sender's IP hash for a month, to trace abuse.
 export async function forgetOldAddresses(q: Query) {
-  await q("update feedback set ip_hash = null where ip_hash is not null and created_at < now() - interval '30 days'");
-  await q(`update entries set ip_hash = null where ip_hash is not null
-    and created_at < now() - case when storage_notice >= 2 then interval '2 years' else interval '30 days' end`);
+  for (const table of ["entries", "feedback"])
+    await q(`update ${table} set ip_hash = null where ip_hash is not null and created_at < now() - interval '30 days'`);
 }

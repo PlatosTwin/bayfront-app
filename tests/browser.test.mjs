@@ -749,22 +749,6 @@ describe("the app in a browser", { concurrency: 4 }, () => {
     }
   });
 
-  test("a report carries the notice its page showed, and the notice says what an IP match means", async t => {
-    const { page, saves, save } = await open(t);
-    await page.getByRole("button", { name: "What we store" }).click();
-    const note = await page.getByRole("dialog", { name: "What we store" }).innerText();
-    assert.match(note, /two years with a report, about a month with feedback/);
-    assert.match(note, /same network,\s+not the same device or person/);
-    assert.match(note, /before this notice changed, we still delete its scrambled address after about a month/);
-    await page.keyboard.press("Escape");
-    await count(page, 2);
-    await save.click();
-    await savedHeading(page).waitFor();
-    const { STORAGE_NOTICE } = await import("../lib/notice.ts");
-    assert.equal(STORAGE_NOTICE, 2, "Update the wording above when the notice changes");
-    assert.equal(saves[0].storageNotice, STORAGE_NOTICE);
-  });
-
   test("the sign links only to this site", async t => {
     const { page } = await open(t);
     const poster = query => page.goto(`${origin}/poster${query}`);
