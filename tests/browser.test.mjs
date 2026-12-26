@@ -450,7 +450,12 @@ describe("the app in a browser", { concurrency: 4 }, () => {
     const { page, wheel, turn, shows } = await openWheels(t, "11:00", { motion: true });
     await page.evaluate(() => {
       window.frames = [];
+      window.rolls = [];
       const wheel = document.querySelector(".time-wheel:last-child");
+      wheel.scrollTo = options => {
+        window.rolls.push(options);
+        Element.prototype.scrollTo.call(wheel, options);
+      };
       (function record() {
         window.frames.push([document.querySelector("button[name=start]").innerText.match(/\d+:\d+ .M/)[0], wheel.scrollTop]);
         requestAnimationFrame(record);
@@ -464,7 +469,9 @@ describe("the app in a browser", { concurrency: 4 }, () => {
     const tops = frames.map(([, top]) => top);
     assert.ok(tops.every((top, index) => !index || top >= tops[index - 1]), `the wheel went back: ${tops}`);
     const end = tops.at(-1);
-    assert.ok(tops.some(top => top > 0 && top < end), "the wheel should roll, not jump");
+    assert.ok(end > 0, "the wheel should reach PM");
+    // The roll lasts a few frames, and a busy computer can miss them all. Check what the app asked for instead.
+    assert.deepEqual(await page.evaluate(() => window.rolls), [{ top: end, behavior: "smooth" }], "the wheel should roll once, not jump");
     // Turning back partway through the roll must not leave the wheels disagreeing.
     await turn("Hour", -1);
     await page.waitForTimeout(60);
