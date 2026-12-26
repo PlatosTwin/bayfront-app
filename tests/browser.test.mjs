@@ -745,6 +745,21 @@ describe("the app in a browser", { concurrency: 4 }, () => {
       [320, 17, "", false], [390, 28, "", false], [320, 34, "", false], [320, 53, "", false], [195, 17, "", false],
     ]) {
       const { page } = await open(t, { size: { width, height: 740 }, textSize, view });
+      // System fonts differ between computers. Space the text to match Apple’s, using widths from a screenshot of the old layout.
+      await page.evaluate(() => {
+        for (const [selector, words, weight, size, width] of [
+          [".privacy-note", "Notes, contact info, and coordinates stay private.", 400, 13, 297],
+          [".what-we-store", "What we store", 600, 14, 96],
+        ]) {
+          const sample = document.createElement("span");
+          sample.textContent = words;
+          sample.style.cssText = `position: absolute; white-space: nowrap; font-size: ${size}px; font-weight: ${weight}`;
+          document.body.append(sample);
+          const spacing = (width - sample.getBoundingClientRect().width) / words.length / size;
+          sample.remove();
+          document.querySelector(selector).style.letterSpacing = `${spacing}em`;
+        }
+      });
       const note = await page.locator(".privacy-note").boundingBox();
       const link = await page.getByRole("button", { name: "What we store" }).boundingBox();
       const name = `${width}px at ${textSize}pt ${view}`;
