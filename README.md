@@ -59,7 +59,7 @@ The CSV field `within_park` is `true` for a point inside or on the mapped bounda
 
 **Your device remembers your contact details.** After you save a visit, the browser keeps your name, email, and phone number for the next one. It keeps your choice to share location as soon as you make it, but never the location itself. If you shared last time, the form says so and requests a fresh location when you save. Opening the page or filling in the form never asks for access. If no location arrives within 15 seconds, the count saves without one and the confirmation says so. Tap **Forget** under **Contact & location** to clear all of this.
 
-**What we store**, below the form on every tab, tells visitors what the site keeps, who can see it and how to ask for their details to be erased. Update [it](app/what-we-store.tsx) whenever stored data changes.
+**What we store**, below the form on every tab, tells visitors what the site keeps, who can see it and how to ask for their details to be erased. Update [it](app/what-we-store.tsx) whenever stored data changes. If the change keeps something longer or uses it in a new way, raise the version in [`lib/notice.ts`](lib/notice.ts) and apply the new rule only to reports sent under it.
 
 **An unfinished visit stays in its browser tab.** The date, times, counts and notes are kept there until you save, choose **Start over** or close the tab. Some browsers bring them back when they reopen a closed tab. The tab also remembers how far you scrolled in each section, so Back and a reload return to the same place.
 
@@ -216,7 +216,7 @@ On Vercel, [BotID Basic](https://vercel.com/docs/botid) checks report, feedback,
 | --- | --- |
 | `DATABASE_URL` | Neon Postgres connection string. Required on Vercel. |
 | `ORGANIZER_PASSWORD_HASH` | Enables Admin sign-in. Store the hash only. |
-| `IP_SALT` | Random secret for hashing IP addresses used to limit submissions. Required on Vercel. Without it, submissions and sign-in fail. |
+| `IP_SALT` | Random secret for hashing IP addresses used to limit submissions. Required on Vercel. Without it, submissions and sign-in fail. Changing it [ends matching](#review-flags-and-storage) with older reports. |
 | `ADMIN_TOKEN` | Optional, separate random secret for scripted exports. |
 | `RESEND_API_KEY`, `ALERT_EMAIL` | Optional. Together they turn on [email alerts](lib/alerts.ts) through [Resend](https://resend.com). |
 | `ALERT_FROM` | Optional sender on a domain verified in Resend. The default sender only reaches the address on the Resend account. |
@@ -283,7 +283,11 @@ A `possible_typo` flag is a reason to look, not proof of a mistake. It leaves th
 
 Before a visit is saved, the form asks visitors to confirm more than six dogs for each person with dogs. A confirmed count still gets the flag. The form never compares a visit with other reports, because that would reveal a hidden count.
 
-Reports store a salted IP hash and the browser's user-agent string. The app clears IP hashes older than 30 days when the next visit is saved. Each IP address can submit 20 visits and 10 feedback messages and start 60 activity sessions per hour. The hour starts with the first one, and undone visits still count. The [limits](lib/limits.ts) table keeps a salted IP hash for about a day.
+Reports store a salted IP hash and the browser's user-agent string. An IP hash on a report is kept for two years if the visitor’s page showed the [notice](lib/notice.ts) that says so. On every other report, including all those saved before that notice, it is kept for 30 days. On feedback it is always kept for 30 days. The app clears older ones when the next visit is saved. The `storage_notice` column records which notice applied, and blank means 30 days. Each IP address can submit 20 visits and 10 feedback messages and start 60 activity sessions per hour. The hour starts with the first one, and undone visits still count. The [limits](lib/limits.ts) table keeps a salted IP hash for about a day.
+
+**A matching `ip_hash` is a clue, not proof.** It means two reports came from the same network address. That can be one person, a household, a park Wi-Fi network or strangers on one mobile carrier. It never proves the same device or person. Different hashes prove nothing either, because phones change networks. Look for other signs before treating reports as repeats.
+
+Hashes match only while `IP_SALT` stays the same. Changing it ends matching with older reports. Anyone who has both the hashes and `IP_SALT` can work out the addresses, so keep them apart. The private reports CSV includes the hashes, and a downloaded copy keeps them after the app clears its own. Delete old downloads.
 
 Photos share the database with the counts, so they have daily limits. New photos can use 25 MB a day across all visitors. After that, the form asks people to remove photos and save the count alone. Photo views can read 150 MB a day from the database, not counting repeat views that Vercel serves. After that, photos stop loading until the next day and counts keep working. The server also keeps each photo within 380 KB. Change these numbers in [`LIMITS`](lib/park.ts).
 

@@ -7,6 +7,7 @@ import { COVERAGE_END, COVERAGE_START } from "@/lib/coverage";
 import { keepDraft, readDraft } from "@/lib/draft";
 import { fmtDate, plural, shortDate } from "@/lib/format";
 import { locate, type LocationResult } from "@/lib/locate";
+import { STORAGE_NOTICE } from "@/lib/notice";
 import {
   addDays, LIMITS, oldestVisitDate, recentVisit, TEST_VISIT_MARKER, VISIT_AGE_MESSAGE,
   visitCheck, visitTimes, visitWarnings, type VisitWarning,
@@ -318,6 +319,7 @@ export default function LogForm({ view, onNewVisit, draft, setDraft, feedback }:
         name: contact.name, email, phone: contact.phone,
         location: place.kind === "on" ? place.loc : null,
         sharePhotos: photos.shared && !testVisit, notes, visit: browserVisit("save"),
+        storageNotice: STORAGE_NOTICE,
       });
       const payload = new FormData();
       payload.set("entry", entry);

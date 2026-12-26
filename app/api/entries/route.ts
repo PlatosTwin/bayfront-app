@@ -8,6 +8,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import { db, type Query } from "@/lib/db";
 import { forgetOldAddresses, reserve } from "@/lib/limits";
+import { STORAGE_NOTICE } from "@/lib/notice";
 import { LIMITS, PARK, TEST_VISIT_MARKER, VISIT_AGE_MESSAGE, countError, distanceM, parkToday, reviewFlags, visitCheck } from "@/lib/park";
 import { isDate, isEmail, isTime, isUuid } from "@/lib/validate";
 
@@ -187,12 +188,14 @@ export async function POST(req: Request) {
   const insert = `insert into entries
       (visit_date, start_time, end_time, people, people_with_dogs, dogs,
        name, email, phone, lat, lng, accuracy_m, distance_m, ip_hash, user_agent, flags, notes, site_visit_id,
-       undo_hash, undo_until)
+       undo_hash, undo_until, storage_notice)
      values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,
-       case when $19::text is not null then clock_timestamp() + $20 * interval '1 millisecond' end)
+       case when $19::text is not null then clock_timestamp() + $20 * interval '1 millisecond' end, $21)
      on conflict (undo_hash) do nothing returning id`;
   const fields = [date, start, end, people, withDogs, dogs, name, email, phone,
-    lat, lng, accuracy, distance, ipHash, ua, flags, notes, visit?.id ?? null, undoHash, UNDO_MS];
+    lat, lng, accuracy, distance, ipHash, ua, flags, notes, visit?.id ?? null, undoHash, UNDO_MS,
+    // Anything but the current notice, such as a page opened earlier, gets the shorter limit.
+    body.storageNotice === STORAGE_NOTICE ? STORAGE_NOTICE : null];
   let saved;
   if (!photos.length) {
     [saved] = await q(insert, fields);
