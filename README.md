@@ -195,7 +195,7 @@ npm run test:browser
 
 `npm test` covers the API, stored data and shared rules. `npm run test:browser` opens the built app in Chromium at phone sizes. It checks saving, the time picker, location prompts, focus, large text, scrolling, failed connections and whether anything jumps or flashes. It also checks Admin at desktop sizes. You need to install Chromium only once per Playwright version. The browser tests imitate iPhone taps and address bars, so still try changes on a real phone.
 
-GitHub [runs lint, the build, type checks and both test commands](.github/workflows/tests.yml) on every pull request and after each merge to `main`.
+GitHub [runs lint, the build, type checks and both test commands](.github/workflows/tests.yml) on every pull request and after each merge to `main`. The browser tests run alongside the other checks. The required **Tests** check passes only when both halves pass.
 
 Before shipping UI changes, follow the [accessibility checklist](CLAUDE.md) and [design guide](DESIGN.md#check-the-interface). Check keyboard navigation, focus, screen-reader announcements, contrast and reduced motion. Test Larger Text separately from page zoom.
 

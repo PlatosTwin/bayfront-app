@@ -13,17 +13,18 @@ concurrency:
   group: tests-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: true
 
+# Use the local test database and never send email.
+env:
+  DATABASE_URL: ""
+  RESEND_API_KEY: ""
+  ALERT_EMAIL: ""
+  NEXT_TELEMETRY_DISABLED: "1"
+
 jobs:
-  test:
-    name: Tests
+  server:
+    name: Lint, types and server tests
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    # Use the local test database and never send email.
-    env:
-      DATABASE_URL: ""
-      RESEND_API_KEY: ""
-      ALERT_EMAIL: ""
-      NEXT_TELEMETRY_DISABLED: "1"
     steps:
       - uses: actions/checkout@v7
         with:
@@ -38,5 +39,36 @@ jobs:
       # The build generates types that this check needs.
       - run: npx tsc --noEmit
       - run: npm test
+
+  browser:
+    name: Browser tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
       - run: npx playwright install --with-deps --only-shell chromium
       - run: npm run test:browser
+
+  # The main branch requires this check by name. GitHub counts a skipped check as passed,
+  # so always run it, and fail unless both jobs above succeeded.
+  tests:
+    name: Tests
+    needs: [server, browser]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      SERVER: ${{ needs.server.result }}
+      BROWSER: ${{ needs.browser.result }}
+    steps:
+      - run: |
+          echo "Server: $SERVER. Browser: $BROWSER."
+          [ "$SERVER" = success ] && [ "$BROWSER" = success ]
