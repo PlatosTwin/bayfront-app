@@ -13,7 +13,7 @@ Neighbors count people and dogs at Bayfront Park in Mill Valley, California. No 
 
 **If the page reloads before you save,** the date, times, counts and notes come back. Add any photos again. Contact details you typed for the first time and an attached location aren’t kept. Choose **Start over** to clear the count.
 
-Visits must start within the past 48 hours and fit on one Pacific calendar date. Both times must be at or before now. The shortcuts appear only for today. One is unavailable if the full interval cannot be entered on that date. Visits over one hour need confirmation and the maximum is two hours. The app asks you to check counts over 50 people or 50 dogs. If you count only one person, it asks whether you were the only person there and reminds you to include everyone who passes through. If several of these apply, the app lists each one with its own icon. Each field allows up to 500.
+Visits must start within the past 48 hours and fit on one Pacific calendar date. Both times must be at or before now. The shortcuts appear only for today. One is unavailable if the full interval cannot be entered on that date. Visits over one hour need confirmation and the maximum is two hours. The app asks you to check counts over 50 people or 50 dogs. It also asks about more than six dogs for each person with dogs. If the count is right, tap **Confirm and save**. If you count only one person, it asks whether you were the only person there and reminds you to include everyone who passes through. If several of these apply, the app lists each one with its own icon. Each field allows up to 500.
 
 ## Find a time to help
 
@@ -280,6 +280,8 @@ Repeated events are limited. Older data expires from the 30-day view and is dele
 | `possible_typo` | More than six dogs for each person with dogs, the [most Mill Valley allows](https://ecode360.com/44314207) one person to walk. Or no dogs, while another report that overlaps it by at least 10 minutes counted 10 or more. |
 
 A `possible_typo` flag is a reason to look, not proof of a mistake. It leaves the report, its counts and the public pages alone, and visitors never see it. Like `outside_park`, it is worked out whenever a report is read. An earlier report can gain the flag when a later one arrives. Tests, excluded reports and large counts awaiting approval are never used for the comparison. It misses many mistakes, such as a wrong total of people. Change its numbers in [`LIMITS`](lib/park.ts).
+
+Before a visit is saved, the form asks visitors to confirm more than six dogs for each person with dogs. A confirmed count still gets the flag. The form never compares a visit with other reports, because that would reveal a hidden count.
 
 Reports store a salted IP hash and the browser's user-agent string. The app clears IP hashes older than 30 days when the next visit is saved. Each IP address can submit 20 visits and 10 feedback messages and start 60 activity sessions per hour. The hour starts with the first one, and undone visits still count. The [limits](lib/limits.ts) table keeps a salted IP hash for about a day.
 

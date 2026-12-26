@@ -132,6 +132,50 @@ describe("the app in a browser", { concurrency: 4 }, () => {
     assert.equal(saves.length, 1);
   });
 
+  test("many dogs for each person with dogs need one confirmation, even after a failed save", async t => {
+    const counts = { people: 14, peopleWithDogs: 1, dogs: 12 };
+    const { page, saves, dialog, save } = await open(t, {
+      draft: { date: today, start: "13:30", end: "14:00", notes: "", photos: 0, saveKey: null, counts },
+    });
+    await save.focus();
+    await page.keyboard.press("Enter");
+    await dialog.getByRole("heading", { name: "Check your visit" }).waitFor();
+    assert.deepEqual(await dialog.locator("li p").allInnerTexts(), ["You counted 12 dogs for 1 person with dogs.", "Is that right?"]);
+    await dialog.getByRole("button", { name: "Keep editing" }).click();
+    await dialog.waitFor({ state: "hidden" });
+    assert.equal(await page.locator("#dogs").inputValue(), "12");
+    assert.equal((await focused(page)).name, "btn primary save");
+    assert.equal(saves.length, 0);
+
+    // Lose the connection for one save. The count should stay, and the retry should reuse its key.
+    const keys = [];
+    await page.route("**/api/entries", route => {
+      keys.push(route.request().postDataJSON().saveKey);
+      return keys.length === 1 ? route.abort() : route.fallback();
+    });
+    await save.click();
+    await dialog.getByRole("button", { name: "Confirm and save" }).click();
+    await page.getByText("We couldn’t confirm the save.").waitFor();
+    assert.equal(await page.locator("#dogs").inputValue(), "12");
+    await save.click();
+    await dialog.getByRole("button", { name: "Confirm and save" }).click();
+    await savedHeading(page).waitFor();
+    assert.equal(saves.length, 1);
+    assert.equal(keys.length, 2);
+    assert.equal(keys[0], keys[1]);
+    const { people, peopleWithDogs, dogs, confirmed } = saves[0];
+    assert.deepEqual({ people, peopleWithDogs, dogs, confirmed }, { ...counts, confirmed: true });
+  });
+
+  test("six dogs for each person with dogs save without a question", async t => {
+    const { page, saves, save } = await open(t, {
+      draft: { date: today, start: "13:30", end: "14:00", notes: "", photos: 0, saveKey: null, counts: { people: 14, peopleWithDogs: 2, dogs: 12 } },
+    });
+    await save.click();
+    await savedHeading(page).waitFor();
+    assert.equal(saves.length, 1);
+  });
+
   const threeIssues = {
     date: "2026-06-14", start: "14:00", end: "15:30", notes: "", photos: 0, saveKey: null,
     counts: { people: 1, peopleWithDogs: 1, dogs: 51 },
@@ -147,6 +191,7 @@ describe("the app in a browser", { concurrency: 4 }, () => {
       assert.equal(await dialog.locator("li svg").count(), 3);
       await dialog.getByText("That was a long visit (90 minutes).").waitFor();
       await dialog.getByText("Are you sure you were at the park that long?").waitFor();
+      await dialog.getByText("You counted 51 dogs for 1 person with dogs.").waitFor();
       const layout = await dialog.evaluate(element => ({
         scrolled: element.scrollTop,
         overflow: [element, ...element.querySelectorAll("li, li div, li p")].some(part => part.scrollWidth > part.clientWidth),
