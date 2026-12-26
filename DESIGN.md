@@ -59,6 +59,7 @@ Design for one-handed use outdoors. Keep the time, counters, and **Save count** 
 - In Data quality, open a report marked **Possible typing mistake**. It should give the reason and say the count could be right. If it was compared with another report, the button should open that one. Never call the count wrong, and never show the flag to visitors.
 - In Feedback, resolve a message with the **Unread** filter on. Focus should move to the next message. Open a report from a message, then go Back. The same row should be open at the same scroll position.
 - For a past day whose only count awaits review, show a clock in the chart instead of a zero. Label the report **Awaiting review**.
+- Below the form, the privacy note and **What we store** should share one line on phones from 375px wide at the standard text size. On narrower phones or with larger text, the button should move below the note, centered. Check all three tabs.
 - Open **What we store** with a keyboard and at the largest text size. The whole note should scroll inside its dialog, the close button should stay reachable, and focus should return to the link.
 - Call a browser ID match the **same browser profile**, never the same person or device. In Admin, say beside it that it proves neither.
 - In Admin, label photo visibility, test visits, excluded reports and counts awaiting approval in words. Before an action changes what the public sees, state its effect beside the button and ask for a name and reason. Keep **Export CSV** on Reports and Feedback.
