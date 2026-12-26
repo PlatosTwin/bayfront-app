@@ -142,7 +142,7 @@ const statusForms: Record<StatusChange, { label: string; effect: string; done: s
   hide_photos: { label: "Make photos private", done: "Photos are private",
     effect: "All photos on this report will leave Past Days. Organizers can still see them. You can’t make them public again." },
   erase_contact: { label: "Erase contact details", done: "Contact details erased",
-    effect: "This permanently removes the name, email, phone, location and linked device details. It also removes old names, contact details and notes from Edit history. The counts, photos and current notes stay. Don’t repeat personal details in the reason." },
+    effect: "This permanently removes the name, email, phone, location, browser ID and linked device details. It also removes old names, contact details and notes from Edit history. The counts, photos and current notes stay. Don’t repeat personal details in the reason." },
 };
 export const statusLabel = (change: StatusChange) => statusForms[change].label;
 

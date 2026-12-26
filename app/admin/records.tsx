@@ -19,7 +19,8 @@ export type Report = {
   people: number; people_with_dogs: number; dogs: number; photos: number; shared: number;
   name: string | null; email: string | null; phone: string | null; notes: string | null;
   flags: string[]; quality_flagged: boolean; within_park: boolean | null; meters_outside: number | null; is_test: boolean;
-  excluded: boolean; held: boolean; same_time: { id: string; dogs: number } | null; has_device_details: boolean;
+  excluded: boolean; held: boolean; same_time: { id: string; dogs: number } | null;
+  has_device_details: boolean; same_browser: { total: number; ids: string[] };
   revision: number; edits: ReportEdit[]; checked_by: string | null; checked_at: string | null;
 };
 export type Message = {
@@ -187,6 +188,13 @@ export function ReportCard({ report: r, feedback, matching = [], open, refresh }
           </button>}
         </p>}
         {r.checked_at && <p>Checked by {r.checked_by} · {parkTimestamp.format(new Date(r.checked_at))}</p>}
+        {r.same_browser.total > 0 && <p className="record-contact">
+          <span>Same browser profile as {plural(r.same_browser.total, "other report")}. This doesn’t prove the same person or device.</span>
+          {r.same_browser.ids.map(id => <button type="button" className="text-action" key={id} onClick={() => open("Report", id)}>
+            <span className="sr-only">report </span>#{id}
+          </button>)}
+          {r.same_browser.total > r.same_browser.ids.length && <span>Showing the latest {r.same_browser.ids.length}.</span>}
+        </p>}
         {matching.length > 0 && <p className="record-contact">
           <span>Same date, times and counts as</span>
           {matching.map(id => <button type="button" className="text-action" key={id} onClick={() => open("Report", id)}>
