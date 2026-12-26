@@ -99,6 +99,7 @@ export async function readReports(q: Query, { where, values }: Filter, order: st
   const n = values.length;
   const rows = await q(`select id::text, created_at, visit_date::text, start_time, end_time, people,
     people_with_dogs, dogs, notes, name, email, phone, ${REVIEW_FLAGS} as flags, ${SAME_TIME_DOGS} as same_time, quality_flagged,
+    coalesce(ip_hash, user_agent, site_visit_id::text) is not null as has_device_details,
     ${WITHIN_PARK} as within_park, lat, lng, excluded,
     (${COUNT_IS_HELD} and not (${IS_TEST_VISIT})) as held,
     (select count(*)::int from entry_photos where entry_id = entries.id) as photos,

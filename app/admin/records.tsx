@@ -19,7 +19,7 @@ export type Report = {
   people: number; people_with_dogs: number; dogs: number; photos: number; shared: number;
   name: string | null; email: string | null; phone: string | null; notes: string | null;
   flags: string[]; quality_flagged: boolean; within_park: boolean | null; meters_outside: number | null; is_test: boolean;
-  excluded: boolean; held: boolean; same_time: { id: string; dogs: number } | null;
+  excluded: boolean; held: boolean; same_time: { id: string; dogs: number } | null; has_device_details: boolean;
   revision: number; edits: ReportEdit[]; checked_by: string | null; checked_at: string | null;
 };
 export type Message = {
@@ -113,7 +113,7 @@ export function ReportCard({ report: r, feedback, matching = [], open, refresh }
     (message ? editButton.current : actions.current?.querySelector<HTMLElement>(`[data-change=${from}]`))?.focus();
   }
 
-  const canErase = hasContact || r.within_park !== null || r.edits.some(({ changes: c }) => c.name || c.email || c.phone);
+  const canErase = hasContact || r.within_park !== null || r.has_device_details || r.edits.some(({ changes: c }) => c.name || c.email || c.phone);
   const statusChanges: StatusChange[] = r.is_test ? (canErase ? ["erase_contact"] : []) : [
     ...(r.held && !r.excluded ? ["approve_count" as const] : []),
     ...(r.shared > 0 ? ["hide_photos" as const] : []),

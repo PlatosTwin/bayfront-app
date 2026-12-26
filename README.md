@@ -135,7 +135,7 @@ Open a report to use these actions. Each asks for your name and a reason, and ap
 | Exclude from public results | Removes a false report and its photos from Past Days, coverage, highest counts, observation summaries and public downloads. The report stays in Admin. Choose **Restore to public results** to undo it. |
 | Approve large count | Adds a count over 150 people or dogs to the highest counts. Until then, the report is public but marked **Awaiting review**. |
 | Make photos private | Removes every photo on the report from public view. Organizers keep them. This can't be undone. |
-| Erase contact details | Permanently removes the name, email, phone, location, IP hash, browser details and the link to the visitor's site activity. It also removes old names, contact details and notes from **Edit history**. The counts, photos and current notes stay. Edit the notes first if they name someone. This also works on test reports. |
+| Erase contact details | Permanently removes the name, email, phone, location, IP hash, browser details and the link to the visitor's site activity. It also removes old names, contact details and notes from **Edit history**. The counts, photos and current notes stay. Edit the notes first if they name someone. This also works on test reports, and on reports with no contact details but a link to a device. |
 
 Erasing doesn't change feedback messages, alert emails already sent, copies you downloaded or database backups. **Edit history** records only that an erasure happened, so keep personal details out of the reason.
 
@@ -154,7 +154,7 @@ A second table, `visit_actions`, stores the time of each action from a [fixed li
 
 Details a browser does not share stay empty. iPhones never share their model, and some browsers report an older, fixed system version. The tables contain no contact details, IP address, or precise location. Admin shows the last 30 days. The tables keep visits for two years, and the next activity event deletes older ones. Counts are approximate because browsers can block tracking or clear storage.
 
-Each report and feedback message stores the ID of the session that sent it in a `site_visit_id` column. This ties it, including any name and contact details, to that session’s device, city, and actions. The link is empty for older rows and when the browser sends no ID. It appears only in the database, never in the public pages, Admin, or the CSV. To list the actions behind report 42:
+Each report and feedback message stores the ID of the session that sent it in a `site_visit_id` column. This ties it, including any name and contact details, to that session’s device, city, and actions. The link is empty for older rows, when the browser sends no ID, and [after two years](#review-flags-and-storage). It appears only in the database, never in the public pages, Admin, or the CSV. To list the actions behind report 42:
 
 ```sql
 select a.happened_at, a.action
@@ -283,7 +283,7 @@ A `possible_typo` flag is a reason to look, not proof of a mistake. It leaves th
 
 Before a visit is saved, the form asks visitors to confirm more than six dogs for each person with dogs. A confirmed count still gets the flag. The form never compares a visit with other reports, because that would reveal a hidden count.
 
-Reports store a salted IP hash and the browser's user-agent string. The app clears IP hashes older than 30 days when the next visit is saved. Each IP address can submit 20 visits and 10 feedback messages and start 60 activity sessions per hour. The hour starts with the first one, and undone visits still count. The [limits](lib/limits.ts) table keeps a salted IP hash for about a day.
+Reports store a salted IP hash and the browser's user-agent string. IP hashes are cleared after 30 days. The user-agent string and the link to the visitor’s site activity are cleared after 730 days, along with the link on a feedback message. Clearing runs when anyone saves a visit or opens the site in a new tab. The reports and messages stay. Each IP address can submit 20 visits and 10 feedback messages and start 60 activity sessions per hour. The hour starts with the first one, and undone visits still count. The [limits](lib/limits.ts) table keeps a salted IP hash for about a day.
 
 Photos share the database with the counts, so they have daily limits. New photos can use 25 MB a day across all visitors. After that, the form asks people to remove photos and save the count alone. Photo views can read 150 MB a day from the database, not counting repeat views that Vercel serves. After that, photos stop loading until the next day and counts keep working. The server also keeps each photo within 380 KB. Change these numbers in [`LIMITS`](lib/park.ts).
 

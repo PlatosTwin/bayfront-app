@@ -10,6 +10,7 @@ All dates and times are Pacific. Times are within about a minute of when the cha
 
 ### Changes to the data
 
+- **5:03 PM: Reports and feedback lose their device details after two years, as “What we store” says.** That covers the browser type on a report and the link to the visitor’s activity on this site. Before, the activity was set to be deleted after two years, but these had no end date. No report is that old yet. In the organizers’ private download, `user_agent` will go blank for older reports. The counts and public data don’t change. ([6d3d2e5](https://github.com/PlatosTwin/bayfront-app/commit/6d3d2e57528dec30543b3f314109f14f0d90fe48))
 - **4:51 PM: AM or PM picked by hand stays picked.** If the page paused while the AM/PM wheel was turning by itself, tapping the other one could be undone. An earlier report could show AM instead of PM, or the reverse, but this should be very rare. ([6784ba5](https://github.com/PlatosTwin/bayfront-app/commit/6784ba54356421382b84ea1d80aea3e9bdd8a6ea))
 - **4:25 PM: The form asks about more than six dogs for each person with dogs.** For example, “You counted 12 dogs for 1 person with dogs. Is that right?” You can confirm and save the count as it is, or keep editing. Before, the form asked only about more than 50 dogs. Reports already saved don’t change, and Admin still marks confirmed counts as possible typing mistakes. ([9b8f993](https://github.com/PlatosTwin/bayfront-app/commit/9b8f993584c800105c968648072bcfb2d24ca0c3))
 - **4:16 PM: Admin marks possible typing mistakes.** Organizers see the mark on a report with more than six dogs for each person with dogs. They also see it on a report with no dogs when another report counted at least 10 during the same 10 minutes or longer. It covers older reports too. The counts, public pages and public CSV don’t change. The organizers’ private download shows `possible_typo` under `flags`, and their usual email about a new report mentions it. ([87ca0cf](https://github.com/PlatosTwin/bayfront-app/commit/87ca0cf82721d36a22e90ef1eba324d887f23591))
@@ -26,6 +27,8 @@ All dates and times are Pacific. Times are within about a minute of when the cha
 ### Other changes
 
 - **What we store**, below the form, explains what the site keeps and how to ask for your details to be erased.
+- **What we store** now says that the site records activity from people who only look around, that feedback is emailed to an organizer, and what an open tab keeps. The site already did these things.
+- Organizers can erase device details from a report that has no contact details or location. Before, Admin didn’t offer it.
 - Organizers can make a report’s photos private. Shared photos have daily limits on storage and views.
 - Admin is faster to work in on a desktop, with search, date ranges, filtered downloads and updates to several messages at once. Organizers can mark a report as checked.
 - AM and PM change as you scroll the hour past 11 or 12.

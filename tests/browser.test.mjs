@@ -774,6 +774,16 @@ describe("the app in a browser", { concurrency: 4 }, () => {
     }
   });
 
+  test("What we store says that looking at the site is recorded, and where feedback goes", async t => {
+    const { page } = await open(t);
+    await page.getByRole("button", { name: "What we store" }).click();
+    const note = (await page.getByRole("dialog", { name: "What we store" }).innerText()).replace(/\s+/g, " ");
+    for (const text of ["We record your activity even if you only look around", "We delete it after two years",
+      "(IP) address for about a day", "link it to that activity for two years", "with it for about a month",
+      "email feedback to an organizer through Resend", "keeps an unfinished visit and its notes"])
+      assert.ok(note.includes(text), text);
+  });
+
   test("the sign links only to this site", async t => {
     const { page } = await open(t);
     const poster = query => page.goto(`${origin}/poster${query}`);
@@ -1037,6 +1047,24 @@ describe("Admin on a desktop", () => {
     await row(missed).getByRole("button", { name: `Open report #${beside}` }).focus();
     await page.keyboard.press("Enter");
     await page.getByRole("button", { name: `Edit report #${beside}` }).waitFor();
+  });
+
+  test("a report with only device details can be erased, as What we store promises", async t => {
+    const q = await globalThis.__bayfrontDb;
+    const [{ id }] = await q(`insert into entries (visit_date, start_time, end_time, people, people_with_dogs, dogs, user_agent, site_visit_id)
+      values ((now() at time zone 'America/Los_Angeles')::date - 3, '09:00', '09:30', 3, 1, 1, 'agent', gen_random_uuid()) returning id::text`);
+    t.after(() => q("delete from entries where id = $1", [id]));
+    const { page } = await admin(t, `?report=${id}`);
+    const erase = page.getByRole("button", { name: "Erase contact details" });
+    await erase.focus();
+    await page.keyboard.press("Enter");
+    const form = page.getByRole("form", { name: `Erase contact details, report #${id}` });
+    await form.locator("input[name=editor]").fill("Dana");
+    await form.locator("input[name=reason]").fill("Visitor asked");
+    await page.keyboard.press("Enter");
+    await page.getByRole("status").getByText("Contact details erased").waitFor();
+    await erase.waitFor({ state: "detached" });
+    assert.deepEqual(await q("select user_agent, site_visit_id from entries where id = $1", [id]), [{ user_agent: null, site_visit_id: null }]);
   });
 
   test("an organizer can approve, exclude and restore a report by keyboard", async t => {
