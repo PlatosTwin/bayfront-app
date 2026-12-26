@@ -1,6 +1,7 @@
 import "server-only";
-import { COUNT_IS_HELD, IS_TEST_VISIT, PUBLIC_ENTRIES, REVIEW_FLAGS, WITHIN_PARK, type Query } from "./db";
+import { COUNT_IS_HELD, IS_TEST_VISIT, missedDogs, PUBLIC_ENTRIES, REVIEW_FLAGS, SAME_TIME_DOGS, WITHIN_PARK, type Query } from "./db";
 import { addDays, TEST_VISIT_MARKER } from "./park";
+import { typoReason } from "./report-fields";
 
 type Submission = {
   id: string; created_at: string; visit_date: string; start_time: string; end_time: string;
@@ -45,6 +46,23 @@ export async function dayTotals(q: Query, day: string) {
   return row as DayTotals;
 }
 
+// Lines for a new report's alert. Its counts can look like a typing mistake, or can suggest that an
+// earlier report missed its dogs. Mention an earlier report once, in the first alert that shows it.
+export async function typoNotes(q: Query, id: string): Promise<string[]> {
+  const [report] = await q(`select people_with_dogs, dogs, ${SAME_TIME_DOGS} as same_time from entries where id = $1`, [id]) as
+    { people_with_dogs: number; dogs: number; same_time: { id: string; dogs: number } | null }[];
+  const reason = report && typoReason(report.people_with_dogs, report.dogs, report.same_time);
+  const earlier = await q(`select report.id::text as id from entries as report join entries as latest on latest.id = $2
+    where ${missedDogs("report", "latest")} and report.id < latest.id and not report.excluded and report.checked_at is null
+      and (report.undo_until is null or report.undo_until <= now()) and strpos(coalesce(report.notes, ''), $1) = 0
+      and not exists (select 1 from entries as other where other.id < latest.id and ${missedDogs("report", "other")})
+    order by report.id`, [TEST_VISIT_MARKER, id]);
+  return [
+    ...(reason ? [`Possible typing mistake: ${reason}.`] : []),
+    ...earlier.map(row => `Possible typing mistake in report #${row.id}: no dogs there, but this report counted ${report.dogs} at the same time.`),
+  ];
+}
+
 export type Coverage = {
   weekdays: { weekday: number; days: number; hours: number[] }[];
   daysCovered: number;
@@ -82,7 +100,7 @@ export async function coverage(q: Query, today: string): Promise<Coverage> {
 type ReviewRow = Submission & { flags: string[]; within_park: boolean | null; matches: number; matching: string[] };
 export type Quality = {
   reports: number; flagged: number; inside: number; outside: number; unknown: number;
-  large: number; odd: number; duplicateGroups: number; duplicates: number; review: number; checked: number;
+  large: number; odd: number; typos: number; duplicateGroups: number; duplicates: number; review: number; checked: number;
   page: number; pages: number; rows: ReviewRow[];
 };
 
@@ -106,6 +124,7 @@ export async function quality(q: Query, today: string, requestedPage = 1, checke
         count(*) filter (where within_park is null)::int as unknown,
         count(*) filter (where 'large_count' = any(flags))::int as large,
         count(*) filter (where 'odd_hour' = any(flags))::int as odd,
+        count(*) filter (where 'possible_typo' = any(flags))::int as typos,
         count(*) filter (where matches > 1 and id = first_id)::int as "duplicateGroups",
         count(*) filter (where matches > 1)::int as duplicates,
         count(*) filter (where (flagged or matches > 1) and not checked)::int as review,

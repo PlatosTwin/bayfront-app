@@ -1,5 +1,5 @@
 import "server-only";
-import { COUNT_IS_HELD, FINAL_ENTRIES, IS_TEST_VISIT, REVIEW_FLAGS, WITHIN_PARK, type Query } from "./db";
+import { COUNT_IS_HELD, FINAL_ENTRIES, IS_TEST_VISIT, POSSIBLE_TYPO, REVIEW_FLAGS, SAME_TIME_DOGS, WITHIN_PARK, type Query } from "./db";
 import { metersToBoundary } from "./boundary";
 import { INBOX_CATEGORIES, TEST_VISIT_MARKER } from "./park";
 import { parseRef } from "./record-ref";
@@ -28,6 +28,7 @@ const organizerFlags: Record<string, string> = {
   excluded: "excluded", held: `${COUNT_IS_HELD} and not (${IS_TEST_VISIT})`,
   automatic: `cardinality(${REVIEW_FLAGS}) > 0`,
   outside_park: `not ${WITHIN_PARK}`, odd_hour: "'odd_hour' = any(flags)", large_count: "'large_count' = any(flags)",
+  possible_typo: POSSIBLE_TYPO,
 };
 const attachments: Record<string, string> = {
   all: "true",
@@ -97,7 +98,7 @@ export async function countRows(q: Query, { where, values }: Filter) {
 export async function readReports(q: Query, { where, values }: Filter, order: string, limit: number, offset = 0) {
   const n = values.length;
   const rows = await q(`select id::text, created_at, visit_date::text, start_time, end_time, people,
-    people_with_dogs, dogs, notes, name, email, phone, ${REVIEW_FLAGS} as flags, quality_flagged,
+    people_with_dogs, dogs, notes, name, email, phone, ${REVIEW_FLAGS} as flags, ${SAME_TIME_DOGS} as same_time, quality_flagged,
     ${WITHIN_PARK} as within_park, lat, lng, excluded,
     (${COUNT_IS_HELD} and not (${IS_TEST_VISIT})) as held,
     (select count(*)::int from entry_photos where entry_id = entries.id) as photos,

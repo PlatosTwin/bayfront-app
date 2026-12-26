@@ -6,6 +6,12 @@ What changed on [Bayfront Park Count](https://bayfront-app.vercel.app), newest f
 
 All dates and times are Pacific. Times are within about a minute of when the change went live. A form already open in a browser could keep the old version until it was reloaded.
 
+## December 26, 2026
+
+### Changes to the data
+
+- **Admin marks possible typing mistakes.** Organizers see the mark on a report with more than six dogs for each person with dogs. They also see it on a report with no dogs when another report counted at least 10 during the same 10 minutes or longer. It covers older reports too. The counts, public pages and public CSV don’t change. The organizers’ private download shows `possible_typo` under `flags`, and their usual email about a new report mentions it.
+
 ## December 25, 2026
 
 ### Changes to the data

@@ -15,7 +15,7 @@ const serif = "font-family:Georgia,'Times New Roman',serif";
 // Mail apps ignore most CSS, so use tables and inline styles. Gmail on an iPhone leaves
 // about 325px for the message, so keep the date and each label on one line at that width. Every value is a checked
 // number, date, or time. Never add a visitor's own text here without escaping it.
-export function reportEmail(r: ReportSummary, totals: DayTotals | null) {
+export function reportEmail(r: ReportSummary, totals: DayTotals | null, typos: string[] = []) {
   const date = (weekday: "long" | "short") => fmtDate(r.date, { weekday, month: "short", day: "numeric" });
   const day = date("long");
   const time = fmtRange(r.start, r.end);
@@ -29,6 +29,8 @@ export function reportEmail(r: ReportSummary, totals: DayTotals | null) {
   const heading = r.today ? "So far today" : `Reports for ${date("short")}`;
   const testNote = "Test reports are not included.";
   const heldNote = "This count stays out of the highest counts until you approve it.";
+  // Built from checked numbers and IDs, like everything else here.
+  const typoNotes = typos.length ? [...typos, "These counts could still be right. They stay as they were sent."] : [];
   const peak = (n: number | null) => n ?? "–";
 
   // Leave more room for the middle label, especially "Peak people" on a phone.
@@ -70,7 +72,8 @@ ${section}
 <p style="${sans};margin:0 0 8px;font-size:14px;line-height:20px;font-weight:600;letter-spacing:1px;text-transform:uppercase;color:#185844">This report</p>
 <h1 style="${serif};margin:0;font-size:23px;line-height:30px;font-weight:700;color:#103f32">${day}</h1>
 <p style="${sans};margin:6px 0 24px;font-size:17px;line-height:24px;font-variant-numeric:tabular-nums;color:#52625d">${time}</p>
-${r.held ? `<p style="${sans};margin:0 8px 24px;font-size:15px;line-height:22px;color:#152922">${heldNote}</p>` : ""}
+${[...(r.held ? [heldNote] : []), ...typoNotes].map((note, i, all) =>
+    `<p style="${sans};margin:0 8px ${i < all.length - 1 ? 8 : 24}px;font-size:15px;line-height:22px;color:#152922">${note}</p>`).join("")}
 ${stats([
     [r.people, r.people === 1 ? "Person" : "People"], [r.withDogs, "With dogs"], [r.dogs, r.dogs === 1 ? "Dog" : "Dogs"],
   ])}
@@ -87,7 +90,7 @@ ${stats([
     lines: [
       ...(totals ? [`${heading}: ${plural(totals.reports, "report")}, peak people ${peak(totals.people)}, peak dogs ${peak(totals.dogs)}`,
         ...(r.test ? [testNote] : []), ""] : []),
-      `${day}, ${time}`, counts, ...(r.held ? [heldNote] : []), ...extras.map(([label, value]) => `${label}: ${yesNo(value)}`),
+      `${day}, ${time}`, counts, ...(r.held ? [heldNote] : []), ...typoNotes, ...extras.map(([label, value]) => `${label}: ${yesNo(value)}`),
     ],
     html,
   };

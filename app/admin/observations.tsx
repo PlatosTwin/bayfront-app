@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import type { Overview, Coverage, Quality } from "@/lib/insights";
-import { addDays, trimLeadingEmptyDays } from "@/lib/park";
+import { addDays, LIMITS, trimLeadingEmptyDays } from "@/lib/park";
 import { Icon } from "../icons";
 import { plural, shortDate } from "@/lib/format";
 import { fmtRange } from "@/lib/visit-time";
@@ -129,7 +129,7 @@ export function QualityPanel({ summary: q, queue, change, page, children }: {
   return <section className="admin-stack" aria-label="Data quality">
     <Metrics items={[
       ["All reports", q.reports, "Last 30 days · Tests excluded"],
-      ["Automatic flags", q.flagged, q.large + " large · " + q.odd + " at unusual times"],
+      ["Automatic flags", q.flagged, `${q.large} large · ${q.odd} at unusual times · ${plural(q.typos, "possible typing mistake")}`],
       ["Possible duplicates", q.duplicates, plural(q.duplicateGroups, "matching group")],
       ["Inside the park", q.inside, q.outside + " outside · " + q.unknown + " without location"],
     ]} />
@@ -143,6 +143,7 @@ export function QualityPanel({ summary: q, queue, change, page, children }: {
       {queue === "checked" ? "Reports you mark as checked appear here." : "Nothing left to check."}</p>}
     <Pages page={q.page} pages={q.pages} change={page} />
     <p className="fine-print">Possible duplicates have identical dates, times, and all three counts. Location is where the device was when it sent the report, compared with the park’s boundary on Marin County’s map.
+      A possible typing mistake has more than {LIMITS.dogsPerPerson} dogs for each person with dogs, or has no dogs while another report counted at least {LIMITS.missedDogs} at the same time.
       Checking or flagging a report leaves its counts intact. Editing a checked report puts it back in the queue.</p>
   </section>;
 }

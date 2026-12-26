@@ -6,7 +6,7 @@ import { addDays, INBOX_CATEGORIES, LIMITS } from "@/lib/park";
 import { fmtDate, fullDate, plural } from "@/lib/format";
 import { fmtRange } from "@/lib/visit-time";
 import { parseRef } from "@/lib/record-ref";
-import { FLAG_LABELS, type ReportEdit } from "@/lib/report-fields";
+import { FLAG_LABELS, typoReason, type ReportEdit } from "@/lib/report-fields";
 import { Pages, parkFormat, parkTimestamp } from "./charts";
 import { sendAdmin } from "./send";
 import { EditHistory, ReportEditor, savedName, saveName, StatusForm, statusLabel, type StatusChange } from "./report-editor";
@@ -19,7 +19,7 @@ export type Report = {
   people: number; people_with_dogs: number; dogs: number; photos: number; shared: number;
   name: string | null; email: string | null; phone: string | null; notes: string | null;
   flags: string[]; quality_flagged: boolean; within_park: boolean | null; meters_outside: number | null; is_test: boolean;
-  excluded: boolean; held: boolean;
+  excluded: boolean; held: boolean; same_time: { id: string; dogs: number } | null;
   revision: number; edits: ReportEdit[]; checked_by: string | null; checked_at: string | null;
 };
 export type Message = {
@@ -82,8 +82,8 @@ export function ReportCard({ report: r, feedback, matching = [], open, refresh }
   report: Report; feedback?: string; matching?: string[]; open: Open; refresh: () => void;
 }) {
   const flagged = r.quality_flagged;
-  // The location line already says when a report came from outside the park.
-  const otherFlags = r.flags.filter(f => f !== "outside_park");
+  // The location and typing mistake lines give more detail than the flag names.
+  const otherFlags = r.flags.filter(f => f !== "outside_park" && f !== "possible_typo");
   const [editing, setEditing] = useState(false);
   const [saved, setSaved] = useState("");
   const [changing, setChanging] = useState<StatusChange | null>(null);
@@ -180,6 +180,12 @@ export function ReportCard({ report: r, feedback, matching = [], open, refresh }
         <p>{r.within_park === null ? "No location shared" : r.within_park ? "Location inside the park"
           : `Location about ${(r.meters_outside ?? 0).toLocaleString("en-US")} m outside the park`}</p>
         {otherFlags.length > 0 && <p>Review · {otherFlags.map(f => FLAG_LABELS[f] ?? f).join(", ")}</p>}
+        {r.flags.includes("possible_typo") && <p className="record-contact">
+          <span>Possible typing mistake: {typoReason(r.people_with_dogs, r.dogs, r.same_time)}. It could still be right.</span>
+          {r.dogs === 0 && r.same_time && <button type="button" className="text-action" onClick={() => open("Report", r.same_time!.id)}>
+            Open report #{r.same_time.id}
+          </button>}
+        </p>}
         {r.checked_at && <p>Checked by {r.checked_by} · {parkTimestamp.format(new Date(r.checked_at))}</p>}
         {matching.length > 0 && <p className="record-contact">
           <span>Same date, times and counts as</span>

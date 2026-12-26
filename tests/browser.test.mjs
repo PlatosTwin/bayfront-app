@@ -943,6 +943,29 @@ describe("Admin on a desktop", () => {
     }
   });
 
+  test("a possible typing mistake says why and opens the report it was compared with", async t => {
+    const q = await globalThis.__bayfrontDb;
+    const add = async (start, end, people, withDogs, dogs) => (await q(`insert into entries
+      (visit_date, start_time, end_time, people, people_with_dogs, dogs)
+      values ((now() at time zone 'America/Los_Angeles')::date - 3, $1, $2, $3, $4, $5) returning id::text`, [start, end, people, withDogs, dogs]))[0].id;
+    const beside = await add("08:20", "08:50", 12, 11, 13);
+    const missed = await add("08:30", "08:45", 13, 0, 0);
+    const lost = await add("14:35", "15:05", 14, 1, 12);
+    t.after(() => q("delete from entries where id = any($1::bigint[])", [[beside, missed, lost]]));
+    const { page, section, row } = await admin(t);
+    await section("Data quality");
+    await row(lost).locator(".record-line").focus();
+    await page.keyboard.press("Enter");
+    await row(lost).getByText("Possible typing mistake: 12 dogs for 1 person with dogs. It could still be right.").waitFor();
+    assert.equal(await row(beside).count(), 0);
+    await row(missed).locator(".record-line").focus();
+    await page.keyboard.press("Enter");
+    await row(missed).getByText(`no dogs here, but report #${beside} counted 13 at the same time`).waitFor();
+    await row(missed).getByRole("button", { name: `Open report #${beside}` }).focus();
+    await page.keyboard.press("Enter");
+    await row(beside).getByRole("button", { name: `Edit report #${beside}` }).waitFor();
+  });
+
   test("an organizer can approve, exclude and restore a report by keyboard", async t => {
     const q = await globalThis.__bayfrontDb;
     const [{ id }] = await q(`insert into entries (visit_date, start_time, end_time, people, people_with_dogs, dogs, flags)
