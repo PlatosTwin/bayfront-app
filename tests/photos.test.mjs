@@ -1634,7 +1634,7 @@ test("public CSV exports individual reports across all dates and keeps the Pacif
     assert.match(guide, /midnight Pacific time/);
     assert.match(guide, /Marin County/);
     assert.match(guide, /blank means the report has no location/);
-    assert.match(guide, /excludes coordinates/);
+    assert.match(guide, /leaves out exact locations/);
     assert.doesNotMatch(guide, /Private name|secret note|37\.89|-122\.52/);
     for (const field of columns.split(",")) assert.ok(guide.includes(field), field);
     return guide;
@@ -2492,6 +2492,25 @@ eveningTest("browser IDs expire two years after each report was saved, and IP ha
   assert.deepEqual([expired, nearly, month, recent].map(id => now[id].browser), [false, false, true, true]);
   assert.deepEqual([expired, nearly, month, recent].map(id => now[id].ip), [false, false, false, true]);
   await q("delete from site_visits where id = $1", [visit]);
+});
+
+test("the IP hash from a failed sign-in is cleared after a day, without another sign-in", async t => {
+  const q = await globalThis.__bayfrontDb;
+  const visit = randomUUID();
+  t.after(async () => {
+    await q("delete from organizer_attempts where ip_hash in ('old', 'new')");
+    await q("delete from site_visits where id = $1", [visit]);
+  });
+  await q(`insert into organizer_attempts (ip_hash, started_at, attempts)
+    values ('old', now() - interval '25 hours', 1), ('new', now() - interval '23 hours', 1)`);
+  const opened = await fetch(origin + "/api/visits", {
+    method: "POST", headers: { origin, "content-type": "application/json", "fly-client-ip": "192.0.2.164" },
+    body: JSON.stringify({ id: visit, qr: false, stage: "open" }),
+  });
+  assert.equal(opened.status, 204);
+  const left = async () => (await q("select ip_hash from organizer_attempts where ip_hash in ('old', 'new') order by 1")).map(row => row.ip_hash);
+  for (let i = 0; i < 100 && (await left()).length > 1; i++) await new Promise(resolve => setTimeout(resolve, 20));
+  assert.deepEqual(await left(), ["new"]);
 });
 
 test("one address can start only so many activity sessions, and sessions already open keep working", async () => {

@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { browserVisit, historyRefreshKey, trackAction } from "@/lib/browser-visit";
+import { browserVisit, keepUndoDeadline, trackAction } from "@/lib/browser-visit";
 import { reportClientIssue } from "@/lib/client-errors";
 import { changeCount, type CountName, type Counts } from "@/lib/counter";
 import { COVERAGE_END, COVERAGE_START } from "@/lib/coverage";
@@ -357,10 +357,8 @@ export default function LogForm({ view, onNewVisit, draft, setDraft, feedback }:
       setRemembered(remember(contact));
       const deadline = Date.now() + undoMs;
       setUndoWindow({ duration: undoMs, deadline });
-      if (!testVisit) {
-        // A new tab can reopen Past Days before this report becomes public.
-        try { localStorage.setItem(historyRefreshKey, String(deadline)); } catch { /* Storage disabled. */ }
-      }
+      // A new tab can reopen Past Days before this report becomes public.
+      if (!testVisit) keepUndoDeadline(deadline);
       setStatus("saved");
     } catch {
       trackAction("save_failed");
