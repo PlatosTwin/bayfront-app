@@ -63,6 +63,7 @@ Design for one-handed use outdoors. Keep the time, counters, and **Save count** 
 - Open **What we store** with a keyboard and at the largest text size. The whole note should scroll inside its dialog, the close button should stay reachable, and focus should return to the link.
 - Call a browser ID match the **same browser profile**, never the same person or device. In Admin, say beside it that it proves neither.
 - In Admin, label photo visibility, test visits, excluded reports and counts awaiting approval in words. Before an action changes what the public sees, state its effect beside the button and ask for a name and reason. Keep **Export CSV** on Reports and Feedback.
+- Before erasing anything, say what goes, what stays and which copies it can’t reach. Tick only the email address at first when a message has one. Use the same form for reports and messages.
 - In Activity, check all three periods on a narrow phone. Show the counts alongside the bars. Use the same scale for every stage and distinguish visits with a save from total reports.
 - Keep the organizer dashboard wider on desktop. Check the 24-hour coverage view, report drill-down, inbox actions, and expandable health groups. Keep any horizontal scrolling inside the table or chart.
 - Use the same park illustration for Admin. Keep the summit and dogs visible on desktop. Keep all private content behind organizer sign-in.

@@ -155,7 +155,7 @@ Sign in to [Admin](https://bayfront-app.vercel.app/admin) to review counts and s
 | Coverage | The last 30 days, by weekday and hour. Each cell shows how many dates had a report during that hour, even one shorter than 15 minutes. A dash means none did. The table shows 6 AM–10 PM. Choose **All 24 hours** to see the rest. |
 | Data quality | Reports that need a second look: an unusual location, time or count, a [possible typing mistake](#review-flags-and-storage), or the same date, times and counts as another report. Each row says why it’s there and which report it matches. Open it to check, flag or edit it. **Mark checked** takes it off the list for every organizer. Choose **Checked** to see those reports or put one back. Editing a checked report also puts it back. Checking or flagging a report doesn’t change it, but a count over 150 needs [approval](#control-what-the-public-sees). |
 | Activity | How many visits the site had, how many started a count and how many saved one. It breaks this down by source (such as the QR sign), device type and operating system. It also shows how often people used the main buttons, except the count buttons. A visit that saves several counts is counted once. |
-| Feedback | Messages from visitors. Search them, or filter by category or status. Mark a message read or unread, resolve it or reopen it. Select an email address to reply from your own mail app. Archiving a message takes it out of the inbox and its totals. Find it under **Archived** to restore it. Resolving or archiving also marks it read. All organizers see the same status. |
+| Feedback | Messages from visitors. Search them, or filter by category or status. Mark a message read or unread, resolve it or reopen it. Select an email address to reply from your own mail app. Archiving a message takes it out of the inbox and its totals. Find it under **Archived** to restore it. Resolving or archiving also marks it read. If someone asks, you can [erase their details](#erase-details-from-a-message). All organizers see the same status. |
 | System health | How fast the database responds, and problems grouped by type, browser and operating system. The dot turns amber if there was a server error in the last hour. |
 
 Overview, Coverage and Data quality leave out test reports, and go by the date of the visit.
@@ -205,11 +205,20 @@ Open a report to use these actions. Each one asks for your name and a reason, an
 | Make photos private | Hides every photo on the report from the public. Organizers keep them. This can’t be undone. |
 | Erase contact details | Permanently removes the name, email, phone, location, scrambled IP address, browser ID, browser details and the link to the visitor’s site activity. It also removes old names, contact details and notes from **Edit history**. The counts, photos and current notes stay. If the notes name someone, edit them first. This also works on test reports, and on reports with no contact details but a link to a device. |
 
-**What erasing doesn’t reach:** feedback messages, alert emails already sent, copies you downloaded and database backups. **Edit history** still shows that an erasure happened, along with your name and reason, so keep personal details out of the reason.
+**What erasing doesn’t reach:** feedback messages, alert emails already sent, copies you downloaded and database backups. If the visitor asked through Feedback, [erase their details from that message](#erase-details-from-a-message) too. **Edit history** still shows that an erasure happened, along with your name and reason, so keep personal details out of the reason.
 
 **Photo links can work a little longer.** After you exclude a report or make its photos private, someone who saved a photo’s direct link may still be able to open it for about an hour. Vercel, which hosts the site, keeps a temporary copy.
 
 To list excluded reports or large counts waiting for approval, use the flag filter in Reports.
+
+### Erase details from a message
+
+Open a message in Feedback and choose **Erase details**. Tick **Email address**, **Message** or both, then enter your name and a reason. This can’t be undone.
+
+- **Always removed:** the scrambled IP address and the link to the sender’s site activity, whatever you tick. If the message still has either, you can untick both boxes to remove only those.
+- **What stays:** the date, category, status and any report the message was about. An erased message reads **Message erased** in Admin and is blank in the CSV.
+- **Edit history** shows what was erased, when, by whom and why. It never holds the erased text, so keep personal details out of the reason.
+- **What erasing doesn’t reach:** the alert email, which contains the message but not the email address. Delete it from the inbox too. Resend may also keep a copy. Copies you downloaded and database backups don’t change either.
 
 ### Download everything
 

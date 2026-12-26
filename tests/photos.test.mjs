@@ -2157,6 +2157,54 @@ eveningTest("erasing contact details clears old copies and stops an open editor 
   await q("delete from entries where id = $1", [id]);
 });
 
+test("erasing feedback removes the chosen details and device links, and keeps a record", async t => {
+  const q = await globalThis.__bayfrontDb;
+  const add = async () => (await q(`insert into feedback (category, message, email, ip_hash, site_visit_id, resolved)
+    values ('Idea', 'I am Dana Ortiz', 'dana@example.org', 'hash', $1, true) returning id::text`, [randomUUID()]))[0].id;
+  const id = await add(), other = await add();
+  t.after(() => q("delete from feedback where id = any($1::bigint[])", [[id, other]]));
+  const { get, cookie } = await organizer("192.0.2.152");
+  const erase = (body, session = cookie, site = origin) => fetch(origin + "/api/admin", {
+    method: "PATCH", headers: { cookie: session, origin: site, "content-type": "application/json" },
+    body: JSON.stringify({ action: "erase_feedback", id, email: true, message: false, editor: "Sam", reason: "Sender asked", ...body }),
+  });
+  const row = async key => (await q("select * from feedback where id = $1", [key]))[0];
+  const untouched = await row(other);
+
+  assert.equal((await erase({}, "")).status, 401);
+  assert.equal((await erase({}, cookie, "https://example.org")).status, 403);
+  for (const body of [{ email: "yes" }, { message: undefined }, { id: "x" }, { editor: " " }, { reason: "" }])
+    assert.equal((await erase(body)).status, 400);
+  assert.equal((await erase({ id: "999999" })).status, 404);
+  assert.equal((await row(id)).email, "dana@example.org");
+
+  assert.equal((await erase({})).status, 200);
+  let saved = await row(id);
+  assert.deepEqual([saved.email, saved.message, saved.ip_hash, saved.site_visit_id], [null, "I am Dana Ortiz", null, null]);
+  // A repeated request adds no history.
+  assert.equal((await erase({})).status, 409);
+  assert.equal((await erase({ email: false })).status, 400);
+
+  assert.equal((await erase({ email: false, message: true, reason: "Sender asked again" })).status, 200);
+  saved = await row(id);
+  assert.equal(saved.message, "");
+  assert.doesNotMatch(JSON.stringify(saved), /Dana|dana@|hash"?:"hash/);
+  const [shown] = (await get("view=feedback&id=" + id)).rows;
+  assert.deepEqual([shown.category, shown.resolved, shown.has_device_details], ["Idea", true, false]);
+  assert.deepEqual(shown.erasures.map(({ editor, reason, erased }) => ({ editor, reason, erased })), [
+    { editor: "Sam", reason: "Sender asked", erased: ["email", "device"] },
+    { editor: "Sam", reason: "Sender asked again", erased: ["message"] }]);
+  assert.ok(shown.erasures.every(entry => !Number.isNaN(Date.parse(entry.at))));
+  const csv = await (await fetch(origin + "/api/export?type=feedback", { headers: { cookie } })).text();
+  assert.match(csv.split("\n").find(line => line.startsWith(`"${id}",`)), /,"Idea","",,"false","true",/);
+  assert.deepEqual(await row(other), untouched);
+
+  // The device link can go on its own.
+  assert.equal((await erase({ id: other, email: false })).status, 200);
+  saved = await row(other);
+  assert.deepEqual([saved.email, saved.ip_hash, saved.site_visit_id, saved.erasures[0].erased], ["dana@example.org", null, null, ["device"]]);
+});
+
 eveningTest("old IP hashes and device details are deleted when What we store says, by a save or a new visit", async t => {
   const q = await globalThis.__bayfrontDb;
   const visits = [randomUUID(), randomUUID()];

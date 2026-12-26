@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { LIMITS } from "@/lib/park";
-import { EDIT_FIELDS, FIELD_LABELS, type EditField, type ReportEdit } from "@/lib/report-fields";
+import { EDIT_FIELDS, FIELD_LABELS, type EditField, type FeedbackErasure, type ReportEdit } from "@/lib/report-fields";
 import { fullDate, plural } from "@/lib/format";
 import { fmtTime } from "@/lib/visit-time";
 import { parkTimestamp } from "./charts";
@@ -20,7 +20,7 @@ export function saveName(name: string) {
   try { localStorage.setItem(EDITOR_KEY, name.trim()); } catch { /* Storage disabled. */ }
 }
 
-function ChangeNote({ feedback }: { feedback?: string }) {
+function ChangeNote({ feedback, cite = true }: { feedback?: string; cite?: boolean }) {
   return (
     <div className="editor-row">
       <label className="field">Your name
@@ -29,10 +29,10 @@ function ChangeNote({ feedback }: { feedback?: string }) {
       <label className="field">Reason for change
         <input name="reason" required maxLength={500} autoComplete="off" />
       </label>
-      <label className="field">Feedback ID (optional)
+      {cite && <label className="field">Feedback ID (optional)
         <input name="feedback" maxLength={40} autoComplete="off" placeholder="Feedback #17"
           defaultValue={feedback ? `Feedback #${feedback}` : ""} />
-      </label>
+      </label>}
     </div>
   );
 }
@@ -40,11 +40,12 @@ function ChangeNote({ feedback }: { feedback?: string }) {
 // Read the form itself, so typing doesn't re-render the list around it.
 function edited(form: Element) {
   return [...form.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("input:not([name=editor]), textarea")]
-    .some(field => field.value !== field.defaultValue);
+    .some(field => field instanceof HTMLInputElement && field.type === "checkbox"
+      ? field.checked !== field.defaultChecked : field.value !== field.defaultValue);
 }
 
 export const hasUnsavedEdits = () => [...document.querySelectorAll(".report-editor")].some(edited);
-export const confirmLeaving = () => !hasUnsavedEdits() || window.confirm("Leave without saving your changes to this report?");
+export const confirmLeaving = () => !hasUnsavedEdits() || window.confirm("Leave without saving your changes?");
 
 export function ReportEditor({ report, feedback, onClose, onSaved, onConflict }: {
   report: Editable; feedback?: string; onClose: () => void; onSaved: () => void; onConflict: () => void;
@@ -146,17 +147,21 @@ const statusForms: Record<StatusChange, { label: string; effect: string; done: s
 };
 export const statusLabel = (change: StatusChange) => statusForms[change].label;
 
-export function StatusForm({ id, revision, change, feedback, onClose, onSaved, onConflict }: {
-  id: string; revision: number; change: StatusChange; feedback?: string; onClose: () => void; onSaved: (message: string) => void; onConflict: () => void;
+type ChangeForm = { onClose: () => void; onSaved: (message: string) => void; onConflict: () => void };
+
+// Says what a change does and asks who is making it and why.
+function ConfirmForm({ id, record, label, effect, note, choices, save, done, onClose, onSaved, onConflict }: ChangeForm & {
+  id: string; record: "report" | "message"; label: string; effect: string; note: React.ReactNode; choices?: React.ReactNode;
+  save: (data: FormData) => object; done: string;
 }) {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
   const form = useRef<HTMLFormElement>(null);
-  const { label, effect, done } = statusForms[change];
+  const failed = `Couldn’t update this ${record}. Please try again.`;
   useEffect(() => {
-    // The name is usually filled in already. Start at the first empty field.
+    // Start at the first choice. Without one, start at the first empty field, as the name is usually filled in.
     const fields = [...form.current!.querySelectorAll("input")];
-    (fields.find(field => !field.value) ?? fields[0]).focus();
+    (fields.find(field => field.type === "checkbox" || !field.value) ?? fields[0]).focus();
     form.current!.scrollIntoView({ block: "nearest" });
   }, []);
 
@@ -168,33 +173,74 @@ export function StatusForm({ id, revision, change, feedback, onClose, onSaved, o
     setBusy(true);
     setProblem("");
     try {
-      const res = await sendAdmin("PATCH", { action: "change_report_status", id, revision, change,
+      const res = await sendAdmin("PATCH", { ...save(data), id,
         editor: text("editor"), reason: text("reason"), feedback: text("feedback") });
       if (res.ok) {
         saveName(text("editor"));
         return onSaved(done);
       }
-      if (res.status === 401) setProblem("Sign in again to update this report.");
-      else setProblem((await res.json()).error ?? "Couldn’t update this report. Please try again.");
+      if (res.status === 401) setProblem(`Sign in again to update this ${record}.`);
+      else setProblem((await res.json()).error ?? failed);
       if (res.status === 409) onConflict();
     } catch {
-      setProblem("Couldn’t update this report. Please try again.");
+      setProblem(failed);
     }
     setBusy(false);
   }
 
   return (
-    <form className="report-editor" ref={form} aria-label={`${label}, report #${id}`} aria-describedby={`status-effect-${id}`} onSubmit={submit}
+    <form className="report-editor" ref={form} aria-label={`${label}, ${record === "report" ? "report" : "feedback"} #${id}`}
+      aria-describedby={`change-effect-${record}-${id}`} onSubmit={submit}
       onKeyDown={e => { if (e.key === "Escape" && !e.defaultPrevented && !busy &&
         (!edited(e.currentTarget) || window.confirm("Discard what you typed?"))) onClose(); }}>
-      <p id={`status-effect-${id}`}>{effect}</p>
-      <ChangeNote feedback={feedback} />
+      <p id={`change-effect-${record}-${id}`}>{effect}</p>
+      {choices}
+      {note}
       {problem && <p role="alert" className="error">{problem}</p>}
       <div className="editor-actions">
         <button className="btn primary" aria-disabled={busy} aria-busy={busy}>{busy ? "Saving…" : label}</button>
         <button type="button" className="text-action" onClick={onClose}>Cancel</button>
       </div>
     </form>
+  );
+}
+
+export function StatusForm({ id, revision, change, feedback, ...form }: ChangeForm & {
+  id: string; revision: number; change: StatusChange; feedback?: string;
+}) {
+  return <ConfirmForm {...form} {...statusForms[change]} id={id} record="report" note={<ChangeNote feedback={feedback} />}
+    save={() => ({ action: "change_report_status", revision, change })} />;
+}
+
+// Starts with the email address ticked, as erasing a report's contact details also keeps its notes.
+export function EraseFeedbackForm({ id, email, message, device, ...form }: ChangeForm & {
+  id: string; email: boolean; message: boolean; device: boolean;
+}) {
+  return <ConfirmForm {...form} id={id} record="message" label="Erase details" done="Details erased"
+    effect={`This permanently removes what you tick${device ? " and the linked device details" : ""}. The date, category and status stay. Don’t repeat personal details in the reason.`}
+    choices={<>
+      {(email || message) && <fieldset className="erase-choices">
+        <legend className="sr-only">What to erase</legend>
+        {email && <label><input type="checkbox" name="email" defaultChecked /> Email address</label>}
+        {message && <label><input type="checkbox" name="message" defaultChecked={!email && !device} /> Message</label>}
+      </fieldset>}
+      {message && <p>If this message was sent to an organizer as an email alert, that copy isn’t erased. Delete it from the inbox too.</p>}
+    </>}
+    note={<ChangeNote cite={false} />}
+    save={data => ({ action: "erase_feedback", email: data.has("email"), message: data.has("message") })} />;
+}
+
+const ERASED_LABELS = { email: "Email address erased", message: "Message erased", device: "Device details erased" };
+
+export function ErasureHistory({ erasures }: { erasures: FeedbackErasure[] }) {
+  return (
+    <ol className="edit-history">
+      {[...erasures].reverse().map((entry, i) => <li key={erasures.length - i}>
+        <p><b>{entry.editor}</b> · {parkTimestamp.format(new Date(entry.at))}</p>
+        <p>Reason: {entry.reason}</p>
+        <ul>{entry.erased.map(key => <li key={key}>{ERASED_LABELS[key]}</li>)}</ul>
+      </li>)}
+    </ol>
   );
 }
 
