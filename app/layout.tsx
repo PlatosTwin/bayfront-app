@@ -20,7 +20,8 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en">
+    // An early tap marks the page before React starts. See lib/focus-ring.ts.
+    <html lang="en" suppressHydrationWarning>
       <body>{children}</body>
     </html>
   );

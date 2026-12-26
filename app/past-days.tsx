@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { trackAction, undoTimeLeft } from "@/lib/browser-visit";
 import { reportClientIssue } from "@/lib/client-errors";
 import type { Counts } from "@/lib/counter";
+import { hasFocusRing } from "@/lib/focus-ring";
 import { fmtDate, plural, shortDate } from "@/lib/format";
 import { addDays, LIMITS, parkToday, trimLeadingEmptyDays, visitDuration } from "@/lib/park";
 import { fmtRange, minutes } from "@/lib/visit-time";
@@ -210,7 +211,7 @@ function Chart({ data, retry, metric, setMetric, selected, select }: {
                   <button type="button" disabled={!day} aria-pressed={date === selected}
                     id={`peak-${date}`}
                     className={active?.date === date ? "highlight" : undefined}
-                    onFocus={e => { if (e.currentTarget.matches(":focus-visible")) setPreview(date); }}
+                    onFocus={e => { if (hasFocusRing(e.currentTarget)) setPreview(date); }}
                     onBlur={() => setPreview(null)}
                     onClick={() => {
                       setPreview(null);

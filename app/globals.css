@@ -79,6 +79,8 @@ input, select { caret-color: var(--green); font-variant-numeric: tabular-nums; f
 :focus-visible { outline: 3px solid var(--green); outline-offset: 3px; }
 /* Scripts move focus here for keyboards and screen readers. There is nothing to operate, so skip the ring. */
 :is(main, h1, h2, p)[tabindex="-1"]:focus-visible { outline: none; }
+/* After a click or tap, only the field being typed in needs a ring. lib/focus-ring.ts sets this. */
+:root[data-pointer] :focus-visible:where(:not(textarea, input:not([type=radio], [type=checkbox]))) { outline: none; }
 ::selection { color: var(--deep); background: #c8e8d4; }
 [hidden] { display: none !important; }
 .sr-only, .skip-link:not(:focus) {
@@ -455,8 +457,8 @@ fieldset { min-inline-size: 0; padding: 0; border: 0; }
 .picker svg { color: var(--green); }
 .date > svg { position: absolute; top: 6px; left: calc(50% + 28px); pointer-events: none; }
 /* Keep dividers clear of the outline on either side of the active field. */
-.when > :focus-within + .time-field::before,
-.time-field:focus-within::before,
+:root:not([data-pointer]) .when > :focus-within + .time-field::before,
+:root:not([data-pointer]) .time-field:focus-within::before,
 .time-field:has([aria-expanded="true"])::before,
 .time-field:has([aria-expanded="true"]) + .time-field::before { visibility: hidden; }
 button.picker {
@@ -483,7 +485,7 @@ button.picker {
   box-shadow: 0 12px 34px #16372724, 0 2px 6px #1637270f;
   scroll-margin-block: 12px;
 }
-.time-field:last-of-type .time-panel { left: auto; right: 0; transform: none; }
+.time-field + .time-field .time-panel { left: auto; right: 0; transform: none; }
 .wheel-actions, .wheel-actions button {
   display: flex;
   align-items: center;
@@ -551,7 +553,7 @@ button.picker {
   mask-image: linear-gradient(transparent, #000 6% 94%, transparent);
 }
 .time-wheel::-webkit-scrollbar { display: none; }
-.time-wheel:focus-visible { outline: 2px solid var(--green); outline-offset: -2px; mask-image: none; }
+:root:not([data-pointer]) .time-wheel:focus-visible { outline: 2px solid var(--green); outline-offset: -2px; mask-image: none; }
 .time-wheel span {
   display: grid;
   place-items: center;
@@ -585,7 +587,7 @@ button.picker {
   letter-spacing: -.018em;
   cursor: pointer;
 }
-.picker:focus-within, .contact input:focus, .stepper input:focus {
+:root:not([data-pointer]) .picker:focus-within, .contact input:focus, .stepper input:focus {
   outline: 2px solid var(--green);
   outline-offset: 0;
 }
@@ -1178,7 +1180,7 @@ summary::-webkit-details-marker { display: none; }
   background: white;
   box-shadow: 0 1px 4px #103f3226, 0 0 0 1px #103f3209;
 }
-.metrics button:focus-visible, .feedback-types label:has(:focus-visible) {
+.metrics button:focus-visible, :root:not([data-pointer]) .feedback-types label:has(:focus-visible) {
   outline: 2px solid var(--green);
   outline-offset: -1px;
 }
@@ -1386,7 +1388,7 @@ summary::-webkit-details-marker { display: none; }
   padding: 4px 0 4px 6px;
   min-height: 24px;
 }
-.report-review:hover, .report-review:focus-visible { color: var(--deep); text-decoration: underline; }
+.report-review:hover, :root:not([data-pointer]) .report-review:focus-visible { color: var(--deep); text-decoration: underline; }
 .submission-help { position: relative; width: fit-content; margin-top: 5px; }
 .submitted {
   background: transparent;
@@ -1648,7 +1650,7 @@ body:has(.photo-viewer[open]) { overflow: hidden; }
   font-size: var(--text-12);
   font-weight: 450;
 }
-.foot .github-link:is(:hover, :focus-visible) { color: var(--green); }
+.foot .github-link:hover, :root:not([data-pointer]) .foot .github-link:focus-visible { color: var(--green); }
 .foot .build-version { margin: 0 0 10px 9px; font-size: var(--text-11); }
 .feedback-open { gap: 6px; background: transparent; }
 .feedback {

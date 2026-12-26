@@ -234,6 +234,100 @@ describe("the app in a browser", { concurrency: 4 }, () => {
     assert.deepEqual(await focused(page), { name: "btn primary save", ring: true });
   });
 
+  for (const input of ["mouse", "touch", "keyboard"]) {
+    test(`the focus ring shows only for a keyboard after closing something with a ${input}`, async t => {
+      const keyboard = input === "keyboard";
+      const button = (page, name) => page.getByRole("button", { name }).first();
+      const press = async target => {
+        if (keyboard) {
+          await target.focus();
+          await target.page().keyboard.press("Enter");
+        } else await (input === "touch" ? target.tap() : target.click());
+      };
+      const closed = async (page, name, what) => {
+        const state = await page.evaluate(() => {
+          const element = document.activeElement;
+          const ring = [element, element.closest(".picker")].some(e => e && getComputedStyle(e).outlineStyle !== "none");
+          return { name: element.getAttribute("aria-label") || element.innerText, ring };
+        });
+        assert.match(state.name, name, `focus after ${what}`);
+        assert.equal(state.ring, keyboard, `ring after ${what}`);
+      };
+      const { page, dialog, save } = await open(t);
+      const escape = () => page.keyboard.press("Escape");
+      if (keyboard) await page.keyboard.press("Tab");
+
+      for (const [opener, close, focus] of [["What we store", "Close", /^What we store/], ["Feedback", "Close feedback", /^\s*Feedback/]]) {
+        for (const leave of [() => press(button(page, close)), escape]) {
+          await press(page.getByRole("button", { name: opener, exact: true }));
+          await page.locator("dialog[open]").waitFor();
+          await leave();
+          await page.locator("dialog[open]").waitFor({ state: "detached" });
+          await closed(page, focus, opener);
+        }
+      }
+      for (const leave of [() => press(button(page, "Done")), () => press(button(page, /^Now/)), escape]) {
+        await press(page.locator("button[name=end]"));
+        await page.getByRole("dialog", { name: "To time" }).waitFor();
+        await leave();
+        await page.getByRole("dialog", { name: "To time" }).waitFor({ state: "detached" });
+        await closed(page, /To/, "the time picker");
+      }
+      await count(page, 1);
+      for (const leave of [() => press(button(page, "Keep editing")), escape]) {
+        await press(save);
+        await dialog.waitFor();
+        await leave();
+        await dialog.waitFor({ state: "hidden" });
+        await closed(page, /Save count/, "Check your visit");
+      }
+      await count(page, 2);
+      await press(save);
+      await savedHeading(page).waitFor();
+      await escape();
+      await closed(page, /Undo/, "the Undo message");
+
+      const { page: past } = await open(t, { view: "#past" });
+      if (keyboard) await past.keyboard.press("Tab");
+      const day = past.locator(".chart button:enabled").first();
+      await press(day);
+      await press(button(past, "All days"));
+      await closed(past, /12 people/, "All days");
+      await press(past.locator(".report-review"));
+      await past.locator("dialog[open]").waitFor();
+      await past.keyboard.press("Escape");
+      await past.locator("dialog[open]").waitFor({ state: "detached" });
+      await closed(past, /^Flag/, "the flag form");
+    });
+  }
+
+  test("the focus ring returns with the Tab key, and typing doesn't bring it back", async t => {
+    const { page } = await open(t);
+    const link = page.getByRole("button", { name: "What we store" });
+    await page.getByRole("button", { name: "Visit notes" }).click();
+    const notes = page.locator("#visit-notes textarea");
+    await notes.pressSequentially("Hi");
+    await page.keyboard.press("Enter");
+    await link.focus();
+    assert.equal((await focused(page)).ring, false);
+    await page.keyboard.press("Shift+Tab");
+    await page.keyboard.press("Tab");
+    assert.deepEqual(await focused(page), { name: "what-we-store", ring: true });
+    for (const key of ["PageUp", "ArrowDown"]) {
+      await page.locator("button[name=start]").click();
+      const wheel = page.locator(".time-wheel:focus");
+      const ring = () => wheel.evaluate(element => getComputedStyle(element).outlineStyle !== "none");
+      assert.equal(await ring(), false);
+      await page.keyboard.press(key);
+      assert.equal(await ring(), true, `ring after ${key}`);
+      await page.keyboard.press("Escape");
+    }
+    await page.locator("#people").click();
+    assert.equal((await focused(page)).ring, true, "a field being typed in keeps its ring");
+    await page.locator("select[name=date]").focus();
+    assert.equal(await page.locator(".picker.date").evaluate(e => getComputedStyle(e).outlineStyle), "none");
+  });
+
   for (const iPhone of [true, false]) {
     test(`Now sets the time and the picker closes ${iPhone ? "on an iPhone" : "in other browsers"}`, async t => {
       const { page } = await open(t, { iPhone });
@@ -588,6 +682,19 @@ describe("the app in a browser", { concurrency: 4 }, () => {
     // Turning the wheel by hand still works afterwards.
     await turn("AM or PM", 1);
     await shows("12:00 PM");
+  });
+
+  test("open time pickers stay inside the page on phones", async t => {
+    for (const [width, textSize] of [[320, 17], [320, 53], [390, 17], [390, 34]]) {
+      const { page } = await open(t, { size: { width, height: 664 }, textSize });
+      for (const name of ["start", "end"]) {
+        await page.locator(`button[name=${name}]`).tap();
+        const box = await page.locator(".time-panel").boundingBox();
+        assert.ok(box.x >= 0 && box.x + box.width <= width, `${name} runs from ${box.x} to ${box.x + box.width} at ${width}px and ${textSize}pt`);
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width, `page width with ${name} open`);
+        await page.keyboard.press("Escape");
+      }
+    }
   });
 
   test("an open time picker follows a rotation but not the address bar", async t => {
@@ -1192,6 +1299,30 @@ describe("Admin on a desktop", () => {
     await page.getByRole("button", { name: "← Back to Feedback" }).click();
     await row(1).locator("[aria-expanded=true]").waitFor();
     assert.equal(await page.evaluate(() => window.history.length), scrolled);
+  });
+
+  test("Admin shows the focus ring only for a keyboard after a form closes", async t => {
+    const { page, section, row } = await admin(t);
+    await section("Reports");
+    const report = row(30);
+    await report.locator(".record-line").click();
+    for (const name of ["Edit report #30", "Exclude from public results"]) {
+      const opener = report.getByRole("button", { name, exact: true });
+      for (const keyboard of [false, true]) {
+        for (const leave of [() => page.keyboard.press("Escape"), () => keyboard ? page.keyboard.press("Escape")
+          : report.getByRole("button", { name: "Cancel" }).click()]) {
+          if (keyboard) {
+            await opener.focus();
+            await page.keyboard.press("Enter");
+          } else await opener.click();
+          await report.locator(".report-editor").waitFor();
+          await leave();
+          await report.locator(".report-editor").waitFor({ state: "detached" });
+          assert.ok(await opener.evaluate(element => element === document.activeElement), `focus after ${name}`);
+          assert.equal((await focused(page)).ring, keyboard, `ring after ${name}`);
+        }
+      }
+    }
   });
 
   test("unsaved edits need confirmation and survive a narrower window", async t => {

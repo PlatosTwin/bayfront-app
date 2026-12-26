@@ -1,5 +1,6 @@
 import { initBotId } from "botid/client/core";
 import { reportClientIssue } from "@/lib/client-errors";
+import { trackFocusRing } from "@/lib/focus-ring";
 
 if (process.env.NEXT_PUBLIC_BOT_CHECKS === "1") {
   initBotId({
@@ -9,5 +10,6 @@ if (process.env.NEXT_PUBLIC_BOT_CHECKS === "1") {
   });
 }
 
+trackFocusRing();
 window.addEventListener("error", () => reportClientIssue("javascript"));
 window.addEventListener("unhandledrejection", () => reportClientIssue("unhandled_rejection"));
