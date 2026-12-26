@@ -149,7 +149,7 @@ export async function POST(req: Request) {
     );
     if (!removed) {
       const [kept] = await q("select 1 from entries where undo_hash = $1", [undoHash]);
-      if (kept) return Response.json({ error: "The undo period ended. Your count is saved." }, { status: 409 });
+      if (kept) return Response.json({ error: "It’s too late to undo. Your count is saved." }, { status: 409 });
       // Repeating Undo after the response was lost is safe. The report is already absent.
     }
     return Response.json({ ok: true });
@@ -219,7 +219,7 @@ export async function POST(req: Request) {
   if (retried && !photosChanged) return alreadySaved(retried);
 
   if (!retried && ipHash && !await reserve(q, "report:" + ipHash, { max: LIMITS.perIpPerHour, seconds: 3600 }))
-    return bad("Lots of reports from this device in the last hour. Try again later.", 429, "report_limit");
+    return bad("Too many reports from your internet connection in the past hour. Please try again later.", 429, "report_limit");
 
   const photos: Photo[] = [];
   const sharePhotos = body.sharePhotos === true && !notes?.includes(TEST_VISIT_MARKER);

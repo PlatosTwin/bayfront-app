@@ -46,8 +46,8 @@ export function OverviewPanel({ summary, open, openDay, inbox, unread, pending }
               open={day => openDay(day, metric === "reports" ? "newest" : metric)} />
           : <p className="fine-print">No reports in the past 14 days.</p>}
         <p className="fine-print">
-          {metric !== "reports" && "Each day shows the highest count for this category in a single report. "}
-          Includes flagged reports and excludes tests. Select a day to see its reports.
+          {metric !== "reports" && "Each day shows the highest number in any one report. "}
+          The chart includes flagged reports and leaves out tests. Select a day to see its reports.
         </p>
       </article>
       <div className="admin-stack">
@@ -118,8 +118,8 @@ export function CoveragePanel({ summary, today }: { summary: Coverage; today: st
       <b>{detail || "Select an hour to see how often it was covered."}</b>
       <span>Fewer {[0, 1, 2, 3, 4].map(d => <i key={d} data-depth={d} />)} More</span>
     </div>
-    <p className="fine-print">Each cell counts dates with an observation during that hour, even if several reports overlap.
-      A dash means no observation. {missing} of the {hours.length * 7} time slots shown have no reports.</p>
+    <p className="fine-print">Each number is how many dates had a report during that hour. Several reports on the same date count once.
+      A dash means no date had a report. {missing} of the {hours.length * 7} time slots shown have no reports.</p>
   </section>;
 }
 
@@ -142,8 +142,8 @@ export function QualityPanel({ summary: q, queue, change, page, children }: {
     {q.rows.length ? children : <p className="card fine-print">
       {queue === "checked" ? "Reports you mark as checked appear here." : "Nothing left to check."}</p>}
     <Pages page={q.page} pages={q.pages} change={page} />
-    <p className="fine-print">Possible duplicates have identical dates, times, and all three counts. Location is where the device was when it sent the report, compared with the park’s boundary on Marin County’s map.
+    <p className="fine-print">Possible duplicates are reports with the same date, times and all three counts. Inside and outside compare the location someone shared with the park’s boundary on Marin County’s map.
       A possible typing mistake has more than {LIMITS.dogsPerPerson} dogs for each person with dogs, or has no dogs while another report counted at least {LIMITS.missedDogs} at the same time.
-      Checking or flagging a report leaves its counts intact. Editing a checked report puts it back in the queue.</p>
+      Checking or flagging a report doesn’t change the counts. Editing a checked report puts the report back in the queue.</p>
   </section>;
 }

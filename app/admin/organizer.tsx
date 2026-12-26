@@ -212,7 +212,7 @@ export default function Organizer() {
         setLoading("");
         setData(result);
       })
-      .catch(() => { if (!next.signal.aborted) setProblem("Couldn’t reach the dashboard. Check your connection and retry. If this continues, check the database and Vercel logs."); });
+      .catch(() => { if (!next.signal.aborted) setProblem("Couldn’t load the dashboard. Check your connection and try again. If the dashboard still doesn’t load, check the database and the Vercel logs."); });
     return () => next.abort();
   }, [request]);
 
@@ -271,7 +271,7 @@ export default function Organizer() {
       </div> : !data ? <p className="card loading-label" role="status">
         <span className="spinner" aria-hidden="true" />{loading}
       </p>
-        : data.access === "unavailable" ? <p className="card">Organizer access hasn’t been configured yet.</p>
+        : data.access === "unavailable" ? <p className="card">Organizer sign-in hasn’t been set up yet.</p>
         : data.access === "granted" ? <Dashboard data={data} load={load} request={request} loading={loading}
           step={step} open={open} refresh={refresh} />
         : <SignIn onLogin={() => { setData(null); load(request, { history: "none" }); restore.current = { signedIn: true }; }} />}

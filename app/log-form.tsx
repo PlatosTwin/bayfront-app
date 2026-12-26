@@ -33,7 +33,7 @@ const locationHelp = {
   blocked: "Location access is blocked. Allow location for this site in your browser, then try again.",
   timeout: "Your phone didn’t find a location in time. Try again with a better signal.",
   unavailable: "Your device couldn’t find a location. Check that Location Services is on.",
-  unsupported: "This browser can’t share a location. Open the secure link in Safari or another browser.",
+  unsupported: "This browser can’t share a location. Open this site in Safari or Chrome instead.",
 };
 
 type FormError = { field?: string; message: string };
@@ -72,8 +72,8 @@ export default function LogForm({ view, onNewVisit, draft, setDraft, feedback }:
   const notesBefore = useRef("");
   const [panel, setPanel] = useState<"notes" | "contact" | null>(null);
   const testVisit = notes.includes(TEST_VISIT_MARKER);
-  const locationDisclosure = "The public CSV shows whether your location falls inside the park. Only organizers see your coordinates.";
-  const locationLater = "We’ll add your location when you save. " + (testVisit ? "Only organizers can see this test visit." : locationDisclosure);
+  const locationDisclosure = "Everyone can see that you shared a location and whether that location was inside the park. Only organizers can see the exact location.";
+  const locationLater = "We’ll add your location when you save your count. " + (testVisit ? "Only organizers can see this test visit." : locationDisclosure);
   const [photos, setPhotos] = useState<VisitPhotos>({ files: [], shared: false, busy: false });
   const [last] = useState(recall);
   const [contact, setContact] = useState<Contact>({ name: last.name, email: last.email, phone: last.phone });
@@ -365,7 +365,7 @@ export default function LogForm({ view, onNewVisit, draft, setDraft, feedback }:
     } catch {
       trackAction("save_failed");
       reportClientIssue(photos.files.length ? "upload_network" : "report_network");
-      setError({ message: "We couldn’t confirm the save. Check your connection and try again." });
+      setError({ message: "We can’t tell if your count was saved. Check your connection and save again. If you change nothing first, your visit won’t be added twice." });
       setStatus("idle");
     }
   };
@@ -380,7 +380,7 @@ export default function LogForm({ view, onNewVisit, draft, setDraft, feedback }:
         body: JSON.stringify({ undo: true, saveKey: saveKey.current }),
       });
       if (res.status === 409) {
-        setUndoError("The undo period ended. Your count is saved.");
+        setUndoError("It’s too late to undo. Your count is saved.");
         setStatus("done");
         setDraft(false);
         if (currentView() !== "log") location.hash = "#log";
@@ -394,7 +394,7 @@ export default function LogForm({ view, onNewVisit, draft, setDraft, feedback }:
       if (currentView() !== "log") location.hash = "#log";
       setStatus("idle");
     } catch {
-      setUndoError("Couldn’t confirm Undo. Check your connection and retry.");
+      setUndoError("We can’t tell if Undo worked. Check your connection and try again.");
       setStatus("saved");
     }
   };
@@ -404,7 +404,7 @@ export default function LogForm({ view, onNewVisit, draft, setDraft, feedback }:
     return (
       <>
         {showCoverage && saved && view === "coverage" && (
-          <p className="coverage-pending" role="status">Your count will appear here when the Undo window closes.</p>
+          <p className="coverage-pending" role="status">Coverage will include your visit in a few seconds.</p>
         )}
         <section className="card message visit-receipt" hidden={!visible}>
           <div className="badge"><Icon name="check" size={30} /></div>
@@ -427,7 +427,7 @@ export default function LogForm({ view, onNewVisit, draft, setDraft, feedback }:
           )}
           <div className="receipt-feedback">
             <p><strong>How have you liked using this web app?</strong></p>
-            <p>We’d love to hear your comments, feature requests, or bug reports.</p>
+            <p>Tell us what you like, what’s broken or what’s missing.</p>
             <FeedbackButton dialog={feedback} receipt />
           </div>
         </section>
@@ -607,16 +607,16 @@ export default function LogForm({ view, onNewVisit, draft, setDraft, feedback }:
               </p>
               {loc.kind === "error" && <>
                 {loc.reason === "blocked" && <p className="hint">
-                  On iPhone, check Settings → Privacy &amp; Security → Location Services.
-                  Allow your browser access while using the app. If you opened a link in another app, try Safari.
+                  On an iPhone, open Settings → Privacy &amp; Security → Location Services, choose your browser, then choose While Using the App.
+                  If you opened this site inside another app, open this site in Safari instead.
                 </p>}
                 <div><button type="button" onClick={toggleLocation}>Try again</button>
-                  <span>You can save without location.</span></div>
+                  <span>You can save your count without a location.</span></div>
               </>}
             </div>
             <div className="remembered">
-              <p className="hint" role="status">{cleared && !remembered && !hasContact ? "Saved details and browser ID cleared."
-                : "This browser keeps these choices for your next visit, and a random ID once you save."}</p>
+              <p className="hint" role="status">{cleared && !remembered && !hasContact ? "This browser no longer has your contact details, location choice or browser ID."
+                : "This browser remembers your contact details and location choice for next time. Saving a count also gives this browser a random ID."}</p>
               {remembered && <button type="button" onClick={forgetDetails}>Forget<span className="sr-only"> saved contact details, location choice and browser ID</span></button>}
             </div>
           </div>

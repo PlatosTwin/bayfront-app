@@ -21,7 +21,7 @@ export async function checkBrowser(req: Request) {
     if (canSubmit(result)) return null;
   } catch {
     recordAfter(req, "verification");
-    return Response.json({ error: "Browser verification is unavailable. Please try again in a moment." },
+    return Response.json({ error: "We can’t check your browser right now. Please try again in a moment." },
       { status: 503 });
   }
   recordAfter(req, blockCode(req));

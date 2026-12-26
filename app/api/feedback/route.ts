@@ -42,7 +42,7 @@ export async function POST(req: Request) {
   const q = await db();
   const hash = ipHashFor(req);
   if (hash && !await reserve(q, "feedback:" + hash, { max: LIMITS.feedbackPerIpPerHour, seconds: 3600 }))
-    return bad("Too many messages in the past hour. Please try again later.", 429);
+    return bad("Too many messages from your internet connection in the past hour. Please try again later.", 429);
   const [result] = await q(
     `with target as (
        select id from ${PUBLIC_ENTRIES}
