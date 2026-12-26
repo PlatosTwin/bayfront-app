@@ -341,7 +341,7 @@ If you change what the site stores, update [the text of What we store](app/what-
 
 Vercel publishes the `main` branch from GitHub. The app creates its database tables the first time it runs. The app records the setup in the `schema_versions` table, and repeats the setup only when a release changes the tables. If you remove a table or column by hand, also delete the rows in `schema_versions`. The next server to start will then create the table or column again, without its old data.
 
-`survey.savebayfrontdogpark.org` serves the same site as `bayfront-app.vercel.app`. Browsers treat the two addresses as separate sites. Someone who uses both gets two browser IDs and two sets of remembered details.
+`survey.savebayfrontdogpark.org` is added to the Vercel project, but the address isn’t live yet. Browsers will treat it and `bayfront-app.vercel.app` as separate sites. Someone who uses both will get two browser IDs and two sets of remembered details.
 
 ### Bot protection
 
@@ -474,7 +474,7 @@ When you open a report, Admin shows **Same browser profile as** with links to th
 - using another browser, browser profile or device, a private window, or the home screen app on an iPhone;
 - clearing cookies or tapping **Forget**;
 - going more than 400 days without saving a report;
-- using the site’s [other address](#deployment).
+- using the site’s [second address](#deployment), once that address is live.
 
 A browser that blocks cookies gets a new ID with every report. Someone who wants to hide repeat reports can get a new ID on purpose, for example by clearing cookies.
 
