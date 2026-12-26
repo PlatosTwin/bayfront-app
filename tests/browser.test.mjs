@@ -669,7 +669,9 @@ describe("the app in a browser", { concurrency: 4 }, () => {
   test("Back and a reload return to the same place, and a tapped tab starts at the top", async t => {
     const { page, api } = await open(t);
     api.days = manyDays;
-    const place = () => page.evaluate(() => Math.round(scrollY));
+    // The app scrolls when the next frame is laid out, just after the cards join the page.
+    const place = () => page.evaluate(() => new Promise(resolve =>
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve(Math.round(scrollY))))));
     const past = page.locator(".tabs a").nth(2);
     await past.evaluate(link => link.click());
     await page.locator(".day-card").nth(19).waitFor();
