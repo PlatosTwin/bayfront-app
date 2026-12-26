@@ -13,6 +13,8 @@ Neighbors count people and dogs at Bayfront Park in Mill Valley, California. No 
 
 **If the page reloads before you save,** your date, times, counts and notes come back. Your photos and location don’t, so add them again. Contact details come back only if they were remembered from an earlier visit. To clear the count, choose **Start over**.
 
+**If the page reloads or loses its connection while saving,** tap **Save count** again. The visit is added only once, unless you change it or add photos again first. In that case, check Past Days before you save: if the first save worked, your visit is already there.
+
 ### Time rules
 
 - A visit must have started within the past 48 hours, and it can’t end in the future.
