@@ -1566,8 +1566,6 @@ test("public CSV exports individual reports across all dates and keeps the Pacif
              ('2018-09-01','11:00','11:30',3,0,0,null,null,37.8970442,-122.5253611),
              ('2018-09-01','15:30','16:00',500,2,2,null,'##314##',null,null)
       returning id`);
-  // The database shares the mocked clock. Reports this old would hide their location.
-  await q("update entries set created_at = '2026-12-24' where visit_date in ('2020-01-02', '2018-09-01')");
   await q(`insert into entry_photos (entry_id, position, jpeg, public_id)
            values ($1, 1, 'test', $2), ($1, 2, 'test', null)`, [row.id, randomUUID()]);
   const login = await fetch(origin + "/api/admin", {
@@ -2124,25 +2122,6 @@ eveningTest("Vercel can serve repeat photo views, and other addresses never reac
   assert.equal(paused.headers.get("vercel-cdn-cache-control"), null);
   assert.equal((await fetch(origin + "/api/days")).status, 200);
   await q("delete from limit_usage where key = 'photo-reads'");
-});
-
-test("a location sent when only organizers could see it stays out of public results", async t => {
-  const q = await globalThis.__bayfrontDb;
-  const cutoff = Date.parse("2026-12-23T11:30:00-08:00");
-  const ids = [];
-  for (const [time, created] of [["06:01", cutoff - 1000], ["06:02", cutoff]])
-    ids.push((await q(`insert into entries (visit_date, start_time, end_time, people, people_with_dogs, dogs, lat, lng, created_at)
-      values ($1::date - 4, $2, '06:30', 3, 0, 0, 37.895, -122.5253, $3) returning id::text`, [date, time, new Date(created)]))[0].id);
-  t.after(() => q("delete from entries where id = any($1::bigint[])", [ids]));
-  const entries = (await history()).days.flatMap(day => day.entries);
-  assert.deepEqual(["06:01", "06:02"].map(time => entries.find(entry => entry.start === time).hasLocation), [false, true]);
-  const [head, ...lines] = (await (await fetch(origin + "/api/days?format=csv")).text()).trim().split("\r\n").map(line => line.split(","));
-  assert.deepEqual(["06:01", "06:02"].map(time => {
-    const line = lines.find(cells => cells[head.indexOf("start_time")] === time);
-    return [line[head.indexOf("has_location")], line[head.indexOf("within_park")]];
-  }), [["false", ""], ["true", "true"]]);
-  const { get } = await organizer("192.0.2.153");
-  for (const id of ids) assert.equal((await get("view=reports&id=" + id)).rows[0].within_park, true);
 });
 
 test("erasing a report or message also clears the times and device of its activity, but not the totals", async t => {

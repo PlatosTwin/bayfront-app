@@ -106,7 +106,6 @@ Each row has the visit date and times, the length in minutes, the three counts, 
 - **Organizers** can get the exact coordinates in their private download.
 - **Everyone** can see that you shared a location, but not the coordinates. Past Days shows a pin on the report. The number beside the pin in the day’s heading is how many reports have a location.
 - **Everyone** can also see whether that location was inside the park, in the `within_park` column of the public CSV. It is `true` inside the park or on its boundary, `false` outside, and blank if you didn’t share a location.
-- **Reports sent before December 23, 2026 at 11:30 AM Pacific** never show a location to the public: no pin, `has_location=false` and a blank `within_park`. The form said then that only organizers could see it. Organizers still can.
 
 **Your browser remembers some details for next time.** They stay on your device:
 

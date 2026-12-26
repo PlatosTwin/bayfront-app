@@ -1,5 +1,5 @@
 import { connection } from "next/server";
-import { COUNT_IS_HELD, db, IS_TEST_VISIT, LOCATION_IS_PUBLIC, PUBLIC_ENTRIES, WITHIN_PARK } from "@/lib/db";
+import { COUNT_IS_HELD, db, IS_TEST_VISIT, PUBLIC_ENTRIES, WITHIN_PARK } from "@/lib/db";
 import { addDays, parkToday, TEST_VISIT_MARKER, visitDuration } from "@/lib/park";
 import { publicExport } from "@/lib/public-export";
 
@@ -32,8 +32,8 @@ export async function GET(req: Request) {
   // JSON requests don't include the result.
   const rows = (await q(
     `select public_report_id::text as report_id, visit_date::text as date, start_time, end_time,
-            people, people_with_dogs, dogs, quality_flagged, ${COUNT_IS_HELD} as held, (lat is not null and lng is not null and ${LOCATION_IS_PUBLIC}) as has_location,
-            ${exporting ? `case when ${LOCATION_IS_PUBLIC} then ${WITHIN_PARK} end` : "null::boolean"} as within_park,
+            people, people_with_dogs, dogs, quality_flagged, ${COUNT_IS_HELD} as held, (lat is not null and lng is not null) as has_location,
+            ${exporting ? WITHIN_PARK : "null::boolean"} as within_park,
             array(select public_id::text from entry_photos
                   where entry_id = entries.id and public_id is not null
                   order by position) as photos
