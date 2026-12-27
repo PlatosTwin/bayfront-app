@@ -16,6 +16,7 @@ All dates and times are Pacific. Times are within about a minute of when the cha
 
 - A new report says **Weather not in yet** until the National Weather Service publishes the weather, usually within an hour or two. Before, the report said **Weather not available**.
 - Under each report, the temperature, clouds and wind share one line, the rain has the next line, and sunrise and sunset have the last. Before, the rain could appear on either of the first two lines.
+- After you save a count, the screen no longer has an empty space where **Undo** was. When the ten seconds for **Undo** end, the question about how you like the site takes its place, and nothing else moves. **Undo** now stays for the full ten seconds. Before, a tap elsewhere on the page shrank **Undo** to a small button. The **×** is gone.
 
 ## December 25, 2026
 
