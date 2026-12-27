@@ -15,6 +15,7 @@ All dates and times are Pacific. Times are within about a minute of when the cha
 
 ### Other changes
 
+- The site now asks iPhones not to turn dates, place names and phone numbers into links. Adding a link while the page is still starting can cause **Error in the page’s code** in Admin.
 - On an iPhone, the date and time boxes in Admin’s edit form no longer run past the edge of the card.
 - A new report says **Weather not in yet** until the National Weather Service publishes the weather, usually within an hour or two. Before, the report said **Weather not available**.
 - Under each report, the temperature, clouds and wind share one line, the rain has the next line, and sunrise and sunset have the last. Before, the rain could appear on either of the first two lines.
