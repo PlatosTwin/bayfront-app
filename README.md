@@ -197,10 +197,24 @@ On a wide window, Reports, Data quality and Feedback show one line per record. S
 
 - **Search** looks through names, email addresses, phone numbers, notes and report IDs. In Feedback, it looks through messages, email addresses and IDs. What you search for never appears in the page address.
 - **Any date** filters reports by visit date. Pick a recent range, or **Choose dates…** to set your own. You can also filter by tests, flags, location, photos, notes, contact details and edits. **Flagged by organizers** finds reports where someone chose **Flag as possibly inaccurate**. **Any automatic flag** finds reports with a [review flag](#review-flags-and-storage) that the app added.
-- **Export shown** downloads every record that matches, not just the page you see.
+- **Column headings** sort Reports and Data quality. Select a heading to sort by it, and select it again to reverse the order. An arrow marks the sorted column. Sorting covers every matching report, not just the page you see. Narrow windows show a sort menu in Reports instead of headings. [How each column sorts](#how-each-column-sorts).
+- **Export shown** downloads every record that matches, not just the page you see. The file is always in date order.
 - In Feedback, tick several messages to mark them read, resolve them or archive them together. The tick boxes appear only in a wide window.
 
 The browser’s Back button returns to the previous section with its filters, open row and scroll position. A reload keeps the section and filters. Admin asks before it discards unsaved changes to a report.
+
+#### How each column sorts
+
+| Column | Order |
+| --- | --- |
+| Report | Report number |
+| Date | Visit date, then start time |
+| Time | Time of day, whatever the date. Visits with the same start time go by end time. |
+| People, With dogs, Dogs, Photos | Number |
+| Name and notes | Names from A to Z, then reports with only notes |
+| Status | What needs a look first: awaiting approval, flagged, possible typing mistake, large count, unusual time, outside park, older photo, same as another report. Then excluded, test data, edited, checked and inside park. A report with several labels goes by the first of them on this list. |
+
+Reports that tie go newest first. When you sort by name, photos or status, reports with an empty cell in that column come last in both directions.
 
 ### Find a record
 

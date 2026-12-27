@@ -4,8 +4,8 @@ import { Icon } from "../icons";
 // On a wide screen, each record is one line that opens in place. On a narrow one,
 // the line is hidden and the whole card shows. Both stay mounted, so resizing the
 // window never throws away an unfinished edit.
-export function RecordList({ label, kind, columns, select, children }: {
-  label: string; kind: "reports" | "feedback"; columns: string[]; select?: ReactNode; children: ReactNode;
+export function RecordList({ label, kind, columns, headings, select, children }: {
+  label: string; kind: "reports" | "feedback"; columns?: string[]; headings?: ReactNode; select?: ReactNode; children: ReactNode;
 }) {
   function navigate(event: KeyboardEvent<HTMLElement>) {
     if (event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) return;
@@ -22,7 +22,7 @@ export function RecordList({ label, kind, columns, select, children }: {
     <section className="record-list" data-kind={kind} aria-label={label} onKeyDown={navigate}>
       <div className="record-headings">
         {select}
-        <div className="record-cells" aria-hidden="true"><span />{columns.map(name => <span key={name}>{name}</span>)}</div>
+        {headings ?? <div className="record-cells" aria-hidden="true"><span />{columns?.map(name => <span key={name}>{name}</span>)}</div>}
       </div>
       {children}
     </section>

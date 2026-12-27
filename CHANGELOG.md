@@ -17,6 +17,8 @@ All dates and times are Pacific. Times are within about a minute of when the cha
 
 ### Other changes
 
+- In Admin, the column headings in Reports and Data quality sort the list. Select a heading again to reverse the order. **Time** sorts by time of day, and **Status** puts reports that need a look first. [How each column sorts](README.md#how-each-column-sorts). In a wide window, the headings replace the old sort menu.
+- In Admin’s Overview, selecting a day while the chart shows **People with dogs** opens that day’s reports. Before, an error message appeared.
 - The site now asks iPhones not to turn dates, place names and phone numbers into links. Adding a link while the page is still starting can cause **Error in the page’s code** in Admin.
 - On an iPhone, the date and time boxes in Admin’s edit form no longer run past the edge of the card.
 - A new report says **Weather not in yet** until the National Weather Service publishes the weather, usually within an hour or two. Before, the report said **Weather not available**.
