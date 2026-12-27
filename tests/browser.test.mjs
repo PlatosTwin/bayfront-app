@@ -1400,6 +1400,35 @@ describe("the app in a browser", { concurrency: 4 }, () => {
     }
   });
 
+  test("an iPhone can't turn the park's place name into a link before the page starts", async t => {
+    const context = await browser.newContext({ viewport: phone, hasTouch: true, isMobile: true });
+    t.after(() => context.close());
+    const page = await context.newPage();
+    const errors = [];
+    page.on("pageerror", error => errors.push(error.message));
+    // Safari adds the link once the page loads, unless the page turns that off. On a slow phone,
+    // that can be before React starts, so add it as soon as the text arrives.
+    await page.addInitScript(() => {
+      const observer = new MutationObserver(() => {
+        const place = document.querySelector(".park-header p");
+        if (!place || !document.querySelector(".tabs")) return;
+        observer.disconnect();
+        window.linksChecked = true;
+        if (document.querySelector('meta[name="format-detection"]')?.content.includes("address=no")) return;
+        const link = document.createElement("a");
+        link.append(place.lastChild);
+        place.append(link);
+      });
+      observer.observe(document, { childList: true, subtree: true });
+    });
+    await page.goto(origin);
+    await page.locator("#people").waitFor();
+    assert.equal(await page.evaluate(() => window.linksChecked), true);
+    assert.deepEqual(errors, []);
+    const setting = await page.locator('meta[name="format-detection"]').getAttribute("content");
+    for (const kind of ["telephone", "date", "address", "email"]) assert.match(setting, new RegExp(`${kind}=no`));
+  });
+
   test("opening Feedback on a desktop doesn't shift the page", async t => {
     const desktop = await chromium.launch({ ignoreDefaultArgs: ["--hide-scrollbars"] });
     t.after(() => desktop.close());
