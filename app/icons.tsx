@@ -35,6 +35,7 @@ const icons = {
   clock: <><circle cx="12" cy="12" r="9.5"/><path d="M12 6v6l4 2.5"/></>,
   covered: <><circle cx="12" cy="12" r="9.5"/><path d="m7.5 12 3 3 6-6"/></>,
   unreported: <circle cx="12" cy="12" r="9.5" strokeDasharray="3 4.46"/>,
+  arrow: <path d="M12 4.5v15m-6-6 6 6 6-6"/>,
   down: <path d="m6 9 6 6 6-6"/>,
   collapse: <path d="m7 4 5 5 5-5M7 20l5-5 5 5"/>,
   expand: <path d="m7 9 5-5 5 5M7 15l5 5 5-5"/>,

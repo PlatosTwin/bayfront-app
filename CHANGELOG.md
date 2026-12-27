@@ -10,15 +10,21 @@ All dates and times are Pacific. Times are within about a minute of when the cha
 
 ### Changes to the data
 
-- **5:58 PM: Organizers can change a report’s times only in five-minute steps.** Admin’s edit form now has the same time picker as the visit form. Before, organizers could enter any minute. No report had a time between steps when this changed. ([00b022c](https://github.com/PlatosTwin/bayfront-app/commit/00b022cca85622af2d87914c85809db7c8f3b99e))
+- **6:09 PM: New photos keep the date and time they were taken.** Organizers also see whether the visitor used **Take photo** or **Add photos**. Admin marks a report **Older photo** if a photo is dated before the day of the visit. In the organizers’ private download, `flags` shows `older_photo`. Many photos have no date, and a missing date never adds the mark. Photos sent before this change, or from a page opened before it, have no date. The counts, public pages and public downloads don’t change. **What we store** explains what the site keeps. ([54bfbe2](https://github.com/PlatosTwin/bayfront-app/commit/54bfbe282d460f520b55eab69a26d76b74b74519))
+- **6:03 PM: Coverage runs from 7 AM to 6 PM.** Before, coverage ran from 8 AM to 5 PM. Coverage, the hint above the form and the **Count saved** screen now include 7–8 AM and 5–6 PM. The day’s total of completed hours goes up to 11 instead of 9. `/api/coverage` returns 11 hours, starting with 7 AM. Visit reports, their counts and the report downloads don’t change. ([5c5503b](https://github.com/PlatosTwin/bayfront-app/commit/5c5503be47bfc52677d1c5bf35d8f4e5187ee3f4))
+- **5:54 PM: Organizers can change a report’s times only in five-minute steps.** Admin’s edit form now has the same time picker as the visit form. Before, organizers could enter any minute. No report had a time between steps when this changed. ([00b022c](https://github.com/PlatosTwin/bayfront-app/commit/00b022cca85622af2d87914c85809db7c8f3b99e))
 - **9:53 AM: Every report shows the weather, sunrise, sunset and distance to Mars.** Past Days, Admin, the public API and both report downloads now give the temperature, clouds, wind, and rain in the last 12 and 24 hours, for the middle of each visit. Older reports have them too. The weather is the National Weather Service’s hourly estimate for points within half a mile of the park. In the CSV files, 11 new columns follow the old ones, starting with `temperature_f`. The counts don’t change. [How the weather is matched](README.md#weather-sun-and-mars). ([c7d80fa](https://github.com/PlatosTwin/bayfront-app/commit/c7d80fa57ed3b88909f8751d0513624a2a72468a))
 
 ### Other changes
 
 - **Collapse all** in Past Days closes every day at once, and **Expand all** opens them again. Days you close also stay closed when you choose a day in the chart and then return to **All days**.
+- In Admin, the column headings in Reports and Data quality sort the list. Select a heading again to reverse the order. **Time** sorts by time of day, and **Status** puts reports that need a look first. [How each column sorts](README.md#how-each-column-sorts). In a wide window, the headings replace the old sort menu.
+- In Admin’s Overview, selecting a day while the chart shows **People with dogs** opens that day’s reports. Before, an error message appeared.
+- The site now asks iPhones not to turn dates, place names and phone numbers into links. Adding a link while the page is still starting can cause **Error in the page’s code** in Admin.
 - On an iPhone, the date and time boxes in Admin’s edit form no longer run past the edge of the card.
 - A new report says **Weather not in yet** until the National Weather Service publishes the weather, usually within an hour or two. Before, the report said **Weather not available**.
 - Under each report, the temperature, clouds and wind share one line, the rain has the next line, and sunrise and sunset have the last. Before, the rain could appear on either of the first two lines.
+- After you save a count, the screen no longer has an empty space where **Undo** was. When the ten seconds for **Undo** end, the question about how you like the site takes its place, and nothing else moves. **Undo** now stays for the full ten seconds. Before, a tap elsewhere on the page shrank **Undo** to a small button. The **×** is gone.
 
 ## December 25, 2026
 

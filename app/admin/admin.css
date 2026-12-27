@@ -80,6 +80,9 @@
 .record strong { font-weight: 620; }
 .record .privacy { font-size: var(--text-12); padding: 2px 8px; border-radius: 12px; background: var(--tint); font-weight: 560; }
 .record .photo-grid { margin-top: 9px; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); }
+.photo-details { margin: 9px 0 0; padding: 0; list-style: none; font-size: var(--text-14); }
+.photo-details li + li { margin-top: 4px; }
+.photo-details [data-older="true"] { color: #704514; font-weight: 600; }
 .record details, .record-email { border-top: 1px solid var(--line); }
 .record details:not([open]) { margin-bottom: -10px; }
 .record summary { display: flex; list-style: none; }
@@ -269,8 +272,30 @@
     column-gap: 14px;
     padding: 9px 8px;
     text-align: left;
-    grid-template-columns: 16px 3.6em 6.6em 11em 3.4em 4.8em 2.6em minmax(0, 1fr) 3.2em minmax(0, 13em);
+    grid-template-columns: 16px 4.1em 6.6em 11em 3.9em 5.4em 3.4em minmax(8.6em, 1fr) 3.9em minmax(0, 13em);
   }
+  .sort-choice { display: none; }
+  .sort-headings { padding-block: 0; }
+  .sort-headings button {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    /* Reach into the space between columns, so narrow headings are easy to click. */
+    margin-inline: -7px;
+    padding-inline: 7px;
+    min-height: 44px;
+    background: none;
+    color: inherit;
+    font-size: var(--text-13);
+    font-weight: inherit;
+    white-space: nowrap;
+    border-radius: 8px;
+  }
+  .sort-headings button:focus-visible { outline-offset: -3px; }
+  .sort-headings svg { flex: none; stroke-width: 2.4; opacity: 0; }
+  .sort-headings [data-sorted] { color: var(--green); font-weight: 650; }
+  .sort-headings [data-sorted] svg { opacity: 1; }
+  .sort-headings [data-sorted=asc] svg, .sort-headings :not([data-sorted])[data-next=asc] svg { transform: rotate(180deg); }
   [data-kind=feedback] .record-cells { grid-template-columns: 16px 3.4em 9.6em 6.4em minmax(0, 2fr) minmax(0, 1fr) 3.6em 9.5em; }
   .record-line { min-height: 44px; background: none; color: var(--ink); font-size: var(--text-14); }
   .record-line svg { color: var(--green); }
@@ -290,7 +315,11 @@
   .pick { display: grid; place-items: center; width: 36px; cursor: pointer; }
   .pick input { width: 18px; height: 18px; accent-color: var(--green); }
 }
-@media (hover: hover) { .record-top:hover { background: #f6f9f5; } }
+@media (hover: hover) {
+  .record-top:hover { background: #f6f9f5; }
+  .sort-headings button:hover { color: var(--green); }
+  .sort-headings button:not([data-sorted]):hover svg { opacity: .55; }
+}
 .record-actions { border-top: 1px solid var(--line); margin-bottom: -7px; padding-top: 8px; gap: 22px; }
 .record header .edited-label {
   display: inline-block;

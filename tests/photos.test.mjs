@@ -352,6 +352,12 @@ eveningTest("report pages stay bounded and contain every report", async () => {
   assert.ok(submitted.rows.every((r, i, rows) => !i || rows[i - 1].created_at >= r.created_at));
   const dogs = await (await get("sort=dogs")).json();
   assert.ok(dogs.rows.every((r, i, rows) => !i || rows[i - 1].dogs >= r.dogs));
+  // A tab opened before the headings could sort still sends the old names.
+  for (const [old, current] of [["newest", "date-desc"], ["oldest", "date-asc"], ["people", "people-desc"]])
+    assert.deepEqual((await (await get("sort=" + old)).json()).rows.map(r => r.id),
+      (await (await get("sort=" + current)).json()).rows.map(r => r.id));
+  for (const sort of ["people-up", "people-asc-asc", "constructor-asc", "-asc"])
+    assert.equal((await get("sort=" + sort)).status, 400, sort);
   const empty = await (await get("reportFlag=flagged&page=99")).json();
   assert.deepEqual([empty.matches, empty.page, empty.pages, empty.rows], [0, 1, 1, []]);
   assert.equal((await get("sort=constructor")).status, 400);
@@ -1485,6 +1491,53 @@ test("invalid counts never reach Past Days, but one person can have several dogs
   assert.ok(day.entries.some(v => v.people === 4 && v.peopleWithDogs === 0 && v.dogs === 0));
 });
 
+test("every Admin column sorts by its meaning, with empty cells last", async () => {
+  await history();
+  const login = await fetch(origin + "/api/admin", {
+    method: "POST",
+    headers: { origin, "content-type": "application/json", "fly-client-ip": "192.0.2.81" },
+    body: JSON.stringify({ password }),
+  });
+  const cookie = login.headers.get("set-cookie").split(";")[0];
+  const q = await globalThis.__bayfrontDb;
+  const add = async (date, start, end, people, extra = {}) => {
+    const row = { visit_date: date, start_time: start, end_time: end, people, people_with_dogs: 2, dogs: 2, ...extra };
+    const keys = Object.keys(row);
+    return (await q(`insert into entries (${keys.join(", ")}) values (${keys.map((_, i) => "$" + (i + 1)).join(", ")}) returning id::text`,
+      Object.values(row)))[0].id;
+  };
+  // Alphabetical order would put 10 before 9, and Friday before Thursday.
+  const a = await add("2015-04-10", "09:05", "09:30", 9, { name: "dana", people_with_dogs: 3, dogs: 10 });
+  const b = await add("2015-04-09", "15:00", "15:30", 100, { name: "Bo", notes: "Zebra", flags: ["odd_hour"], people_with_dogs: 10, dogs: 9 });
+  const c = await add("2015-04-11", "09:05", "09:20", 10, { notes: "Apple", revision: 1, dogs: 11 });
+  const d = await add("2015-04-12", "12:00", "12:30", 1, { name: " ", quality_flagged: true, people_with_dogs: 1, dogs: 1 });
+  const get = async query => (await fetch(origin + "/api/admin?view=reports&from=2015-04-09&to=2015-04-12&" + query, { headers: { cookie } })).json();
+  try {
+    for (const [i, id] of [b, ...Array(2).fill(a)].entries())
+      await q("insert into entry_photos (entry_id, position, jpeg) values ($1, $2, $3)", [id, i + 1, new Uint8Array([1])]);
+    for (const [sort, expected] of Object.entries({
+      "date-desc": [d, c, a, b], "date-asc": [b, a, c, d],
+      "report-desc": [d, c, b, a], "report-asc": [a, b, c, d],
+      // Time of day whatever the date, then the end time.
+      "time-asc": [c, a, d, b], "time-desc": [b, d, a, c],
+      "people-desc": [b, c, a, d], "people-asc": [d, a, c, b],
+      "withDogs-desc": [b, a, c, d], "withDogs-asc": [d, c, a, b],
+      "dogs-desc": [c, a, b, d], "dogs-asc": [d, b, a, c],
+      // Names in any case, then notes alone, then nothing.
+      "name-asc": [b, a, c, d], "name-desc": [a, b, c, d],
+      "photos-desc": [a, b, d, c], "photos-asc": [b, a, d, c],
+      // Flagged, unusual time, edited, then no label.
+      "status-desc": [d, b, c, a], "status-asc": [c, b, d, a],
+    })) assert.deepEqual((await get("sort=" + sort)).rows.map(r => r.id), expected, sort);
+    await q("update entry_photos set taken_at = '2015-04-01 12:00' where entry_id = $1", [a]);
+    assert.deepEqual((await get("sort=status-desc")).rows.map(r => r.id), [d, b, a, c], "an older photo needs a look before an edit");
+  } finally {
+    await q("delete from entry_photos where entry_id = any($1::bigint[])", [[a, b, c, d]]);
+    await q("delete from entries where id = any($1::bigint[])", [[a, b, c, d]]);
+    await auth("DELETE", null, cookie);
+  }
+});
+
 test("visit counts become public at Pacific midnight, including a zero peak for dogs", async t => {
   // Use a fixed winter date so the boundary is 08:00 UTC regardless of the test machine's zone.
   t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2040-01-02T07:59:59Z") });
@@ -2097,16 +2150,17 @@ test("the API rejects future visits and requires confirmation only for visits ov
 
 test("coverage counts distinct observation minutes and reports across hourly boundaries", async () => {
   const { dailyCoverage, COVERAGE_GOAL } = await import("../lib/coverage.ts");
-  const { hours } = dailyCoverage("2041-06-15", 18 * 60, [
+  const { hours } = dailyCoverage("2041-06-15", 19 * 60, [
     { start: 450, end: 480 }, { start: 475, end: 485 },
     { start: 483, end: 490 }, { start: 483, end: 490 },
     { start: 535, end: 540 }, { start: 595, end: 605 },
-    { start: 940, end: 1040 }, { start: 1020, end: 1080 },
+    { start: 940, end: 1040 }, { start: 1030, end: 1035 },
+    { start: 415, end: 420 }, { start: 1080, end: 1090 },
   ]);
   assert.equal(COVERAGE_GOAL, 15);
   assert.deepEqual(hours.map(h => [h.hour, h.reports, h.minutes]), [
-    [8, 4, 15], [9, 1, 5], [10, 1, 5], [11, 0, 0], [12, 0, 0],
-    [13, 0, 0], [14, 0, 0], [15, 1, 20], [16, 1, 60],
+    [7, 2, 30], [8, 4, 15], [9, 1, 5], [10, 1, 5], [11, 0, 0], [12, 0, 0],
+    [13, 0, 0], [14, 0, 0], [15, 1, 20], [16, 1, 60], [17, 2, 20],
   ]);
 });
 
@@ -2124,7 +2178,7 @@ test("coverage prompts only request minutes that still fit before the hour ends"
 
 test("public coverage shows only elapsed Pacific minutes from today's final, non-test reports", async t => {
   const today = "2041-06-15";
-  t.mock.timers.enable({ apis: ["Date"], now: Date.parse(today + "T14:59:00Z") });
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse(today + "T13:59:00Z") });
   const q = await globalThis.__bayfrontDb;
   await q(`insert into entries
       (visit_date, start_time, end_time, people, people_with_dogs, dogs, notes, quality_flagged, undo_until)
@@ -2141,10 +2195,11 @@ test("public coverage shows only elapsed Pacific minutes from today's final, non
     assert.match(res.headers.get("cache-control"), /no-store/);
     return res.json();
   };
-  const hours = Array.from({ length: 9 }, (_, i) => ({ hour: i + 8, reports: 0, minutes: 0 }));
-  assert.deepEqual(await get(), { today, minute: 479, hours });
+  const hours = Array.from({ length: 11 }, (_, i) => ({ hour: i + 7, reports: 0, minutes: 0 }));
+  assert.deepEqual(await get(), { today, minute: 419, hours });
   t.mock.timers.setTime(Date.parse(today + "T21:32:00Z"));
   assert.deepEqual(await get(), { today, minute: 872, hours: hours.map(slot =>
+    slot.hour === 7 ? { hour: 7, reports: 1, minutes: 2 } :
     slot.hour === 8 ? { hour: 8, reports: 2, minutes: 12 } :
     slot.hour === 14 ? { hour: 14, reports: 1, minutes: 17 } : slot,
   ) });
@@ -2178,9 +2233,9 @@ test("receipt credits distinct minutes only and identifies newly covered hours",
   assert.deepEqual(impact([], { start: 830, end: 900 }), [
     { hour: 13, minutes: 10, reached: false }, { hour: 14, minutes: 60, reached: true },
   ]);
-  assert.deepEqual(impact([], { start: 450, end: 480 }), []);
-  assert.deepEqual(impact([], { start: 1020, end: 1050 }), []);
-  assert.deepEqual(impact([], { start: 1010, end: 1030 }), [{ hour: 16, minutes: 10, reached: false }]);
+  assert.deepEqual(impact([], { start: 390, end: 420 }), []);
+  assert.deepEqual(impact([], { start: 1080, end: 1110 }), []);
+  assert.deepEqual(impact([], { start: 1030, end: 1035 }), [{ hour: 17, minutes: 5, reached: false }]);
 });
 
 // Sign in as an organizer from an address the other tests don't use.
@@ -2217,7 +2272,7 @@ test("an organizer can exclude a report from every public result and restore it"
     photo: (await fetch(origin + "/api/photos/" + publicId)).status,
     overview: (await get("view=overview")).summary.days.at(-1).people,
   });
-  const before = { reports: 2, csv: 2, covered: "010100000", photo: 200, overview: 90 };
+  const before = { reports: 2, csv: 2, covered: "00101000000", photo: 200, overview: 90 };
   assert.deepEqual(await shown(), before);
 
   assert.equal((await change(fake.id, "exclude", {}, "")).status, 401);
@@ -2231,7 +2286,7 @@ test("an organizer can exclude a report from every public result and restore it"
 
   // Repeating a request is safe and adds nothing to the history.
   for (let i = 0; i < 2; i++) assert.equal((await change(fake.id, "exclude")).status, 200);
-  assert.deepEqual(await shown(), { reports: 1, csv: 1, covered: "000100000", photo: 404, overview: 10 });
+  assert.deepEqual(await shown(), { reports: 1, csv: 1, covered: "00001000000", photo: 404, overview: 10 });
   const review = await fetch(origin + "/api/feedback", {
     method: "POST", headers: { "content-type": "application/json", "fly-client-ip": "192.0.2.140" },
     body: JSON.stringify({ reportId: fake.public_report_id, message: "Check this" }),
@@ -2875,4 +2930,94 @@ test("Vercel never hashes addresses with the public fallback salt", () => {
     assert.notEqual(status, 0);
     assert.match(stderr, /Configure IP_SALT/);
   }
+});
+
+// A photo as a phone saves it, with the given dates and a location.
+const datedPhoto = async (original, edited = "2026:06:15 09:00:00") => new Blob([await sharp({
+  create: { width: 40, height: 30, channels: 3, background: "#0a0" } }).withExifMerge({
+  IFD0: { DateTime: edited }, ...(original && { IFD2: { DateTimeOriginal: original } }),
+  IFD3: { GPSLatitudeRef: "N", GPSLatitude: "37/1 50/1 1/1" },
+}).jpeg().toBuffer()], { type: "image/jpeg" });
+
+test("the date a photo was taken is read from the file, and nothing else is", async () => {
+  const { photoTakenAt, photoOrigin } = await import("../lib/photo-date.ts");
+  const read = async blob => photoTakenAt(await blob.arrayBuffer());
+  const dated = await datedPhoto("2024:02:29 14:03:59");
+  assert.equal(await read(dated), "2024-02-29T14:03");
+  // An edit date is not the date the photo was taken.
+  assert.equal(await read(await datedPhoto(null)), null);
+  for (const wrong of ["0000:00:00 00:00:00", "2026:02:30 10:00:00", "    :  :     :  :  "])
+    assert.equal(await read(await datedPhoto(wrong)), null, wrong);
+  // HEIC files hold the same block, after other bytes that can look like its start.
+  const bytes = Buffer.from(await dated.arrayBuffer());
+  const block = bytes.subarray(bytes.indexOf("Exif\0\0"));
+  assert.equal(await read(new Blob(["....ftypheicExif....Exif\0\0junk", block])), "2024-02-29T14:03");
+  // Files that are cut short, empty or plain never throw.
+  for (let n = 0; n < 200; n += 7) assert.equal(await read(new Blob([block.subarray(0, n)])), null);
+  assert.equal(await read(new Blob(["not a photo"])), null);
+  // Some cameras write numbers in the other byte order.
+  const big = Buffer.alloc(64);
+  big.write("Exif\0\0MM\0*", 0, "latin1");
+  const at = 6;
+  big.writeUInt32BE(8, at + 4);
+  big.writeUInt16BE(1, at + 8); big.writeUInt16BE(0x8769, at + 10); big.writeUInt32BE(22, at + 18);
+  big.writeUInt16BE(1, at + 22); big.writeUInt16BE(0x9003, at + 24); big.writeUInt32BE(38, at + 32);
+  big.write("2025:12:31 23:59:10", at + 38, "latin1");
+  assert.equal(await read(new Blob([big])), "2025-12-31T23:59");
+
+  assert.deepEqual(photoOrigin({ source: "camera", takenAt: "2026-06-15T14:03", lat: 37 }), { source: "camera", takenAt: "2026-06-15T14:03" });
+  for (const bad of [undefined, null, 7, "camera", { source: "other", takenAt: "yesterday" }, { source: ["camera"], takenAt: "2026-02-30T10:00" }])
+    assert.deepEqual(photoOrigin(bad), { source: null, takenAt: null });
+});
+
+eveningTest("photo dates are kept only under the notice, only for organizers, and flag an older photo", async t => {
+  const q = await globalThis.__bayfrontDb;
+  t.after(() => q("delete from entries where notes = 'Photo dates'"));
+  const { addDays } = await import("../lib/park.ts");
+  const before = addDays(date, -1) + "T23:59", during = date + "T00:00";
+  const send = async (start, photoOrigins, extra = {}) => {
+    const form = new FormData();
+    form.set("entry", JSON.stringify({ date, start, end: "07:45", people: 2, peopleWithDogs: 0, dogs: 0, notes: "Photo dates",
+      storageNotice: 3, sharePhotos: true, photoOrigins, ...extra }));
+    for (let i = 0; i < 2; i++) form.append("photo", await datedPhoto("2020:01:01 10:00:00"), "photo.jpg");
+    return fetch(origin + "/api/entries", { method: "POST", body: form, headers: { "fly-client-ip": "192.0.2.171" } });
+  };
+  const camera = { source: "camera", takenAt: null };
+  assert.equal((await send("07:00", [camera, { source: "library", takenAt: before }])).status, 201);
+  assert.equal((await send("07:05", [camera, { source: "library", takenAt: during }])).status, 201);
+  // A page that showed the earlier notice still gets its browser ID, but its photos get no details.
+  const earlier = await send("07:10", [camera, { source: "library", takenAt: before }], { storageNotice: 2 });
+  assert.match(earlier.headers.get("set-cookie"), /^bayfront-browser=/);
+  for (const [start, notice] of [["07:15", undefined], ["07:20", "3"]])
+    assert.equal((await send(start, [camera, { source: "library", takenAt: before }], { storageNotice: notice })).status, 201);
+  // A damaged list never blocks a count.
+  assert.equal((await send("07:25", "nonsense")).status, 201);
+  // Photos sent again after a lost answer bring their own details.
+  const saveKey = randomUUID();
+  assert.equal((await send("07:30", [camera, { source: "library", takenAt: before }], { saveKey })).status, 201);
+  assert.equal((await send("07:30", [camera, camera], { saveKey, photosChanged: true, attempt: 2 })).status, 200);
+  await q("update entries set undo_until = now() where notes = 'Photo dates'");
+
+  const { get, cookie } = await organizer("192.0.2.172");
+  const ids = await q("select id::text from entries where notes = 'Photo dates' order by start_time");
+  const rows = await Promise.all(ids.map(async ({ id }) => (await get("view=reports&id=" + id)).rows[0]));
+  const report = start => rows.find(row => row.start_time === start);
+  const none = { source: null, taken_at: null }, noDate = { source: "camera", taken_at: null };
+  assert.deepEqual(report("07:00").photo_details, [noDate, { source: "library", taken_at: before }]);
+  assert.deepEqual(report("07:05").photo_details, [noDate, { source: "library", taken_at: during }]);
+  for (const start of ["07:10", "07:15", "07:20", "07:25"]) assert.deepEqual(report(start).photo_details, [none, none], start);
+  assert.deepEqual(report("07:30").photo_details, [noDate, noDate]);
+  const flagged = rows.filter(row => row.flags.includes("older_photo")).map(row => row.start_time);
+  assert.deepEqual(flagged, ["07:00"]);
+  const filtered = await get("view=reports&reportFlag=older_photo");
+  assert.deepEqual(filtered.rows.map(row => row.id), [report("07:00").id]);
+
+  // The public never sees a photo's date, its button or the flag, even for a public photo.
+  for (const path of ["/api/days?days=30", "/api/days?format=csv"]) {
+    const text = await (await fetch(origin + path)).text();
+    assert.doesNotMatch(text, /older_photo|taken|camera|library/);
+  }
+  const csv = await (await fetch(origin + "/api/export", { headers: { cookie } })).text();
+  assert.equal(csv.match(/older_photo/g).length, 1);
+  await checkCleanPhoto(await fetch(`${origin}/api/export?entry=${report("07:00").id}&photo=2`, { headers: { cookie } }));
 });

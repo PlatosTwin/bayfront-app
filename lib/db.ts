@@ -56,12 +56,18 @@ export const SAME_BROWSER = `(select json_build_object('total', count(*)::int,
     and least(entries.created_at, other.created_at) > now() - ${BROWSER_ID_LASTS}
     and (other.undo_until is null or other.undo_until <= now()))`;
 
-// The time and count flags are saved with a report. Work out the other two when it is read.
+// A photo dated before the day of the visit. The camera's clock can be wrong, so this is a reason
+// to look, not proof. A missing date is common and means nothing.
+export const OLDER_PHOTO = `exists (select 1 from entry_photos
+  where entry_photos.entry_id = entries.id and entry_photos.taken_at < entries.visit_date)`;
+
+// The time and count flags are saved with a report. Work out the others when it is read.
 // The location flag then always agrees with within_park, for older reports too, and a
 // later report can show that an earlier one may have missed its dogs.
 export const REVIEW_FLAGS = `(case when not ${WITHIN_PARK} then array['outside_park'] else '{}'::text[] end
   || array_remove(entries.flags, 'outside_park')
-  || case when ${POSSIBLE_TYPO} then array['possible_typo'] else '{}'::text[] end)`;
+  || case when ${POSSIBLE_TYPO} then array['possible_typo'] else '{}'::text[] end
+  || case when ${OLDER_PHOTO} then array['older_photo'] else '{}'::text[] end)`;
 
 // The photo_attempt of a report whose photos an organizer made private. No later save can change them.
 export const PHOTOS_FIXED = 2_000_000_000;
@@ -207,6 +213,10 @@ const SCHEMA = [
     thumbnail bytea,
     primary key (entry_id, position)
   )`,
+  // Which button added the photo, and the date and time on the camera's own clock, so no time zone.
+  // Only for photos sent under the notice about them.
+  `alter table entry_photos add column if not exists source text,
+      add column if not exists taken_at timestamp`,
 ];
 
 async function connect(): Promise<Query> {

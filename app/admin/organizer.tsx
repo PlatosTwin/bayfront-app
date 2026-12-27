@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Icon } from "../icons";
 import type { Coverage, Overview, Quality } from "@/lib/insights";
 import { fullDate } from "@/lib/format";
+import { sortValue } from "@/lib/report-sort";
 import { sendAdmin } from "./send";
 import { OverviewPanel, CoveragePanel, QualityPanel } from "./observations";
 import type { ActionRow } from "@/lib/actions";
@@ -98,13 +99,13 @@ function Dashboard({ data, load, request, loading, step, open, refresh }: {
     </div>
     {loading ? <p className="card loading-label"><span className="spinner" aria-hidden="true" />{loading}</p>
       : data.view === "overview" ? <OverviewPanel summary={data.summary} open={openReport} unread={totals.unread}
-        openDay={(day, sort) => load({ view: "reports", reportType: "public", from: day, to: day, sort })}
+        openDay={(day, sort) => load({ view: "reports", reportType: "public", from: day, to: day, sort: sortValue(sort) })}
         pending={totals.unresolved} inbox={() => load({ view: "feedback" })} />
       : data.view === "coverage" ? <CoveragePanel summary={data.summary} today={today} />
       : data.view === "quality" ? <QualityPanel summary={data.summary} queue={request.queue ?? "open"}
         page={page => load({ ...request, opened: undefined, page })}
-        change={queue => load({ view: "quality", queue }, { keep: true, history: "replace" })}>
-        <ReportRows key={step} label="Review queue" rows={data.rows} request={request} open={open} refresh={refresh}
+        change={queue => load({ view: "quality", queue, sort: request.sort }, { keep: true, history: "replace" })}>
+        <ReportRows key={step} label="Review queue" rows={data.rows} request={request} load={load} open={open} refresh={refresh}
           matching={new Map(data.summary.rows.map(row => [row.id, row.matching]))} />
       </QualityPanel>
       : data.view === "activity" ? <Activity rows={data.rows} actions={data.actions} today={today} />

@@ -25,8 +25,10 @@ Design for one-handed use outdoors. Keep the time, counters, and **Save count** 
 ### Log a visit
 
 - Scroll slowly down and back up on a phone so the address bar shrinks and returns. Nothing on the page should resize, jump or flash. Don’t base phone layouts on the window’s height.
-- Keep the counters still. Changing the date, losing the connection or passing 5 PM must not move them. Give anything that loads, fails or expires a fixed space, on the saved screen too. Scroll to a new screen before it is drawn, not after.
+- Keep the counters still. Changing the date, losing the connection or passing 6 PM must not move them. Give anything that loads, fails or expires a fixed space, on the saved screen too. Scroll to a new screen before it is drawn, not after.
+- Save a visit and watch the saved screen for 12 seconds, with and without the coverage box. **Undo** should stay until its ten seconds end, wherever you tap. The feedback question should then take its place, without a gap and without moving anything else. Repeat at the largest text size. If **Undo** had keyboard focus, focus should move to **Count saved**.
 - Check desktop and narrow phone layouts. Rotate the phone with a picker open. Both time pickers should stay inside the page, without moving it sideways. Keep tap targets at least 44px tall. Leave **Save count** in the page flow so it cannot cover a field.
+- Open the site on an iPhone and reload it a few times. Dates, “Mill Valley, California” and the build number should stay plain text, not links. **Error in the page’s code** in Admin’s System health shouldn’t go up.
 - On an iPhone, tap **Now** while the picker shows another time. It should set the time and close. Tapping **From** or **To** again should also close the picker.
 - Open each time picker. The highlighted row should match the displayed time after a tap, scroll, keyboard change, or rotation. Check that minutes wrap from 55 to 00 and back. Turn the hour past 12 in both directions, slowly and with a fast flick. AM and PM should roll over once between 11 and 12, without flickering or stopping the hour wheel. Setting AM or PM by hand should leave the hour alone. **Now** belongs above the wheels for today only.
 - Type a count and hold **+** or **−**. Releasing or sliding off should stop it. Explain limits beside the counters and preserve the other values.
@@ -45,7 +47,7 @@ Design for one-handed use outdoors. Keep the time, counters, and **Save count** 
 
 ### Past Days and Admin
 
-- Delay `/api/coverage` between 8 AM and 5 PM Pacific. The placeholder should match the coverage card’s height, so the form doesn’t move when the card loads.
+- Delay `/api/coverage` between 7 AM and 6 PM Pacific. The placeholder should match the coverage card’s height, so the form doesn’t move when the card loads.
 - Keep the last data on screen when a refresh fails, with a short **Couldn’t refresh** note. Use a full error card only when there is nothing to show. A background refresh must not clear a chosen day, a chosen group or an open form.
 - Scroll down Past Days, then use Back, Forward and reload. Each should return to the same place. Tapping a tab starts at the top. On a slow connection, a Past Days link should mark Past Days from the first draw.
 - Close the flag form without sending. Its tip should stay hidden, and the message should be there on return.
@@ -57,9 +59,11 @@ Design for one-handed use outdoors. Keep the time, counters, and **Save count** 
 - Read the weather under a report in Past Days and in Admin. A missing reading should say **not in yet** for three days after the visit and **not available** after that, never zero. Temperature, clouds and wind share the first line, rain has the second, and sunrise and sunset have the third. Open the planet’s tip by mouse, touch and keyboard, and close it with Escape. The tip should stay inside the card and clear of the planet, at the largest text size too.
 - Give every Admin dropdown the shared `.admin-select` style. Keep the arrow 12px from the right edge, and leave phones their own picker.
 - Keep Admin’s record lists to one line per record in wide windows, with full cards in narrow ones. Open a row, start an edit, then narrow the window. The edit should stay. Check that Escape, another tab and Back all ask before discarding it.
+- Sort Admin’s reports by each column, in both directions. Sort by what a value means, never by its text: times by time of day, counts as numbers. Empty cells stay last. Check that sorting covers every page, returns to page 1 and stays after a reload and Back. The arrow must not move the headings. Below the width for one-line rows, Reports should show the sort menu instead.
 - Check Admin in WebKit as well as Chromium, from 1000px up. Buttons should stay beside their fields. Keep amber labels for reports that need a look, and quiet ones for the rest.
 - Edit a report on an iPhone. The date and time boxes should be as wide as the other fields, and the time picker should offer only five-minute steps. Other browsers don’t show the fault that made these boxes too wide. In Admin, keep `appearance: none` on date fields and use the visit form’s time picker instead of the phone’s own.
 - In Data quality, mark a report checked. It should leave the queue, focus should move to the next one, and **Checked** should list it with a name and time.
+- In Data quality, open a report marked **Older photo**. The photo’s line should give the date taken and say the date is before the visit. A photo without a date should say so and never add a flag. On a real iPhone and Android phone, try **Take photo** and **Add photos** in a test visit, because browsers differ in which dates they pass on.
 - In Data quality, open a report marked **Possible typing mistake**. It should give the reason and say the count could be right. If it was compared with another report, the button should open that one. Never call the count wrong, and never show the flag to visitors.
 - In Feedback, resolve a message with the **Unread** filter on. Focus should move to the next message. Open a report from a message, then go Back. The same row should be open at the same scroll position.
 - For a past day whose only count awaits review, show a clock in the chart instead of a zero. Label the report **Awaiting review**.

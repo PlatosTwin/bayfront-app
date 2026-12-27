@@ -3,13 +3,14 @@ import type { Overview, Coverage, Quality } from "@/lib/insights";
 import { addDays, LIMITS, trimLeadingEmptyDays } from "@/lib/park";
 import { Icon } from "../icons";
 import { plural, shortDate } from "@/lib/format";
+import type { ReportSort } from "@/lib/report-sort";
 import { fmtRange } from "@/lib/visit-time";
 import { Metrics, Pages, Trend, parkTimestamp, useChartKeys } from "./charts";
 
 type OpenReport = { open: (id: string) => void };
 
 export function OverviewPanel({ summary, open, openDay, inbox, unread, pending }: OpenReport & {
-  summary: Overview; inbox: () => void; openDay: (day: string, sort: string) => void; unread: number; pending: number;
+  summary: Overview; inbox: () => void; openDay: (day: string, sort: ReportSort) => void; unread: number; pending: number;
 }) {
   const { days, latest } = summary;
   const [metric, setMetric] = useState<"reports" | "people" | "withDogs" | "dogs">("reports");
@@ -43,7 +44,7 @@ export function OverviewPanel({ summary, open, openDay, inbox, unread, pending }
         {observed.length
           ? <Trend points={observed.map(d => ({ day: d.day, value: d[metric] }))}
               unit={metric === "withDogs" ? "people with dogs" : metric}
-              open={day => openDay(day, metric === "reports" ? "newest" : metric)} />
+              open={day => openDay(day, { column: metric === "reports" ? "date" : metric, direction: "desc" })} />
           : <p className="fine-print">No reports in the past 14 days.</p>}
         <p className="fine-print">
           {metric !== "reports" && "Each day shows the highest number in any one report. "}
@@ -129,7 +130,7 @@ export function QualityPanel({ summary: q, queue, change, page, children }: {
   return <section className="admin-stack" aria-label="Data quality">
     <Metrics items={[
       ["All reports", q.reports, "Last 30 days · Tests excluded"],
-      ["Automatic flags", q.flagged, `${q.large} large · ${q.odd} at unusual times · ${plural(q.typos, "possible typing mistake")}`],
+      ["Automatic flags", q.flagged, `${q.large} large · ${q.odd} at unusual times · ${plural(q.typos, "possible typing mistake")} · ${q.oldPhotos} with an older photo`],
       ["Possible duplicates", q.duplicates, plural(q.duplicateGroups, "matching group")],
       ["Inside the park", q.inside, q.outside + " outside · " + q.unknown + " without location"],
     ]} />
@@ -144,6 +145,7 @@ export function QualityPanel({ summary: q, queue, change, page, children }: {
     <Pages page={q.page} pages={q.pages} change={page} />
     <p className="fine-print">Possible duplicates are reports with the same date, times and all three counts. Inside and outside compare the location someone shared with the park’s boundary on Marin County’s map.
       A possible typing mistake has more than {LIMITS.dogsPerPerson} dogs for each person with dogs, or has no dogs while another report counted at least {LIMITS.missedDogs} at the same time.
+      An older photo has a date before the day of the visit. The camera’s clock could be wrong.
       Checking or flagging a report doesn’t change the counts. Editing a checked report puts the report back in the queue.</p>
   </section>;
 }

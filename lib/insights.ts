@@ -1,7 +1,9 @@
 import "server-only";
 import { COUNT_IS_HELD, IS_TEST_VISIT, missedDogs, PUBLIC_ENTRIES, REVIEW_FLAGS, SAME_TIME_DOGS, WITHIN_PARK, type Query } from "./db";
 import { addDays, TEST_VISIT_MARKER } from "./park";
+import { reportOrder } from "./records";
 import { typoReason } from "./report-fields";
+import type { ReportSort } from "./report-sort";
 
 type Submission = {
   id: string; created_at: string; visit_date: string; start_time: string; end_time: string;
@@ -100,11 +102,12 @@ export async function coverage(q: Query, today: string): Promise<Coverage> {
 type ReviewRow = Submission & { flags: string[]; within_park: boolean | null; matches: number; matching: string[] };
 export type Quality = {
   reports: number; flagged: number; inside: number; outside: number; unknown: number;
-  large: number; odd: number; typos: number; duplicateGroups: number; duplicates: number; review: number; checked: number;
+  large: number; odd: number; typos: number; oldPhotos: number; duplicateGroups: number; duplicates: number; review: number; checked: number;
   page: number; pages: number; rows: ReviewRow[];
 };
 
-export async function quality(q: Query, today: string, requestedPage = 1, checked = false): Promise<Quality> {
+export async function quality(q: Query, today: string, requestedPage = 1, checked = false,
+  sort: ReportSort = { column: "date", direction: "desc" }): Promise<Quality> {
   const pageSize = 20;
   const requested = Math.max(1, Math.floor(requestedPage) || 1);
   // A possible duplicate can also be flagged. Return it only once for review.
@@ -125,16 +128,19 @@ export async function quality(q: Query, today: string, requestedPage = 1, checke
         count(*) filter (where 'large_count' = any(flags))::int as large,
         count(*) filter (where 'odd_hour' = any(flags))::int as odd,
         count(*) filter (where 'possible_typo' = any(flags))::int as typos,
+        count(*) filter (where 'older_photo' = any(flags))::int as "oldPhotos",
         count(*) filter (where matches > 1 and id = first_id)::int as "duplicateGroups",
         count(*) filter (where matches > 1)::int as duplicates,
         count(*) filter (where (flagged or matches > 1) and not checked)::int as review,
         count(*) filter (where (flagged or matches > 1) and checked)::int as checked
       from grouped
     ), review_page as (
-      select ${visitFields}, flags, within_park, matches,
-        array_remove(same_ids, grouped.id::text) as matching
-      from grouped where (flagged or matches > 1) and checked = $6::boolean
-      order by visit_date desc, start_time desc, end_time desc, first_id desc, grouped.id desc
+      select ${visitFields}, review_flags as flags, within_park, matches,
+        array_remove(same_ids, entries.id::text) as matching
+      from (select id as review_id, flags as review_flags, within_park, flagged, checked, matches, first_id, same_ids from grouped) as review
+        join entries on entries.id = review_id
+      where (flagged or matches > 1) and checked = $6::boolean
+      order by ${reportOrder(sort, { ties: ["end_time", "first_id", "entries.id"], same: "matches > 1" })}
       limit $4 offset (select least($5::int - 1, greatest(0, case when $6::boolean then totals.checked else review end - 1) / $4::int) * $4 from totals)
     )
     select totals.*, coalesce((select json_agg(review_page) from review_page), '[]') as rows from totals`,

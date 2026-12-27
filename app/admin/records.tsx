@@ -6,9 +6,10 @@ import { PhotoGrid } from "../visit-photos";
 import { addDays, INBOX_CATEGORIES, LIMITS } from "@/lib/park";
 import { fmtDate, fullDate, plural } from "@/lib/format";
 import type { Conditions } from "@/lib/conditions";
-import { fmtRange } from "@/lib/visit-time";
+import { fmtRange, fmtTime } from "@/lib/visit-time";
 import { parseRef } from "@/lib/record-ref";
-import { FLAG_LABELS, typoReason, type FeedbackErasure, type ReportEdit } from "@/lib/report-fields";
+import { nextSort, parseSort, SORT_COLUMNS, sortOrder, sortValue, type SortColumn } from "@/lib/report-sort";
+import { FLAG_LABELS, typoReason, type FeedbackErasure, type PhotoDetails, type ReportEdit } from "@/lib/report-fields";
 import { Pages, parkFormat, parkTimestamp } from "./charts";
 import { sendAdmin } from "./send";
 import { EditHistory, EraseFeedbackForm, ErasureHistory, ReportEditor, savedName, saveName, StatusForm, statusLabel, type StatusChange } from "./report-editor";
@@ -23,7 +24,7 @@ export type Report = {
   flags: string[]; quality_flagged: boolean; within_park: boolean | null; meters_outside: number | null; is_test: boolean;
   excluded: boolean; held: boolean; same_time: { id: string; dogs: number } | null;
   has_device_details: boolean; same_browser: { total: number; ids: string[] };
-  conditions: Conditions; revision: number; edits: ReportEdit[]; checked_by: string | null; checked_at: string | null;
+  photo_details: PhotoDetails[]; conditions: Conditions; revision: number; edits: ReportEdit[]; checked_by: string | null; checked_at: string | null;
 };
 export type Message = {
   id: string; category: string; created_at: string; email: string | null; message: string;
@@ -31,6 +32,13 @@ export type Message = {
   has_device_details: boolean; erasures: FeedbackErasure[];
 };
 const isHeld = (r: Report) => r.held && !r.excluded;
+
+function photoLine({ source, taken_at }: PhotoDetails, visitDate: string) {
+  const added = `added with ${source === "camera" ? "Take photo" : "Add photos"}`;
+  if (!taken_at) return `${added}, no date in the file`;
+  const [date, time] = taken_at.split("T");
+  return `${added}, taken ${fullDate(date)} at ${fmtTime(time)}${date < visitDate ? ", before the visit date" : ""}`;
+}
 
 // Clears a report from the review queue. Organizers share one password, so ask for a
 // name once and reuse it, as the editor does.
@@ -174,6 +182,11 @@ export function ReportCard({ report: r, feedback, matching = [], open, refresh }
           <span className="privacy">{r.shared === r.photos ? "Public" : r.shared ? `${r.shared} public` : "Private"}</span>
         </strong>
         <PhotoGrid context={`Report #${r.id}`} photos={Array.from({ length: r.photos }, (_, i) => ({ entry: r.id, position: i + 1 }))} />
+        {/* Photos sent before "What we store" mentioned this have no details. */}
+        {r.photo_details.some(photo => photo.source) && <ul className="photo-details">
+          {r.photo_details.map((photo, i) => photo.source &&
+            <li key={i} data-older={!!photo.taken_at && photo.taken_at.slice(0, 10) < r.visit_date}>Photo {i + 1}: {photoLine(photo, r.visit_date)}</li>)}
+        </ul>}
       </section>}
       <details open>
         <summary>{hasContact ? "Contact & report details" : "Report details"}<Icon name="down" size={17} /></summary>
@@ -317,11 +330,31 @@ function Chips({ items, alerts = [] }: { items: (string | false | 0 | null)[]; a
   </span>;
 }
 
-export function ReportRows({ label, rows, request, matching, open, refresh }: {
-  label: string; rows: Report[]; request: Target; matching?: Map<string, string[]>; open: Open; refresh: () => void;
+const sortColumns = Object.keys(SORT_COLUMNS) as SortColumn[];
+const currentSort = (request: Target) => parseSort(request.sort) ?? parseSort(null)!;
+
+function SortHeadings({ request, load }: { request: Target; load: Load }) {
+  const sort = currentSort(request);
+  return <div className="record-cells sort-headings" role="group" aria-label="Sort reports">
+    <span />
+    {sortColumns.map(column => {
+      const { label, by } = SORT_COLUMNS[column];
+      const active = column === sort.column;
+      const next = nextSort(sort, column);
+      return <button type="button" key={column} data-sorted={active ? sort.direction : undefined} data-next={next.direction}
+        aria-label={active ? `${label}, sorted ${sortOrder(sort)}` : undefined} title={`Sort by ${by}, ${sortOrder(next)}`}
+        onClick={() => load({ ...request, page: undefined, opened: undefined, sort: sortValue(next) }, { keep: true, history: "replace" })}>
+        {label}<Icon name="arrow" size={12} />
+      </button>;
+    })}
+    <span className="sr-only" role="status">Sorted by {SORT_COLUMNS[sort.column].by}, {sortOrder(sort)}</span>
+  </div>;
+}
+
+export function ReportRows({ label, rows, request, load, matching, open, refresh }: {
+  label: string; rows: Report[]; request: Target; load: Load; matching?: Map<string, string[]>; open: Open; refresh: () => void;
 }) {
-  return <RecordList label={label} kind="reports"
-    columns={["Report", "Date", "Time", "People", "With dogs", "Dogs", "Name and notes", "Photos", "Status"]}>
+  return <RecordList label={label} kind="reports" headings={<SortHeadings request={request} load={load} />}>
     {rows.map(r => {
       const same = matching?.get(r.id) ?? [];
       return <RecordRow key={r.id} id={r.id} name="Report" startOpen={request.opened === r.id} cells={<>
@@ -419,8 +452,8 @@ const reportFlags: Choice[] = [["all", "Any flag status"], ["flagged", "Flagged 
 const locations: Choice[] = [["all", "Any location"], ["inside", "Inside park"], ["outside", "Outside park"], ["none", "No location shared"]];
 const attached: Choice[] = [["all", "Any details"], ["photos", "With photos"], ["notes", "With notes"],
   ["contact", "With contact details"], ["edited", "Edited"]];
-const sorts: Choice[] = [["newest", "Newest visits"], ["oldest", "Oldest visits"],
-  ["submitted", "Last submitted"], ["people", "Most people"], ["dogs", "Most dogs"]];
+const sorts = sortColumns.flatMap(column => (["desc", "asc"] as const).map((direction): Choice =>
+  [sortValue({ column, direction }), `${SORT_COLUMNS[column].label}, ${sortOrder({ column, direction })}`]));
 const statuses: Choice[] = [["all", "All messages"], ["unread", "Unread"], ["open", "Unresolved"],
   ["resolved", "Resolved"], ["archived", "Archived"]];
 const categories: Choice[] = [["", "All categories"], ...INBOX_CATEGORIES.map(name => [name, name] as Choice)];
@@ -442,12 +475,15 @@ function Filters({ request, load, matches, total, today }: {
   const [exporting, setExporting] = useState(false);
   const [problem, setProblem] = useState("");
   useEffect(() => () => clearTimeout(timer.current), []);
+  // A search waits for a pause in typing. Keep an order chosen meanwhile.
+  const latest = useRef(request);
+  useEffect(() => { latest.current = request; });
 
   function apply(changes: Partial<Target>, text = typed) {
     clearTimeout(timer.current);
     // A year being typed passes through dates such as 0002-12-25.
     const day = (value: string) => value > "2000" ? value : undefined;
-    load({ ...request, page: undefined, opened: undefined, search: text.search.trim() || undefined,
+    load({ ...latest.current, page: undefined, opened: undefined, search: text.search.trim() || undefined,
       from: day(text.from), to: day(text.to), ...changes }, { keep: true, history: "replace" });
   }
   function type(change: Partial<typeof typed>) {
@@ -456,7 +492,7 @@ function Filters({ request, load, matches, total, today }: {
     clearTimeout(timer.current);
     timer.current = window.setTimeout(() => apply({}, next), 300);
   }
-  const select = (key: "reportType" | "reportFlag" | "location" | "has" | "sort" | "status" | "category", label: string, choices: Choice[]) =>
+  const select = (key: "reportType" | "reportFlag" | "location" | "has" | "status" | "category", label: string, choices: Choice[]) =>
     <select aria-label={label} className="admin-select" value={request[key] ?? choices[0][0]}
       onChange={e => apply({ [key]: e.target.value })}>
       {choices.map(([value, name]) => <option key={value} value={value}>{name}</option>)}
@@ -525,7 +561,11 @@ function Filters({ request, load, matches, total, today }: {
         {select("reportFlag", "Flags", reportFlags)}
         {select("location", "Location", locations)}
         {select("has", "Details", attached)}
-        {select("sort", "Sort reports", sorts)}
+        {/* Wide windows sort with the headings instead. */}
+        <select aria-label="Sort reports" className="admin-select sort-choice" value={sortValue(currentSort(request))}
+          onChange={e => apply({ sort: e.target.value })}>
+          {sorts.map(([value, name]) => <option key={value} value={value}>{name}</option>)}
+        </select>
       </> : <>
         {select("status", "Message status", statuses)}
         {select("category", "Message category", categories)}
@@ -577,7 +617,7 @@ export function RecordsPanel({ data, load, request, open, refresh }: {
     ) : data.id ? data.view === "reports"
       ? <ReportCard key={data.id} report={data.rows[0]} feedback={request.feedback} open={open} refresh={refresh} />
       : <FeedbackCard key={data.id} message={data.rows[0]} open={open} refresh={refresh} />
-      : data.view === "reports" ? <ReportRows label="Reports" rows={data.rows} request={request} open={open} refresh={refresh} />
+      : data.view === "reports" ? <ReportRows label="Reports" rows={data.rows} request={request} load={load} open={open} refresh={refresh} />
       : <FeedbackRows rows={data.rows} archived={archived} request={request} open={open} refresh={refresh} />}
     <Pages page={page} pages={pages} change={n => load({ ...request, opened: undefined, page: n })} />
   </>;

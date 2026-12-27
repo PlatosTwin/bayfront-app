@@ -9,7 +9,7 @@ Neighbors count people and dogs at Bayfront Park in Mill Valley, California. No 
 1. **Set the time.** The form starts with the last 30 minutes, but never earlier than midnight. If your visit just ended, tap **15 min**, **30 min** or **60 min** to set both times at once. To change one time, tap **From** or **To**. The times don’t change while you count.
 2. **Count everyone already there** *and everyone who passes through* during your visit. Include yourself in **Total people**. Next, enter **People with dogs**, which is part of that total. Then enter the dogs. One person can bring several dogs. Tap a number to type it, or hold **+** or **−** to count faster.
 3. **Add details if you like.** Tap **Visit notes** to write a note. Open **Contact & location** to share your contact details or location. On a phone, tap **Take photo** or **Add photos** to attach up to 10 photos. Photos are private unless you make them public.
-4. **Tap Save count.** The form may ask you to check something first. Confirm your count, or choose **Keep editing**. A message then says that your count was saved. For ten seconds, you can tap **Undo**, which removes the report and takes you back to the form with your count still filled in. To close the Undo message, tap **×** or anywhere outside the message, or press Escape. An **Undo** button stays on the page until the ten seconds end.
+4. **Tap Save count.** The form may ask you to check something first. Confirm your count, or choose **Keep editing**. A message then says that your count was saved. For ten seconds, you can tap **Undo**, which removes the report and takes you back to the form with your count still filled in. When the ten seconds end, a question about how you like the site takes the place of the Undo message.
 
 **If the page reloads before you save,** your date, times, counts and notes come back. Your photos and location don’t come back, so add them again. Contact details come back only if your browser remembered them from an earlier visit. To clear the count, choose **Start over**.
 
@@ -38,7 +38,7 @@ The form lists each thing to check with its own icon. If the count is right, tap
 
 ## Find a time to help
 
-Open [Coverage](https://bayfront-app.vercel.app/#coverage) to see which hours still need a count today. Coverage lists nine one-hour slots, from 8 AM to 5 PM Pacific time, every day. You don’t need to sign up, and you can log visits outside those hours, too.
+Open [Coverage](https://bayfront-app.vercel.app/#coverage) to see which hours still need a count today. Coverage lists eleven one-hour slots, from 7 AM to 6 PM Pacific time, every day. You don’t need to sign up, and you can log visits outside those hours, too.
 
 - **Now** marks the current hour.
 - **Count needed** means nobody has reported on the current hour yet.
@@ -51,9 +51,9 @@ The total at the top of Coverage includes only hours that have ended.
 
 If two visits overlap, the shared minutes count once. Visits from 2:00 to 2:10 and 2:05 to 2:15 cover 15 minutes together. A visit from 2:50 to 3:10 adds ten minutes to each hour.
 
-**The hint above the form.** From 8 AM to 5 PM, a hint above the form shows how many reports the current hour has and how you can help. Tap the hint to open Coverage. Your unfinished count will still be there when you go back. The hint stays on the page while you count, even if coverage can’t load or 5 PM passes.
+**The hint above the form.** From 7 AM to 6 PM, a hint above the form shows how many reports the current hour has and how you can help. Tap the hint to open Coverage. Your unfinished count will still be there when you go back. The hint stays on the page while you count, even if coverage can’t load or 6 PM passes.
 
-**Updates.** From 8 AM to 5 PM, the hint and Coverage update every minute. Both also update when you return to the browser tab. If an update fails, Coverage and Past Days keep the last numbers and say **Couldn’t refresh**.
+**Updates.** From 7 AM to 6 PM, the hint and Coverage update every minute. Both also update when you return to the browser tab. If an update fails, Coverage and Past Days keep the last numbers and say **Couldn’t refresh**.
 
 **After you save,** the page shows how many minutes are covered in each of today’s coverage hours that your visit touched. The page leaves these numbers out if they can’t load. Your visit is included right away on your own screen. Everyone else sees your visit on Coverage after the ten seconds for **Undo** end. Flagged reports count toward coverage. Test visits don’t.
 
@@ -122,9 +122,11 @@ Each row has the visit date and times, the length in minutes, the three counts, 
 
 **Photos are private unless you share them.** The **Make photo public** or **Make photos public** switch shares every photo on that visit. Links to public photos keep working after the visit leaves Past Days. The site removes each photo’s original filename and hidden details, such as where the photo was taken. The site doesn’t hide people or places in the picture.
 
+**Organizers can see when a photo was taken.** Before the browser shrinks a photo, the browser reads the date and time from the photo file. The original file never leaves the visitor’s device. The site saves the date and time, and whether the visitor used **Take photo** or **Add photos**. The public never sees these details, even for a public photo. The site doesn’t read the location inside the file. Photos sent before December 26, 2026, or from a page opened before the change, have neither detail. [Photo dates](#photo-dates) says what a date can’t show.
+
 **On this site, only organizers can see your notes, contact details, exact location and feedback.** The site also emails each feedback message to an organizer. [Email alerts](#email-alerts) says what those emails contain.
 
-**The site has no set date for deleting reports, contact details, notes, photos, locations or feedback.** To ask an organizer to erase your details, open **Feedback** at the bottom of the site.
+**The site has no set date for deleting reports, contact details, notes, photos, photo dates, locations or feedback.** To ask an organizer to erase your details, open **Feedback** at the bottom of the site.
 
 **If you share your location, the site saves the location with your report.** The site keeps the map coordinates, how accurate your device says they are, and the distance to a fixed point beside the park. That point is about 150 meters outside the park’s boundary.
 
@@ -163,7 +165,7 @@ The addresses below are read-only and need no API key. The public data leaves ou
 
 | Request | Result |
 | --- | --- |
-| [`/api/coverage`](https://bayfront-app.vercel.app/api/coverage) | Today’s Pacific date, the minutes since midnight and nine one-hour slots. Each slot has its hour, the number of reports and how many different minutes they cover. It has no people or dog counts. |
+| [`/api/coverage`](https://bayfront-app.vercel.app/api/coverage) | Today’s Pacific date, the minutes since midnight and eleven one-hour slots, from 7 AM to 6 PM. Each slot has its hour, the number of reports and how many different minutes they cover. It has no people or dog counts. |
 | [`/api/days?days=30`](https://bayfront-app.vercel.app/api/days?days=30) | Reports grouped by visit date. Choose 1–365 days. The default is 30. Today’s counts and highest counts are left out until midnight Pacific time. |
 | [`/api/days?format=csv`](https://bayfront-app.vercel.app/api/days?format=csv) | All public reports, including `within_park`. Today’s counts stay blank until midnight Pacific time. |
 | [`/api/days?format=zip`](https://bayfront-app.vercel.app/api/days?format=zip) | The same CSV with a guide to its columns. |
@@ -184,7 +186,7 @@ Sign in to [Admin](https://bayfront-app.vercel.app/admin) to review counts and s
 | Overview | Today’s reports, weekly comparisons, highest counts and the latest report. The 14-day chart can show reports, people, people with dogs or dogs. Select a day to list its reports. |
 | Reports | All reports, including tests (labeled) and private photos. [Search or filter](#work-through-reports-and-messages) them, and open a row to see its details. **Inside park** and **Outside park** show where the shared location falls. No label means no location was shared. [Edit a report](#correct-a-report) to fix a mistake. |
 | Coverage | The last 30 days, by weekday and hour. Each cell shows how many dates had a report during that hour, even one shorter than 15 minutes. A dash means none did. The table shows 6 AM–10 PM. Choose **All 24 hours** to see the rest. |
-| Data quality | Reports that need a second look. A report can have an unusual location, time or count, a [possible typing mistake](#review-flags-and-storage), or the same date, times and counts as another report. Each row says why the report is listed and which report it matches. Open a report to check, flag or edit it. **Mark checked** takes the report off the list for every organizer. Choose **Checked** to see those reports or put one back. Editing a checked report also puts it back on the list. Checking or flagging a report doesn’t change its counts, but a count over 150 needs [approval](#control-what-the-public-sees). |
+| Data quality | Reports that need a second look. A report can have an unusual location, time or count, an [older photo](#photo-dates), a [possible typing mistake](#review-flags-and-storage), or the same date, times and counts as another report. Each row says why the report is listed and which report it matches. Open a report to check, flag or edit it. **Mark checked** takes the report off the list for every organizer. Choose **Checked** to see those reports or put one back. Editing a checked report also puts it back on the list. Checking or flagging a report doesn’t change its counts, but a count over 150 needs [approval](#control-what-the-public-sees). |
 | Activity | How many visits the site had, how many of those visits started a count and how many saved one. Tables show the same numbers by source (such as the QR sign), device type and operating system. Another table shows how often people used the main buttons, except the count buttons. A visit to the site that saves several counts is counted once. |
 | Feedback | Messages from visitors. Search them, or filter by category or status. Mark a message read or unread, resolve it or reopen it. Select an email address to reply from your own mail app. Archiving a message takes it out of the inbox and its totals. Find it under **Archived** to restore it. Resolving or archiving also marks it read. If someone asks, you can [erase their details](#erase-details-from-a-message). When one organizer marks a message read, resolved or archived, every organizer sees the change. |
 | System health | How fast the database responds, and problems grouped by type, browser and operating system. The dot on the System health button turns amber if there was a server error in the last hour. |
@@ -197,10 +199,24 @@ On a wide window, Reports, Data quality and Feedback show one line per record. S
 
 - **Search** looks through names, email addresses, phone numbers, notes and report IDs. In Feedback, it looks through messages, email addresses and IDs. What you search for never appears in the page address.
 - **Any date** filters reports by visit date. Pick a recent range, or **Choose dates…** to set your own. You can also filter by tests, flags, location, photos, notes, contact details and edits. **Flagged by organizers** finds reports where someone chose **Flag as possibly inaccurate**. **Any automatic flag** finds reports with a [review flag](#review-flags-and-storage) that the app added.
-- **Export shown** downloads every record that matches, not just the page you see.
+- **Column headings** sort Reports and Data quality. Select a heading to sort by it, and select it again to reverse the order. An arrow marks the sorted column. Sorting covers every matching report, not just the page you see. Narrow windows show a sort menu in Reports instead of headings. [How each column sorts](#how-each-column-sorts).
+- **Export shown** downloads every record that matches, not just the page you see. The file is always in date order.
 - In Feedback, tick several messages to mark them read, resolve them or archive them together. The tick boxes appear only in a wide window.
 
 The browser’s Back button returns to the previous section with its filters, open row and scroll position. A reload keeps the section and filters. Admin asks before it discards unsaved changes to a report.
+
+#### How each column sorts
+
+| Column | Order |
+| --- | --- |
+| Report | Report number |
+| Date | Visit date, then start time |
+| Time | Time of day, whatever the date. Visits with the same start time go by end time. |
+| People, With dogs, Dogs, Photos | Number |
+| Name and notes | Names from A to Z, then reports with only notes |
+| Status | What needs a look first: awaiting approval, flagged, possible typing mistake, large count, unusual time, outside park, older photo, same as another report. Then excluded, test data, edited, checked and inside park. A report with several labels goes by the first of them on this list. |
+
+Reports that tie go newest first. When you sort by name, photos or status, reports with an empty cell in that column come last in both directions.
 
 ### Find a record
 
@@ -235,7 +251,7 @@ Open a report to use these actions. Each one asks for your name and a reason, an
 | Exclude from public results | Removes a false report and its photos from Past Days, coverage, highest counts and public downloads. The Overview, Coverage and Data quality sections of Admin leave the report out, too. The report stays in Reports. To undo this, choose **Restore to public results**. |
 | Approve large count | Adds a count over 150 people or dogs to the highest counts. Before approval, the report is public but marked **Awaiting review**. |
 | Make photos private | Hides every photo on the report from the public. Organizers can still see the photos. You can’t make the photos public again. |
-| Erase contact details | Permanently removes the name, email, phone, location, scrambled IP address, browser ID, browser details and the link to the visitor’s site activity. **Edit history** also loses old names, contact details and notes. The counts, photos and current notes stay. If the notes name someone, edit the notes first. You can also erase details from test reports, and from reports with no contact details but a link to a device. |
+| Erase contact details | Permanently removes the name, email, phone, location, scrambled IP address, browser ID, browser details and the link to the visitor’s site activity. **Edit history** also loses old names, contact details and notes. The counts, photos, photo dates and current notes stay. If the notes name someone, edit the notes first. You can also erase details from test reports, and from reports with no contact details but a link to a device. |
 
 **Erasing a report also changes the site activity behind it.** That activity loses its exact times, device model, browser and place, so nobody can match it to the report by time. The day, device type, operating system and actions stay for the totals in Activity. On a quiet day, someone with access to the database could still guess which activity belonged to the report, but not whose phone or computer was used. Other reports sent in the same session keep their own details, but lose their link to the activity.
 
@@ -446,10 +462,21 @@ The app adds [review flags](lib/park.ts) to reports that organizers may want to 
 | `odd_hour` | The visit starts before 5 AM or ends after 10 PM. |
 | `large_count` | More than 150 people or dogs. The count also stays out of the highest counts until an organizer approves it. |
 | `possible_typo` | The report has more than six dogs for each person with dogs. Six is the [most Mill Valley allows](https://ecode360.com/44314207) one person to walk. The flag also marks a report with no dogs if another report counted 10 or more dogs and the two visits overlap by at least 10 minutes. |
+| `older_photo` | At least one photo is dated before the day of the visit. The app works out this flag each time someone reads the report. |
 
 **A `possible_typo` flag is a reason to look, not proof of a mistake.** The flag doesn’t change the report, its counts or the public pages, and visitors never see the flag. The app works out this flag each time someone reads the report, so an earlier report can gain the flag when a later report arrives. The app never compares a report with tests, excluded reports or large counts waiting for approval. The flag misses many mistakes, such as a wrong total of people. To change the numbers behind the flag, edit [`LIMITS`](lib/park.ts).
 
 Before a visit is saved, the form asks visitors to confirm more than six dogs for each person with dogs. A confirmed count still gets the flag. The form never compares a visit with other reports, because that would reveal a hidden count.
+
+#### Photo dates
+
+Open a report in Admin to see when each photo was taken and which button added the photo. The `entry_photos` table keeps the date in `taken_at` and the button in `source`. The CSV downloads leave both out, but the organizers’ download shows `older_photo` under `flags`.
+
+- **A missing date proves nothing.** Screenshots, photos saved from messages and photos taken with **Take photo** can arrive without a date.
+- **A date can be wrong.** The date comes from the camera’s own clock, and anyone can edit the date in a photo file.
+- **The button is only a clue.** **Take photo** opens the camera on most phones. **Add photos** opens the photo library, where a photo can be new or old. Some phones also offer the camera there.
+
+[`lib/photo-date.ts`](lib/photo-date.ts) reads the date from JPEG and HEIC files. Other kinds of files count as having no date.
 
 **IP addresses and device details.** The app keeps these details with each report or feedback message, and clears them on this schedule:
 

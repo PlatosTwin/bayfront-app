@@ -21,7 +21,7 @@ import { FeedbackButton } from "./feedback";
 import { Icon } from "./icons";
 import TimePicker from "./time-picker";
 import TodayCoverage from "./today-coverage";
-import { ReceiptImpact, SaveToast, type UndoWindow } from "./visit-receipt";
+import { ReceiptEnd, ReceiptImpact, type UndoWindow } from "./visit-receipt";
 import { PhotoPicker, type VisitPhotos } from "./visit-photos";
 
 // "later" means the last visit shared a location, so this one asks when it is saved.
@@ -167,6 +167,8 @@ export default function LogForm({ view, onNewVisit, draft, setDraft, feedback }:
   useEffect(() => {
     if (!undoWindow || status !== "saved" || undoError) return;
     function finish() {
+      // The Undo button is about to disappear, so keep the keyboard's place on this screen.
+      if (document.activeElement?.closest(".save-toast")) receipt.current?.focus({ preventScroll: true });
       setStatus("done");
       setDraft(false);
     }
@@ -333,10 +335,11 @@ export default function LogForm({ view, onNewVisit, draft, setDraft, feedback }:
         location: place.kind === "on" ? place.loc : null,
         sharePhotos: photos.shared && !testVisit, notes, visit: browserVisit("save"),
         storageNotice: STORAGE_NOTICE,
+        ...(photos.files.length && { photoOrigins: photos.files.map(({ source, takenAt }) => ({ source, takenAt })) }),
       });
       const payload = new FormData();
       payload.set("entry", entry);
-      photos.files.forEach(file => payload.append("photo", file, "photo.jpg"));
+      photos.files.forEach(file => payload.append("photo", file.jpeg, "photo.jpg"));
       const res = await fetch("/api/entries", {
         method: "POST",
         ...(photos.files.length
@@ -420,14 +423,13 @@ export default function LogForm({ view, onNewVisit, draft, setDraft, feedback }:
           <a className="btn primary" href="#past" onClick={() => trackAction("past_open")}>See past days</a>
           {showCoverage && <a className="btn" href="#coverage" onClick={() => trackAction("coverage_open")}>See today’s coverage</a>}
           {undoWindow && (
-            <SaveToast windowInfo={undoWindow} onUndo={undoSave} ended={!saved}
-              busy={status === "undoing"} error={undoError} />
+            <ReceiptEnd windowInfo={undoWindow} onUndo={undoSave} ended={!saved || undoWindow.duration === 0}
+              busy={status === "undoing"} error={undoError}>
+              <p><strong>How have you liked using this web app?</strong></p>
+              <p>Tell us what you like, what’s broken or what’s missing.</p>
+              <FeedbackButton dialog={feedback} receipt />
+            </ReceiptEnd>
           )}
-          <div className="receipt-feedback">
-            <p><strong>How have you liked using this web app?</strong></p>
-            <p>Tell us what you like, what’s broken or what’s missing.</p>
-            <FeedbackButton dialog={feedback} receipt />
-          </div>
         </section>
       </>
     );

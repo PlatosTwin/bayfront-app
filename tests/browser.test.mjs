@@ -290,11 +290,6 @@ describe("the app in a browser", { concurrency: 4 }, () => {
         await dialog.waitFor({ state: "hidden" });
         await closed(page, /Save count/, "Check your visit");
       }
-      await count(page, 2);
-      await press(save);
-      await savedHeading(page).waitFor();
-      await escape();
-      await closed(page, /Undo/, "the Undo message");
 
       const { page: past } = await open(t, { view: "#past" });
       if (keyboard) await past.keyboard.press("Tab");
@@ -461,6 +456,31 @@ describe("the app in a browser", { concurrency: 4 }, () => {
     await page.getByText("1 photo saved for organizers only").waitFor();
     assert.deepEqual(sent.map(({ photosChanged }) => photosChanged), [false, true, true]);
     assert.equal(new Set(sent.map(({ saveKey }) => saveKey)).size, 1);
+  });
+
+  test("each photo is sent with its date and button, but without the file’s hidden details", async t => {
+    const { default: sharp } = await import("sharp");
+    const buffer = await sharp({ create: { width: 60, height: 40, channels: 3, background: "#0a0" } }).withExifMerge({
+      IFD0: { Artist: "Hidden name" }, IFD2: { DateTimeOriginal: "2026:06:10 08:30:15" },
+      IFD3: { GPSLatitudeRef: "N", GPSLatitude: "37/1 50/1 1/1" },
+    }).jpeg().toBuffer();
+    const plain = await sharp(buffer).jpeg().toBuffer();
+    const { page, save } = await open(t);
+    let body;
+    await page.route("**/api/entries", route => {
+      body = route.request().postDataBuffer().toString("latin1");
+      return route.fulfill({ status: 201, json: { undoMs: 0 } });
+    });
+    await count(page, 3);
+    await page.locator("input[type=file][capture]").setInputFiles({ name: "new.jpg", mimeType: "image/jpeg", buffer: plain });
+    await page.getByText("1 of 10 photos").waitFor();
+    await page.locator("input[type=file][multiple]").setInputFiles({ name: "old.jpg", mimeType: "image/jpeg", buffer });
+    await page.getByText("2 of 10 photos").waitFor();
+    await save.click();
+    await savedHeading(page).waitFor();
+    const entry = JSON.parse(body.match(/\{"saveKey".*\}/)[0]);
+    assert.deepEqual(entry.photoOrigins, [{ source: "camera", takenAt: null }, { source: "library", takenAt: "2026-06-10T08:30" }]);
+    assert.doesNotMatch(body, /Hidden name|Exif|old\.jpg|2026:06:10/);
   });
 
   test("changing a count after an interrupted save makes it a new visit", async t => {
@@ -767,9 +787,9 @@ describe("the app in a browser", { concurrency: 4 }, () => {
       await refresh(page, "**/api/coverage");
       assert.equal(await topOf(page.locator("#people")), top, "after a failed refresh");
       api.offline = false;
-      api.coverage = dailyCoverage(today, 17 * 60, []);
+      api.coverage = dailyCoverage(today, 18 * 60, []);
       await refresh(page, "**/api/coverage");
-      assert.equal(await topOf(page.locator("#people")), top, "after 5 PM");
+      assert.equal(await topOf(page.locator("#people")), top, "after 6 PM");
     });
   }
 
@@ -831,16 +851,69 @@ describe("the app in a browser", { concurrency: 4 }, () => {
       await count(page, 2);
       await save.click();
       await savedHeading(page).waitFor();
-      const undo = page.locator(".save-toast"), feedback = page.getByRole("button", { name: "Leave feedback" });
-      const before = [await topOf(undo), await topOf(feedback)];
+      const undo = page.getByRole("button", { name: "Undo" }), feedback = page.getByRole("button", { name: "Leave feedback" });
+      const coverage = page.getByRole("link", { name: "See today’s coverage" }), footer = page.getByRole("button", { name: "What we store" });
+      const places = async () => [await topOf(savedHeading(page)), await topOf(coverage), await topOf(footer)];
+      const before = await places(), undoTop = await topOf(undo);
       release();
       await page.getByText("1–2 PM is now covered").or(page.getByText("1–2 PM is covered")).waitFor();
-      assert.deepEqual([await topOf(undo), await topOf(feedback)], before, "when coverage arrives");
+      assert.deepEqual([...await places(), await topOf(undo)], [...before, undoTop], "when coverage arrives");
+      // A tap elsewhere used to leave a small Undo in a large empty space.
+      await savedHeading(page).click();
+      assert.equal(await topOf(undo), undoTop, "after a tap elsewhere");
+      assert.ok(await page.locator(".save-toast").isVisible(), "a tap elsewhere hid the Undo message");
+      assert.equal(await feedback.count(), 0, "feedback waits for Undo to end");
       await page.clock.fastForward(11_000);
-      await page.waitForFunction(() => !document.querySelector(".save-toast .btn")?.checkVisibility({ visibilityProperty: true }));
-      assert.equal(await topOf(feedback), before[1], "when Undo ends");
+      await feedback.waitFor();
+      assert.equal(await undo.count(), 0);
+      assert.deepEqual(await places(), before, "when Undo ends");
+      const gap = await topOf(page.getByText("How have you liked using this web app?")) - await topOf(coverage)
+        - (await coverage.boundingBox()).height;
+      assert.ok(gap < 60, `Undo left a ${Math.round(gap)}px gap`);
     });
   }
+
+  for (const [time, hour, visit] of [["2026-06-15T14:15:00Z", 7, "7–8 AM"], ["2026-06-16T00:15:00Z", 17, "5–6 PM"]]) {
+    test(`coverage includes ${visit} on the form, on Coverage and after saving`, async t => {
+      const { page, api, save } = await open(t);
+      api.coverage = dailyCoverage(today, hour * 60 + 15, []);
+      await page.clock.setSystemTime(new Date(time));
+      await page.reload();
+      await page.locator("a.coverage-hint").getByText(`No reports yet for ${visit}`).click();
+      await page.locator(".coverage-board li[aria-current]").getByText(`${visit} · Now`).waitFor();
+      await page.locator(".tabs a").first().click();
+      await page.getByRole("button", { name: "15 min" }).click();
+      await count(page, 2);
+      await save.click();
+      await page.getByText(`${visit} is now covered`).waitFor();
+    });
+  }
+
+  test("focus moves to the heading if Undo ends while its button has focus", async t => {
+    const { page, save } = await open(t);
+    await count(page, 2);
+    await save.click();
+    await page.getByRole("button", { name: "Undo" }).focus();
+    await page.clock.fastForward(11_000);
+    await page.getByRole("button", { name: "Leave feedback" }).waitFor();
+    assert.equal(await page.evaluate(() => document.activeElement.textContent), "Count saved");
+    await page.getByRole("status").getByText("Undo has ended.").waitFor();
+  });
+
+  test("a tap meant for Undo doesn't open feedback as Undo ends", async t => {
+    const { page, save } = await open(t, { motion: true });
+    await count(page, 2);
+    await save.click();
+    await savedHeading(page).waitFor();
+    await page.clock.fastForward(11_000);
+    const events = await page.locator(".receipt-feedback:not(.away)").evaluate(async element => {
+      const [enter] = element.getAnimations();
+      enter.pause();
+      const at = time => { enter.currentTime = time; return getComputedStyle(element).pointerEvents; };
+      return [at(0), at(300), at(499)];
+    });
+    assert.deepEqual(events, ["none", "none", "auto"]);
+  });
 
   test("a failed refresh keeps Coverage and Past Days on screen", async t => {
     const { page, api } = await open(t, { view: "#coverage" });
@@ -848,7 +921,7 @@ describe("the app in a browser", { concurrency: 4 }, () => {
     api.offline = true;
     await refresh(page, "**/api/coverage");
     await page.getByText("Couldn’t refresh").waitFor();
-    assert.ok(await page.locator(".coverage-board li").count() === 9);
+    assert.ok(await page.locator(".coverage-board li").count() === 11);
 
     api.offline = false;
     await page.locator(".tabs a").nth(2).click();
@@ -1168,8 +1241,10 @@ describe("the app in a browser", { concurrency: 4 }, () => {
       assert.deepEqual(await page.evaluate(() => window.places), [], `${label}: the page moved`);
       await page.keyboard.press("Escape");
       await popup.waitFor({ state: "detached" });
+      // Closing a photo returns focus to its button, which can move the page first.
+      const closed = await page.evaluate(() => window.scrollY);
       await drag(195, size.height / 2, 100);
-      await page.waitForFunction(from => window.scrollY < from, start);
+      await page.waitForFunction(from => window.scrollY < from, closed);
     }
   });
 
@@ -1357,7 +1432,9 @@ describe("the app in a browser", { concurrency: 4 }, () => {
       "keep the code for about a day after you use this site", "link your report or message to your activity record",
       "with your report or message for about a month", "erase your feedback message and email address",
       "email a copy of your message to an organizer", "called Resend delivers the email", "keeps an unfinished report with its notes",
-      "whether that location was inside the park", "date, times and counts of each new report", "The report keeps its counts, notes and photos",
+      "whether that location was inside the park", "date, times and counts of each new report", "The report keeps its counts, notes, photos and photo dates",
+      "save the date and time when the photo was taken, if the photo file includes them", "even if you make the photo public",
+      "don’t read or save the location stored inside a photo file",
       "loses its exact times, city, browser and device model"])
       assert.ok(note.includes(text), text);
   });
@@ -1422,6 +1499,35 @@ describe("the app in a browser", { concurrency: 4 }, () => {
       }));
       assert.equal(loaded, false, path);
     }
+  });
+
+  test("an iPhone can't turn the park's place name into a link before the page starts", async t => {
+    const context = await browser.newContext({ viewport: phone, hasTouch: true, isMobile: true });
+    t.after(() => context.close());
+    const page = await context.newPage();
+    const errors = [];
+    page.on("pageerror", error => errors.push(error.message));
+    // Safari adds the link once the page loads, unless the page turns that off. On a slow phone,
+    // that can be before React starts, so add it as soon as the text arrives.
+    await page.addInitScript(() => {
+      const observer = new MutationObserver(() => {
+        const place = document.querySelector(".park-header p");
+        if (!place || !document.querySelector(".tabs")) return;
+        observer.disconnect();
+        window.linksChecked = true;
+        if (document.querySelector('meta[name="format-detection"]')?.content.includes("address=no")) return;
+        const link = document.createElement("a");
+        link.append(place.lastChild);
+        place.append(link);
+      });
+      observer.observe(document, { childList: true, subtree: true });
+    });
+    await page.goto(origin);
+    await page.locator("#people").waitFor();
+    assert.equal(await page.evaluate(() => window.linksChecked), true);
+    assert.deepEqual(errors, []);
+    const setting = await page.locator('meta[name="format-detection"]').getAttribute("content");
+    for (const kind of ["telephone", "date", "address", "email"]) assert.match(setting, new RegExp(`${kind}=no`));
   });
 
   test("opening Feedback on a desktop doesn't shift the page", async t => {
@@ -1524,6 +1630,67 @@ describe("Admin on a desktop", () => {
     await section("Reports");
     await page.getByRole("combobox", { name: "Flags" }).selectOption("automatic");
     await matches("2 of 30");
+  });
+
+  test("the headings sort every report, not just the page shown", async t => {
+    const { page, section, matches, row } = await admin(t);
+    await section("Reports");
+    await matches("30 of 30");
+    const heading = name => page.getByRole("group", { name: "Sort reports" }).getByRole("button", { name });
+    const first = id => page.locator(`.record-list > .record-row:nth-child(2)[data-id="${id}"]`).waitFor();
+    const sorted = text => page.locator(".sort-headings [role=status]", { hasText: text }).waitFor();
+    assert.equal(await page.getByRole("combobox", { name: "Sort reports" }).count(), 0, "headings replace the menu in a wide window");
+    await page.getByRole("button", { name: "Next" }).click();
+    await row(1).waitFor();
+    await heading("People").click();
+    await first(30);
+    await sorted("Sorted by people, most first");
+    await heading("People, sorted most first").press("Enter");
+    await first(1);
+    assert.equal(await heading("People, sorted fewest first").evaluate(e => e === document.activeElement), true);
+    // The order stays through a new search, a reload, Clear filters and Back.
+    await page.getByRole("searchbox").fill("o");
+    await heading("Name and notes").click();
+    await matches("2 of 30");
+    await first(7);
+    await sorted("A to Z");
+    await page.reload();
+    await matches("2 of 30");
+    await sorted("A to Z");
+    await page.getByRole("button", { name: "Clear filters" }).click();
+    await matches("30 of 30");
+    await first(7);
+    await section("Overview");
+    await page.goBack();
+    await sorted("A to Z");
+    // A narrow window shows whole cards, with a menu in place of the headings.
+    await page.setViewportSize({ width: 700, height: 900 });
+    const menu = page.getByRole("combobox", { name: "Sort reports" });
+    assert.equal(await menu.inputValue(), "name-asc");
+    await menu.selectOption("people-desc");
+    await first(30);
+  });
+
+  test("Data quality sorts with the same headings", async t => {
+    const { page, section } = await admin(t);
+    await section("Data quality");
+    const ids = expected => page.waitForFunction(ids => [...document.querySelectorAll(".record-row")].map(r => r.dataset.id).join() === ids, expected);
+    await ids("30,29");
+    await page.getByRole("button", { name: "People", exact: true }).click();
+    await ids("30,29");
+    await page.getByRole("button", { name: "People, sorted most first" }).click();
+    await ids("29,30");
+  });
+
+  test("each measure in the Overview chart opens the reports for a day", async t => {
+    const { page, section, row } = await admin(t);
+    for (const [measure, sort] of [["withDogs", "people with dogs, most"], ["reports", "visit date, newest"]]) {
+      await section("Overview");
+      await page.getByRole("combobox", { name: "Daily measure" }).selectOption(measure);
+      await page.locator(".trend button").nth(-2).click();
+      await row(30).waitFor();
+      await page.locator(".sort-headings [role=status]", { hasText: `Sorted by ${sort} first` }).waitFor();
+    }
   });
 
   test("Back returns to the same row and scroll position", async t => {
@@ -1675,6 +1842,45 @@ describe("Admin on a desktop", () => {
     await row(missed).getByRole("button", { name: `Open report #${beside}` }).focus();
     await page.keyboard.press("Enter");
     await page.getByRole("button", { name: `Edit report #${beside}` }).waitFor();
+  });
+
+  test("Admin says when each photo was taken and points out an older one", async t => {
+    const q = await globalThis.__bayfrontDb;
+    const [{ id, day, old }] = await q(`insert into entries (visit_date, start_time, end_time, people, people_with_dogs, dogs)
+      values ((now() at time zone 'America/Los_Angeles')::date - 3, '09:00', '09:30', 21, 1, 1)
+      returning id::text, visit_date::text as day, (visit_date - 6)::text as old`);
+    t.after(() => q("delete from entries where id = $1", [id]));
+    const { default: sharp } = await import("sharp");
+    const jpeg = await sharp({ create: { width: 40, height: 30, channels: 3, background: "#0a0" } }).jpeg().toBuffer();
+    const add = (position, source, taken) => q("insert into entry_photos (entry_id, position, jpeg, source, taken_at) values ($1, $2, $3, $4, $5::text::timestamp)",
+      [id, position, jpeg, source, taken]);
+    await add(1, "camera", null);
+    await add(2, "library", day + "T09:12");
+    await add(3, "library", old + "T14:05");
+    const { page, section, row } = await admin(t);
+    await section("Data quality");
+    await page.getByText("1 with an older photo").waitFor();
+    await row(id).locator(".record-line").focus();
+    await page.keyboard.press("Enter");
+    const lines = row(id).locator(".photo-details li");
+    const { fullDate } = await import("../lib/format.ts");
+    assert.deepEqual(await lines.allTextContents(), [
+      "Photo 1: added with Take photo, no date in the file",
+      `Photo 2: added with Add photos, taken ${fullDate(day)} at 9:12 AM`,
+      `Photo 3: added with Add photos, taken ${fullDate(old)} at 2:05 PM, before the visit date`,
+    ]);
+    for (const [name, width, textSize] of [["desktop", 1440, 17], ["phone", 390, 17], ["narrow", 320, 53]]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.addStyleTag({ content: `:root { --type-unit: ${textSize / 17}px !important; }` });
+      await lines.last().scrollIntoViewIfNeeded();
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${name} scrolls sideways`);
+      if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/photo-dates-${name}.png` });
+    }
+    // Photos sent before the notice changed say nothing about dates.
+    await q("update entry_photos set source = null, taken_at = null where entry_id = $1", [id]);
+    await page.goto(`${origin}/admin?report=${id}`);
+    await page.getByRole("button", { name: `Edit report #${id}` }).waitFor();
+    assert.equal(await lines.count(), 0);
   });
 
   test("Admin links reports from one browser profile without calling it proof", async t => {

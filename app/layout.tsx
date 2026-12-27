@@ -6,6 +6,9 @@ export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: "Bayfront Park Count",
   description: "A neighbor-run count of who uses Bayfront Park in Mill Valley.",
+  // iPhones turn dates, places and phone numbers into links. If that happens before React
+  // starts, React finds a page it didn't write and reports an error.
+  formatDetection: { telephone: false, date: false, address: false, email: false },
   // Each page's title and description carry over to its link preview.
   openGraph: { type: "website", siteName: "Bayfront Park Count", locale: "en_US" },
   twitter: { card: "summary_large_image" },
