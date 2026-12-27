@@ -463,6 +463,31 @@ describe("the app in a browser", { concurrency: 4 }, () => {
     assert.equal(new Set(sent.map(({ saveKey }) => saveKey)).size, 1);
   });
 
+  test("each photo is sent with its date and button, but without the file’s hidden details", async t => {
+    const { default: sharp } = await import("sharp");
+    const buffer = await sharp({ create: { width: 60, height: 40, channels: 3, background: "#0a0" } }).withExifMerge({
+      IFD0: { Artist: "Hidden name" }, IFD2: { DateTimeOriginal: "2026:06:10 08:30:15" },
+      IFD3: { GPSLatitudeRef: "N", GPSLatitude: "37/1 50/1 1/1" },
+    }).jpeg().toBuffer();
+    const plain = await sharp(buffer).jpeg().toBuffer();
+    const { page, save } = await open(t);
+    let body;
+    await page.route("**/api/entries", route => {
+      body = route.request().postDataBuffer().toString("latin1");
+      return route.fulfill({ status: 201, json: { undoMs: 0 } });
+    });
+    await count(page, 3);
+    await page.locator("input[type=file][capture]").setInputFiles({ name: "new.jpg", mimeType: "image/jpeg", buffer: plain });
+    await page.getByText("1 of 10 photos").waitFor();
+    await page.locator("input[type=file][multiple]").setInputFiles({ name: "old.jpg", mimeType: "image/jpeg", buffer });
+    await page.getByText("2 of 10 photos").waitFor();
+    await save.click();
+    await savedHeading(page).waitFor();
+    const entry = JSON.parse(body.match(/\{"saveKey".*\}/)[0]);
+    assert.deepEqual(entry.photoOrigins, [{ source: "camera", takenAt: null }, { source: "library", takenAt: "2026-06-10T08:30" }]);
+    assert.doesNotMatch(body, /Hidden name|Exif|old\.jpg|2026:06:10/);
+  });
+
   test("changing a count after an interrupted save makes it a new visit", async t => {
     const { page, saves, save } = await open(t);
     await page.route("**/api/entries", route => route.abort(), { times: 1 });
@@ -1301,7 +1326,9 @@ describe("the app in a browser", { concurrency: 4 }, () => {
       "keep the code for about a day after you use this site", "link your report or message to your activity record",
       "with your report or message for about a month", "erase your feedback message and email address",
       "email a copy of your message to an organizer", "called Resend delivers the email", "keeps an unfinished report with its notes",
-      "whether that location was inside the park", "date, times and counts of each new report", "The report keeps its counts, notes and photos",
+      "whether that location was inside the park", "date, times and counts of each new report", "The report keeps its counts, notes, photos and photo dates",
+      "save the date and time when the photo was taken, if the photo file includes them", "even if you make the photo public",
+      "don’t read or save the location stored inside a photo file",
       "loses its exact times, city, browser and device model"])
       assert.ok(note.includes(text), text);
   });
@@ -1619,6 +1646,45 @@ describe("Admin on a desktop", () => {
     await row(missed).getByRole("button", { name: `Open report #${beside}` }).focus();
     await page.keyboard.press("Enter");
     await page.getByRole("button", { name: `Edit report #${beside}` }).waitFor();
+  });
+
+  test("Admin says when each photo was taken and points out an older one", async t => {
+    const q = await globalThis.__bayfrontDb;
+    const [{ id, day, old }] = await q(`insert into entries (visit_date, start_time, end_time, people, people_with_dogs, dogs)
+      values ((now() at time zone 'America/Los_Angeles')::date - 3, '09:00', '09:30', 21, 1, 1)
+      returning id::text, visit_date::text as day, (visit_date - 6)::text as old`);
+    t.after(() => q("delete from entries where id = $1", [id]));
+    const { default: sharp } = await import("sharp");
+    const jpeg = await sharp({ create: { width: 40, height: 30, channels: 3, background: "#0a0" } }).jpeg().toBuffer();
+    const add = (position, source, taken) => q("insert into entry_photos (entry_id, position, jpeg, source, taken_at) values ($1, $2, $3, $4, $5::text::timestamp)",
+      [id, position, jpeg, source, taken]);
+    await add(1, "camera", null);
+    await add(2, "library", day + "T09:12");
+    await add(3, "library", old + "T14:05");
+    const { page, section, row } = await admin(t);
+    await section("Data quality");
+    await page.getByText("1 with an older photo").waitFor();
+    await row(id).locator(".record-line").focus();
+    await page.keyboard.press("Enter");
+    const lines = row(id).locator(".photo-details li");
+    const { fullDate } = await import("../lib/format.ts");
+    assert.deepEqual(await lines.allTextContents(), [
+      "Photo 1: added with Take photo, no date in the file",
+      `Photo 2: added with Add photos, taken ${fullDate(day)} at 9:12 AM`,
+      `Photo 3: added with Add photos, taken ${fullDate(old)} at 2:05 PM, before the visit date`,
+    ]);
+    for (const [name, width, textSize] of [["desktop", 1440, 17], ["phone", 390, 17], ["narrow", 320, 53]]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.addStyleTag({ content: `:root { --type-unit: ${textSize / 17}px !important; }` });
+      await lines.last().scrollIntoViewIfNeeded();
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${name} scrolls sideways`);
+      if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/photo-dates-${name}.png` });
+    }
+    // Photos sent before the notice changed say nothing about dates.
+    await q("update entry_photos set source = null, taken_at = null where entry_id = $1", [id]);
+    await page.goto(`${origin}/admin?report=${id}`);
+    await page.getByRole("button", { name: `Edit report #${id}` }).waitFor();
+    assert.equal(await lines.count(), 0);
   });
 
   test("Admin links reports from one browser profile without calling it proof", async t => {

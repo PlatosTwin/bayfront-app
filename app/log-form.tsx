@@ -333,10 +333,11 @@ export default function LogForm({ view, onNewVisit, draft, setDraft, feedback }:
         location: place.kind === "on" ? place.loc : null,
         sharePhotos: photos.shared && !testVisit, notes, visit: browserVisit("save"),
         storageNotice: STORAGE_NOTICE,
+        ...(photos.files.length && { photoOrigins: photos.files.map(({ source, takenAt }) => ({ source, takenAt })) }),
       });
       const payload = new FormData();
       payload.set("entry", entry);
-      photos.files.forEach(file => payload.append("photo", file, "photo.jpg"));
+      photos.files.forEach(file => payload.append("photo", file.jpeg, "photo.jpg"));
       const res = await fetch("/api/entries", {
         method: "POST",
         ...(photos.files.length

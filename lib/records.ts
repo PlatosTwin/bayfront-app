@@ -1,5 +1,5 @@
 import "server-only";
-import { COUNT_IS_HELD, FINAL_ENTRIES, IS_TEST_VISIT, POSSIBLE_TYPO, REVIEW_FLAGS, SAME_BROWSER, SAME_TIME_DOGS, WITHIN_PARK, type Query } from "./db";
+import { COUNT_IS_HELD, FINAL_ENTRIES, IS_TEST_VISIT, OLDER_PHOTO, POSSIBLE_TYPO, REVIEW_FLAGS, SAME_BROWSER, SAME_TIME_DOGS, WITHIN_PARK, type Query } from "./db";
 import { metersToBoundary } from "./boundary";
 import { INBOX_CATEGORIES, TEST_VISIT_MARKER } from "./park";
 import { parseRef } from "./record-ref";
@@ -29,7 +29,7 @@ const organizerFlags: Record<string, string> = {
   excluded: "excluded", held: `${COUNT_IS_HELD} and not (${IS_TEST_VISIT})`,
   automatic: `cardinality(${REVIEW_FLAGS}) > 0`,
   outside_park: `not ${WITHIN_PARK}`, odd_hour: "'odd_hour' = any(flags)", large_count: "'large_count' = any(flags)",
-  possible_typo: POSSIBLE_TYPO,
+  possible_typo: POSSIBLE_TYPO, older_photo: OLDER_PHOTO,
 };
 const attachments: Record<string, string> = {
   all: "true",
@@ -105,6 +105,8 @@ export async function readReports(q: Query, { where, values }: Filter, order: st
     ${WITHIN_PARK} as within_park, lat, lng, excluded,
     (${COUNT_IS_HELD} and not (${IS_TEST_VISIT})) as held,
     (select count(*)::int from entry_photos where entry_id = entries.id) as photos,
+    coalesce((select json_agg(json_build_object('source', source, 'taken_at', to_char(taken_at, 'YYYY-MM-DD"T"HH24:MI')) order by position)
+      from entry_photos where entry_id = entries.id), '[]') as photo_details,
     case when ${IS_TEST_VISIT} then 0 else
       (select count(public_id)::int from entry_photos where entry_id = entries.id) end as shared,
     ${IS_TEST_VISIT} as is_test, revision, checked_by, checked_at,
