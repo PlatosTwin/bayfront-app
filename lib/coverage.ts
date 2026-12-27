@@ -1,6 +1,6 @@
 export const COVERAGE_GOAL = 15;
-export const COVERAGE_START = 8;
-export const COVERAGE_END = 17;
+export const COVERAGE_START = 7;
+export const COVERAGE_END = 18;
 
 export function hourLabel(hour: number) {
   if (hour === 11) return "11 AM–noon";
