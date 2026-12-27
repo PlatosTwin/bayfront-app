@@ -3,13 +3,14 @@ import type { Overview, Coverage, Quality } from "@/lib/insights";
 import { addDays, LIMITS, trimLeadingEmptyDays } from "@/lib/park";
 import { Icon } from "../icons";
 import { plural, shortDate } from "@/lib/format";
+import type { ReportSort } from "@/lib/report-sort";
 import { fmtRange } from "@/lib/visit-time";
 import { Metrics, Pages, Trend, parkTimestamp, useChartKeys } from "./charts";
 
 type OpenReport = { open: (id: string) => void };
 
 export function OverviewPanel({ summary, open, openDay, inbox, unread, pending }: OpenReport & {
-  summary: Overview; inbox: () => void; openDay: (day: string, sort: string) => void; unread: number; pending: number;
+  summary: Overview; inbox: () => void; openDay: (day: string, sort: ReportSort) => void; unread: number; pending: number;
 }) {
   const { days, latest } = summary;
   const [metric, setMetric] = useState<"reports" | "people" | "withDogs" | "dogs">("reports");
@@ -43,7 +44,7 @@ export function OverviewPanel({ summary, open, openDay, inbox, unread, pending }
         {observed.length
           ? <Trend points={observed.map(d => ({ day: d.day, value: d[metric] }))}
               unit={metric === "withDogs" ? "people with dogs" : metric}
-              open={day => openDay(day, metric === "reports" ? "newest" : metric)} />
+              open={day => openDay(day, { column: metric === "reports" ? "date" : metric, direction: "desc" })} />
           : <p className="fine-print">No reports in the past 14 days.</p>}
         <p className="fine-print">
           {metric !== "reports" && "Each day shows the highest number in any one report. "}

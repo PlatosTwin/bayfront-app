@@ -5,6 +5,7 @@ import { INBOX_CATEGORIES, TEST_VISIT_MARKER } from "./park";
 import { parseRef } from "./record-ref";
 import { conditionsFor, visitOf } from "./weather";
 import { isDate, isRecordId } from "./validate";
+import type { ReportSort } from "./report-sort";
 
 // The filters behind the Reports and Feedback lists. Exports use the same ones,
 // so a filtered download always matches the list on screen.
@@ -89,6 +90,39 @@ export function feedbackFilter(params: URLSearchParams, search: string | null): 
       or feedback.id = $3::bigint${status === "all" ? "" : ` and ${statuses[status]}`})`,
     values: [category, search, ref?.kind === "Feedback" ? ref.id : null],
   };
+}
+
+// The labels in the Status column, starting with what an organizer should look at first.
+// A report with several labels goes by the most pressing one.
+const statusRank = (same: string) => `case when ${COUNT_IS_HELD} and not excluded and not (${IS_TEST_VISIT}) then 1
+  when quality_flagged then 2 when ${POSSIBLE_TYPO} then 3 when 'large_count' = any(entries.flags) then 4
+  when 'odd_hour' = any(entries.flags) then 5 when not ${WITHIN_PARK} then 6 when ${same} then 7
+  when excluded then 8 when ${IS_TEST_VISIT} then 9 when revision > 0 then 10 when checked_at is not null then 11
+  when ${WITHIN_PARK} then 12 end`;
+const NAME = "nullif(btrim(name), '')", NOTES = "nullif(btrim(notes), '')";
+
+// The SQL order for a list of reports. Each column sorts by its meaning, not its text. Empty cells
+// come last in both directions, and equal reports go newest first. Data quality also passes its own
+// tie-breakers and the test for a report with the same date, times and counts as another.
+export function reportOrder({ column, direction }: ReportSort, { ties = ["entries.id"], same = "false" } = {}) {
+  const other = direction === "desc" ? "asc" : "desc";
+  const by = (dir: string, columns: string[]) => columns.map(name => `${name} ${dir}`).join(", ");
+  const visit = ["visit_date", "start_time", ...ties];
+  if (column === "date") return by(direction, visit);
+  const first: Record<Exclude<ReportSort["column"], "date">, string> = {
+    report: by(direction, ["entries.id"]),
+    // Times are saved as 24-hour text such as 09:05, so their text order is their order in the day.
+    time: by(direction, ["start_time", "end_time"]),
+    people: by(direction, ["people"]),
+    withDogs: by(direction, ["people_with_dogs"]),
+    dogs: by(direction, ["dogs"]),
+    // Named reports, then reports with only notes, then the rest.
+    name: `${NAME} is null, ${by(direction, [`lower(${NAME})`])}, ${NOTES} is null, ${by(direction, [`lower(${NOTES})`])}`,
+    photos: `nullif((select count(*) from entry_photos where entry_id = entries.id), 0) ${direction} nulls last`,
+    // Rank 1 needs a look most, so "descending" runs from 1 up.
+    status: `${statusRank(same)} ${other} nulls last`,
+  };
+  return `${first[column]}, ${by("desc", visit)}`;
 }
 
 export async function countRows(q: Query, { where, values }: Filter) {

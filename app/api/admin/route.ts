@@ -13,18 +13,11 @@ import { hasRecentErrors, readHealth, recordAfter } from "@/lib/monitor";
 import { checkReport, editReport } from "@/lib/report-edit";
 import { changeReportStatus } from "@/lib/report-status";
 import { eraseFeedback } from "@/lib/feedback-erase";
+import { parseSort } from "@/lib/report-sort";
 import { isRecordId } from "@/lib/validate";
-import { countRows, feedbackFilter, readReports, reportFilter, reportsById, searchText } from "@/lib/records";
+import { countRows, feedbackFilter, readReports, reportFilter, reportOrder, reportsById, searchText } from "@/lib/records";
 
 const PAGE_SIZE = 20;
-const newestVisit = "visit_date desc, start_time desc, entries.id desc";
-const reportOrder: Record<string, string> = {
-  newest: newestVisit,
-  oldest: "visit_date asc, start_time asc, entries.id asc",
-  submitted: "created_at desc, entries.id desc",
-  people: `people desc, ${newestVisit}`,
-  dogs: `dogs desc, ${newestVisit}`,
-};
 
 export async function GET(req: NextRequest) {
   const seconds = await sessionSeconds(req);
@@ -47,8 +40,10 @@ export async function GET(req: NextRequest) {
 
   if (view === "overview") return result({ summary: await overview(q, today) });
   if (view === "coverage") return result({ summary: await coverage(q, today) });
+  const sort = parseSort(params.get("sort"));
   if (view === "quality") {
-    const summary = await quality(q, today, requested, params.get("queue") === "checked");
+    if (!sort) return privateJson({ error: "Choose a valid sort order." }, 400);
+    const summary = await quality(q, today, requested, params.get("queue") === "checked", sort);
     return result({ summary, rows: await reportsById(q, summary.rows.map(row => row.id)) });
   }
   if (view === "activity") {
@@ -81,13 +76,12 @@ export async function GET(req: NextRequest) {
     return result({ rows, id, page, pages, matches });
   }
 
-  const sort = params.get("sort") ?? "newest";
   const filter = reportFilter(params, search);
-  if (!filter || !Object.hasOwn(reportOrder, sort))
+  if (!filter || !sort)
     return privateJson({ error: "Choose a valid report filter and sort order." }, 400);
   const matches = await countRows(q, filter);
   const { page, pages, offset } = paginate(matches);
-  const rows = await readReports(q, filter, reportOrder[sort], PAGE_SIZE, offset);
+  const rows = await readReports(q, filter, reportOrder(sort), PAGE_SIZE, offset);
   return result({ view: "reports", rows, page, pages, id, matches });
 }
 

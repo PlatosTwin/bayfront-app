@@ -352,6 +352,12 @@ eveningTest("report pages stay bounded and contain every report", async () => {
   assert.ok(submitted.rows.every((r, i, rows) => !i || rows[i - 1].created_at >= r.created_at));
   const dogs = await (await get("sort=dogs")).json();
   assert.ok(dogs.rows.every((r, i, rows) => !i || rows[i - 1].dogs >= r.dogs));
+  // A tab opened before the headings could sort still sends the old names.
+  for (const [old, current] of [["newest", "date-desc"], ["oldest", "date-asc"], ["people", "people-desc"]])
+    assert.deepEqual((await (await get("sort=" + old)).json()).rows.map(r => r.id),
+      (await (await get("sort=" + current)).json()).rows.map(r => r.id));
+  for (const sort of ["people-up", "people-asc-asc", "constructor-asc", "-asc"])
+    assert.equal((await get("sort=" + sort)).status, 400, sort);
   const empty = await (await get("reportFlag=flagged&page=99")).json();
   assert.deepEqual([empty.matches, empty.page, empty.pages, empty.rows], [0, 1, 1, []]);
   assert.equal((await get("sort=constructor")).status, 400);
@@ -1483,6 +1489,51 @@ test("invalid counts never reach Past Days, but one person can have several dogs
   assert.equal(day.peakDogs, 3);
   assert.ok(day.entries.some(v => v.people === 1 && v.peopleWithDogs === 1 && v.dogs === 3));
   assert.ok(day.entries.some(v => v.people === 4 && v.peopleWithDogs === 0 && v.dogs === 0));
+});
+
+test("every Admin column sorts by its meaning, with empty cells last", async () => {
+  await history();
+  const login = await fetch(origin + "/api/admin", {
+    method: "POST",
+    headers: { origin, "content-type": "application/json", "fly-client-ip": "192.0.2.81" },
+    body: JSON.stringify({ password }),
+  });
+  const cookie = login.headers.get("set-cookie").split(";")[0];
+  const q = await globalThis.__bayfrontDb;
+  const add = async (date, start, end, people, extra = {}) => {
+    const row = { visit_date: date, start_time: start, end_time: end, people, people_with_dogs: 2, dogs: 2, ...extra };
+    const keys = Object.keys(row);
+    return (await q(`insert into entries (${keys.join(", ")}) values (${keys.map((_, i) => "$" + (i + 1)).join(", ")}) returning id::text`,
+      Object.values(row)))[0].id;
+  };
+  // Alphabetical order would put 10 before 9, and Friday before Thursday.
+  const a = await add("2015-04-10", "09:05", "09:30", 9, { name: "dana", people_with_dogs: 3, dogs: 10 });
+  const b = await add("2015-04-09", "15:00", "15:30", 100, { name: "Bo", notes: "Zebra", flags: ["odd_hour"], people_with_dogs: 10, dogs: 9 });
+  const c = await add("2015-04-11", "09:05", "09:20", 10, { notes: "Apple", revision: 1, dogs: 11 });
+  const d = await add("2015-04-12", "12:00", "12:30", 1, { name: " ", quality_flagged: true, people_with_dogs: 1, dogs: 1 });
+  const get = async query => (await fetch(origin + "/api/admin?view=reports&from=2015-04-09&to=2015-04-12&" + query, { headers: { cookie } })).json();
+  try {
+    for (const [i, id] of [b, ...Array(2).fill(a)].entries())
+      await q("insert into entry_photos (entry_id, position, jpeg) values ($1, $2, $3)", [id, i + 1, new Uint8Array([1])]);
+    for (const [sort, expected] of Object.entries({
+      "date-desc": [d, c, a, b], "date-asc": [b, a, c, d],
+      "report-desc": [d, c, b, a], "report-asc": [a, b, c, d],
+      // Time of day whatever the date, then the end time.
+      "time-asc": [c, a, d, b], "time-desc": [b, d, a, c],
+      "people-desc": [b, c, a, d], "people-asc": [d, a, c, b],
+      "withDogs-desc": [b, a, c, d], "withDogs-asc": [d, c, a, b],
+      "dogs-desc": [c, a, b, d], "dogs-asc": [d, b, a, c],
+      // Names in any case, then notes alone, then nothing.
+      "name-asc": [b, a, c, d], "name-desc": [a, b, c, d],
+      "photos-desc": [a, b, d, c], "photos-asc": [b, a, d, c],
+      // Flagged, unusual time, edited, then no label.
+      "status-desc": [d, b, c, a], "status-asc": [c, b, d, a],
+    })) assert.deepEqual((await get("sort=" + sort)).rows.map(r => r.id), expected, sort);
+  } finally {
+    await q("delete from entry_photos where entry_id = any($1::bigint[])", [[a, b, c, d]]);
+    await q("delete from entries where id = any($1::bigint[])", [[a, b, c, d]]);
+    await auth("DELETE", null, cookie);
+  }
 });
 
 test("visit counts become public at Pacific midnight, including a zero peak for dogs", async t => {

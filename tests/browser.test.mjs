@@ -1470,6 +1470,67 @@ describe("Admin on a desktop", () => {
     await matches("2 of 30");
   });
 
+  test("the headings sort every report, not just the page shown", async t => {
+    const { page, section, matches, row } = await admin(t);
+    await section("Reports");
+    await matches("30 of 30");
+    const heading = name => page.getByRole("group", { name: "Sort reports" }).getByRole("button", { name });
+    const first = id => page.locator(`.record-list > .record-row:nth-child(2)[data-id="${id}"]`).waitFor();
+    const sorted = text => page.locator(".sort-headings [role=status]", { hasText: text }).waitFor();
+    assert.equal(await page.getByRole("combobox", { name: "Sort reports" }).count(), 0, "headings replace the menu in a wide window");
+    await page.getByRole("button", { name: "Next" }).click();
+    await row(1).waitFor();
+    await heading("People").click();
+    await first(30);
+    await sorted("Sorted by people, most first");
+    await heading("People, sorted most first").press("Enter");
+    await first(1);
+    assert.equal(await heading("People, sorted fewest first").evaluate(e => e === document.activeElement), true);
+    // The order stays through a new search, a reload, Clear filters and Back.
+    await page.getByRole("searchbox").fill("o");
+    await heading("Name and notes").click();
+    await matches("2 of 30");
+    await first(7);
+    await sorted("A to Z");
+    await page.reload();
+    await matches("2 of 30");
+    await sorted("A to Z");
+    await page.getByRole("button", { name: "Clear filters" }).click();
+    await matches("30 of 30");
+    await first(7);
+    await section("Overview");
+    await page.goBack();
+    await sorted("A to Z");
+    // A narrow window shows whole cards, with a menu in place of the headings.
+    await page.setViewportSize({ width: 700, height: 900 });
+    const menu = page.getByRole("combobox", { name: "Sort reports" });
+    assert.equal(await menu.inputValue(), "name-asc");
+    await menu.selectOption("people-desc");
+    await first(30);
+  });
+
+  test("Data quality sorts with the same headings", async t => {
+    const { page, section } = await admin(t);
+    await section("Data quality");
+    const ids = expected => page.waitForFunction(ids => [...document.querySelectorAll(".record-row")].map(r => r.dataset.id).join() === ids, expected);
+    await ids("30,29");
+    await page.getByRole("button", { name: "People", exact: true }).click();
+    await ids("30,29");
+    await page.getByRole("button", { name: "People, sorted most first" }).click();
+    await ids("29,30");
+  });
+
+  test("each measure in the Overview chart opens the reports for a day", async t => {
+    const { page, section, row } = await admin(t);
+    for (const [measure, sort] of [["withDogs", "people with dogs, most"], ["reports", "visit date, newest"]]) {
+      await section("Overview");
+      await page.getByRole("combobox", { name: "Daily measure" }).selectOption(measure);
+      await page.locator(".trend button").nth(-2).click();
+      await row(30).waitFor();
+      await page.locator(".sort-headings [role=status]", { hasText: `Sorted by ${sort} first` }).waitFor();
+    }
+  });
+
   test("Back returns to the same row and scroll position", async t => {
     const { page, section, row } = await admin(t);
     const q = await globalThis.__bayfrontDb;
