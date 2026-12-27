@@ -1771,6 +1771,94 @@ describe("Admin on a desktop", () => {
     }
   });
 
+  test("an edit offers five-minute times and keeps an older time until someone changes it", async t => {
+    const q = await globalThis.__bayfrontDb;
+    const [{ id }] = await q(`insert into entries (visit_date, start_time, end_time, people, people_with_dogs, dogs)
+      values ((now() at time zone 'America/Los_Angeles')::date - 2, '11:13', '11:45', 3, 1, 1) returning id::text`);
+    t.after(() => q("delete from entries where id = $1", [id]));
+    const { page } = await admin(t, `?report=${id}`);
+    const edit = page.getByRole("button", { name: `Edit report #${id}` });
+    const form = page.getByRole("form", { name: `Edit report #${id}` });
+    const start = form.getByRole("button", { name: "Start time" });
+    const wheel = name => form.getByRole("spinbutton", { name, exact: true });
+    const shows = time => form.getByRole("button", { name: `Start time ${time}` }).waitFor();
+    const visits = [], questions = [];
+    page.on("request", request => { if (request.url().endsWith("/api/visits")) visits.push(request.postData()); });
+    page.on("dialog", dialog => { questions.push(dialog.message()); return dialog.accept(); });
+
+    await edit.press("Enter");
+    // Opening and closing the picker changes nothing, so leaving asks nothing.
+    await start.press("Enter");
+    assert.equal(await wheel("Minute").locator(".chosen").count(), 0);
+    assert.equal(await form.getByRole("button", { name: "Now" }).count(), 0);
+    await wheel("Hour").press("Enter");
+    await shows("11:13 AM");
+    await page.keyboard.press("Escape");
+    await form.waitFor({ state: "detached" });
+    assert.deepEqual(questions, []);
+
+    await edit.press("Enter");
+    await start.press("Enter");
+    await wheel("Minute").press("ArrowDown");
+    await shows("11:10 AM");
+    await page.keyboard.press("Escape");
+    await shows("11:13 AM");
+    assert.match(await page.evaluate(() => document.activeElement.innerText), /Start time/);
+    // Tapping the row the wheel already rests on chooses it.
+    await start.press("Enter");
+    await wheel("Minute").locator("span").nth(3 * 12 + 2).click();
+    await shows("11:10 AM");
+    await wheel("Minute").press("Enter");
+    await page.keyboard.press("Escape");
+    await form.waitFor({ state: "detached" });
+    assert.deepEqual(questions, ["Discard your changes to this report?"]);
+
+    await edit.press("Enter");
+    await start.press("Enter");
+    await wheel("Minute").press("ArrowUp");
+    await wheel("Minute").press("Enter");
+    await shows("11:15 AM");
+    await form.getByLabel("Your name").fill("Dana");
+    await form.getByLabel("Reason for change").fill("Visitor asked");
+    await page.keyboard.press("Enter");
+    await form.waitFor({ state: "detached" });
+    assert.deepEqual(await q("select start_time, end_time from entries where id = $1", [id]), [{ start_time: "11:15", end_time: "11:45" }]);
+    // An organizer's taps never count as a visitor's.
+    await page.waitForTimeout(2200);
+    assert.deepEqual(visits, []);
+  });
+
+  test("the edit form's boxes and time picker stay inside the card", async t => {
+    const { page } = await admin(t, "?report=12");
+    await page.getByRole("button", { name: "Edit report #12" }).click();
+    const form = page.getByRole("form", { name: "Edit report #12" });
+    // With its own look, iPhone Safari makes a date box wider than the width set here.
+    assert.equal(await form.getByLabel("Date").evaluate(e => getComputedStyle(e).appearance), "none");
+    for (const [width, textSize] of [[1440, 17], [1000, 17], [600, 17], [390, 17], [320, 17], [320, 28], [320, 34], [320, 53], [1440, 53]]) {
+      await page.setViewportSize({ width, height: 800 });
+      await page.addStyleTag({ content: `:root { --type-unit: ${textSize / 17}px !important; }` });
+      for (const name of ["Start time", "End time"]) {
+        await form.getByRole("button", { name }).click();
+        const at = `${name} at ${width}px with ${textSize}pt text`;
+        const { outside, short, clipped } = await form.evaluate(form => {
+          const card = form.getBoundingClientRect();
+          const all = [...form.querySelectorAll("input:not([type=hidden]), button, .time-panel")];
+          return {
+            outside: all.filter(e => { const box = e.getBoundingClientRect(); return box.left < card.left - 1 || box.right > card.right + 1; }).length,
+            short: all.filter(e => e.getBoundingClientRect().height < 44).length,
+            clipped: [...form.querySelectorAll(".time-wheel .chosen, .time-edit .picker")]
+              .filter(e => e.scrollWidth > e.clientWidth || e.scrollHeight > e.clientHeight).length,
+          };
+        });
+        assert.deepEqual({ outside, short, clipped }, { outside: 0, short: 0, clipped: 0 }, at);
+        const extra = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+        assert.ok(extra <= 0, `${extra}px too wide: ${at}`);
+        if (process.env.SHOTS && name === "Start time") await page.screenshot({ path: `${process.env.SHOTS}/times-${width}-${textSize}.png` });
+        await form.getByRole("button", { name: "Done" }).click();
+      }
+    }
+  });
+
   test("an organizer can erase contact details by keyboard", async t => {
     const { page, section, row } = await admin(t);
     await section("Reports");

@@ -324,6 +324,41 @@
   font-size: var(--text-16);
   font-weight: 400;
 }
+/* iPhones measure their own date box without its padding, so it runs past the card. */
+.organizer input[type=date] { appearance: none; -webkit-appearance: none; }
+.report-editor input[type=date] { font-size: min(var(--text-16), 11cqw); }
+.organizer input::-webkit-date-and-time-value { text-align: start; }
+.time-edit .time-field::before { content: none; }
+.time-edit .picker {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: auto;
+  min-height: max(46px, 1.8em);
+  padding: 0 12px;
+  border: 1px solid var(--control-edge);
+  border-radius: 10px;
+  background: #fcfdfb;
+  font-weight: 400;
+  letter-spacing: 0;
+  text-align: start;
+}
+.time-edit .picker[aria-expanded=true] { background: var(--tint); }
+.time-edit .picker svg { flex: none; }
+.time-edit .picker[aria-expanded=true] svg { transform: rotate(180deg); }
+/* Match the field's width, so the panel stays inside the card in every column. */
+.time-edit .time-panel { left: 0; width: 100%; transform: none; container-type: inline-size; }
+.time-edit .time-wheel span { font-size: min(var(--text-20), 14cqw); }
+.time-edit .time-wheel span.chosen { font-size: min(var(--text-23), 16cqw); }
+.time-edit .time-wheel:last-child span { font-size: min(var(--text-17), 12cqw); }
+.time-edit .time-wheel:last-child span.chosen { font-size: min(var(--text-19), 14cqw); }
+/* With large text on a phone, show fewer rows and leave the label to the box above. */
+@container (width < 12em) {
+  .time-edit .wheels { --pad-rows: 1; }
+  .time-edit .wheel-actions > span { display: none; }
+  .time-edit .wheel-actions button { margin-left: auto; }
+}
 .report-editor textarea { height: auto; padding-block: 10px; resize: vertical; }
 .erase-choices { display: flex; flex-wrap: wrap; gap: 0 24px; min-width: 0; margin: 0; padding: 0; border: 0; }
 .erase-choices label { display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; }

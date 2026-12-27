@@ -960,6 +960,29 @@ eveningTest("report edits are validated, audited, and reflected in public data",
   await auth("DELETE", null, cookie);
 });
 
+eveningTest("an edit takes five-minute times and leaves an older time alone", async t => {
+  const q = await globalThis.__bayfrontDb;
+  const [{ id, visit_date }] = await q(`insert into entries (visit_date, start_time, end_time, people, people_with_dogs, dogs)
+    values ($1::date - 5, '09:13', '09:42', 3, 1, 1) returning id::text, visit_date::text`, [date]);
+  t.after(() => q("delete from entries where id = $1", [id]));
+  const { cookie } = await organizer("192.0.2.151");
+  const edit = async (revision, changes) => {
+    const res = await fetch(origin + "/api/admin", {
+      method: "PATCH", headers: { cookie, origin, "content-type": "application/json" },
+      body: JSON.stringify({ action: "edit_report", id, revision, editor: "Sam", reason: "Asked to", fields: {
+        visit_date, start_time: "09:13", end_time: "09:42", people: 3, people_with_dogs: 1, dogs: 1,
+        notes: "", name: "", email: "", phone: "", ...changes } }),
+    });
+    return [res.status, (await res.json()).error];
+  };
+  for (const changes of [{ start_time: "09:14" }, { end_time: "09:43" }, { start_time: "09:10", end_time: "09:41" }])
+    assert.deepEqual(await edit(0, changes), [400, "Choose times in 5-minute steps, such as 2:05 or 2:10."]);
+  assert.equal((await edit(0, { people: 4 }))[0], 200);
+  assert.equal((await edit(1, { people: 4, end_time: "09:45" }))[0], 200);
+  assert.deepEqual(await q("select start_time, end_time, people from entries where id = $1", [id]),
+    [{ start_time: "09:13", end_time: "09:45", people: 4 }]);
+});
+
 test("health accepts only fixed client categories and groups events without private details", async () => {
   const phone = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Version/17.0 Mobile/15E148 Safari/604.1";
   const post = (body, site = origin, path = "diagnostics") => fetch(origin + "/api/" + path, {
@@ -1826,8 +1849,9 @@ test("weather is collected for every hour, says nothing about visits, and picks 
   await until(async () => (await q("select 1 from limit_usage where key = 'weather'")).length === 1);
   const kept = await q("select id, visit_date::text from entries");
   const [{ id: visit }] = await q(`insert into entries (visit_date, start_time, end_time, people, people_with_dogs, dogs)
-    values (current_date, '08:00', '08:30', 1, 0, 0) returning id::text`);
-  await q("update entries set visit_date = current_date");
+    values ($1, '08:00', '08:30', 1, 0, 0) returning id::text`, [date]);
+  // The Pacific date. The database's own date is a day ahead every evening.
+  await q("update entries set visit_date = $1", [date]);
   await q("delete from park_weather");
   t.after(async () => {
     weather.answer = () => new Response(null, { status: 404 });

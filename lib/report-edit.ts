@@ -1,8 +1,9 @@
 import "server-only";
 import { ENTRY_IS_FINAL, type Query } from "./db";
-import { countError, LIMITS, reviewFlags, TEST_VISIT_MARKER, visitCheck } from "./park";
+import { countError, LIMITS, reviewFlags, TEST_VISIT_MARKER, VISIT_STEP_MINUTES, visitCheck } from "./park";
 import { parseRef } from "./record-ref";
 import { EDIT_FIELDS, type EditField } from "./report-fields";
+import { toStep } from "./visit-time";
 import { isDate, isEmail, isRecordId, isTime } from "./validate";
 
 type Values = Record<EditField, string | number | null>;
@@ -82,6 +83,8 @@ export async function editReport(q: Query, body: Record<string, unknown>): Promi
   if (touched("visit_date", "start_time", "end_time")) {
     const check = visitCheck(date, start, end, new Date(), false);
     if (check.error) return bad(check.error);
+    if ((["start_time", "end_time"] as const).some(key => touched(key) && toStep(String(next[key]), VISIT_STEP_MINUTES) !== next[key]))
+      return bad(`Choose times in ${VISIT_STEP_MINUTES}-minute steps, such as 2:05 or 2:10.`);
   }
   if (touched("people", "people_with_dogs", "dogs")) {
     const error = countError(Number(next.people), Number(next.people_with_dogs), Number(next.dogs));

@@ -215,6 +215,7 @@ If a feedback message asked for the change, enter the message’s ID under **Fee
 Public pages show the new values right away, and downloads show them within a minute. Today’s counts stay hidden until midnight.
 
 - **Rules.** An edit follows the same count and time rules as a new visit, except the 48-hour limit. Only the values you change are checked.
+- **Times.** Start and end times use the same five-minute steps as the visit form. A report that already has a time between steps keeps that time until you change it.
 - **Flags.** An edit updates the automatic location, time and count flags, but keeps a flag that an organizer added.
 - **Approval.** Changing a count also approves it.
 - **What you can’t edit.** You can’t change the photos or location, or turn a real visit into a test visit or the reverse.
