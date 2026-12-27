@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { VISIT_STEP_MINUTES, visitTimes } from "@/lib/park";
-import { changeTimePart, clockParts, fmtTime, turnHours, type TimePart } from "@/lib/visit-time";
+import { changeTimePart, clockParts, fmtTime, toStep, turnHours, type TimePart } from "@/lib/visit-time";
 import { trackAction } from "@/lib/browser-visit";
 import { Icon } from "./icons";
 
@@ -22,7 +22,9 @@ function Wheel({ part, value, valueText, change }: {
 }) {
   const { label, first, step, count, copies } = wheels[part];
   const middle = Math.floor(copies / 2) * count;
-  const selectedRow = useRef(middle + (value - first) / step);
+  // An older report can have a time between two rows. Rest on the earlier one without choosing it.
+  const between = (value - first) % step !== 0;
+  const selectedRow = useRef(middle + Math.floor((value - first) / step));
   const rowHeight = useRef(0);
   const list = useRef<HTMLDivElement>(null);
   const settle = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -89,6 +91,7 @@ function Wheel({ part, value, valueText, change }: {
     // A roll already under way can still scroll this wheel after AM or PM is picked by hand.
     // Ignore that too, or it would undo the choice.
     following.current = part === "period";
+    if (between && row === selectedRow.current) change(numberAt(row), 0);
     moveTo(row);
     list.current!.scrollTop = row * rowHeight.current;
     if (following.current) finishFollowing();
@@ -97,7 +100,8 @@ function Wheel({ part, value, valueText, change }: {
   // Start from the middle copy, so holding a key never reaches the end of the list.
   function stepBy(rows: number) {
     selectedRow.current = middle + selectedRow.current % count;
-    select(selectedRow.current + rows);
+    // Down from 5:13 stops at 5:10.
+    select(selectedRow.current + rows + (between && rows < 0 ? 1 : 0));
   }
 
   // Home and End name a value, so they leave AM and PM alone.
@@ -178,8 +182,10 @@ function Wheel({ part, value, valueText, change }: {
   );
 }
 
-export default function TimePicker({ name, label, date, value, invalid, onChange }: {
-  name: "start" | "end"; label: string; date: string; value: string; invalid: boolean;
+// The visit form passes its date, which offers Now for today. Admin leaves the date out. Its
+// picker looks like the text fields around it, and isn't recorded as a visitor's action.
+export default function TimePicker({ name, label, date, value, invalid = false, onChange }: {
+  name: "start" | "end"; label: string; date?: string; value: string; invalid?: boolean;
   onChange: React.Dispatch<React.SetStateAction<string>>;
 }) {
   const field = useRef<HTMLDivElement>(null);
@@ -258,11 +264,13 @@ export default function TimePicker({ name, label, date, value, invalid, onChange
         aria-describedby={invalid ? "error" : undefined}
         onClick={() => {
           original.current = value;
-          if (!open) trackAction(name === "start" ? "start_open" : "end_open");
+          if (!open && date) trackAction(name === "start" ? "start_open" : "end_open");
           setClock(open ? null : visitTimes());
         }}>
-        <span><Icon name="clock" size={15} /> {label} <Icon name="down" size={13} /></span>
+        {date ? <span><Icon name="clock" size={15} /> {label} <Icon name="down" size={13} /></span>
+          : <span className="sr-only">{label}</span>}
         {fmtTime(value)}
+        {!date && <Icon name="down" size={15} />}
       </button>
       {clock && (
         <div className="time-panel" id={`${name}-picker`} ref={panel} role="dialog" aria-label={`${label} time`}
@@ -288,8 +296,10 @@ export default function TimePicker({ name, label, date, value, invalid, onChange
               <Wheel key={part} part={part} value={parts[part]}
                 // Say AM or PM with the hour, because turning the hour can change it.
                 valueText={part === "hour" ? `${parts.hour} ${text("period", parts.period)}` : text(part, parts[part])}
-                change={(next, rows) => onChange(current => part === "hour" && rows
-                  ? turnHours(current, rows) : changeTimePart(current, part, next))} />
+                change={(next, rows) => onChange(saved => {
+                  const current = toStep(saved, VISIT_STEP_MINUTES);
+                  return part === "hour" && rows ? turnHours(current, rows) : changeTimePart(current, part, next);
+                })} />
             ))}
           </div>
         </div>

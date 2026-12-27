@@ -24,6 +24,12 @@ export function turnHours(value: string, hours: number) {
   return `${String((((Number(hour) + hours) % 24) + 24) % 24).padStart(2, "0")}:${minute}`;
 }
 
+// Rounds down to a mark the minute wheel offers.
+export function toStep(value: string, step: number) {
+  const { minute } = clockParts(value);
+  return changeTimePart(value, "minute", minute - minute % step);
+}
+
 export function fmtTime(value: string) {
   const { hour, minute, period } = clockParts(value);
   return `${hour}:${String(minute).padStart(2, "0")} ${period ? "PM" : "AM"}`;
