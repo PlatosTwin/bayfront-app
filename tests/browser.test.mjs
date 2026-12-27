@@ -290,11 +290,6 @@ describe("the app in a browser", { concurrency: 4 }, () => {
         await dialog.waitFor({ state: "hidden" });
         await closed(page, /Save count/, "Check your visit");
       }
-      await count(page, 2);
-      await press(save);
-      await savedHeading(page).waitFor();
-      await escape();
-      await closed(page, /Undo/, "the Undo message");
 
       const { page: past } = await open(t, { view: "#past" });
       if (keyboard) await past.keyboard.press("Tab");
@@ -831,16 +826,53 @@ describe("the app in a browser", { concurrency: 4 }, () => {
       await count(page, 2);
       await save.click();
       await savedHeading(page).waitFor();
-      const undo = page.locator(".save-toast"), feedback = page.getByRole("button", { name: "Leave feedback" });
-      const before = [await topOf(undo), await topOf(feedback)];
+      const undo = page.getByRole("button", { name: "Undo" }), feedback = page.getByRole("button", { name: "Leave feedback" });
+      const coverage = page.getByRole("link", { name: "See today’s coverage" }), footer = page.getByRole("button", { name: "What we store" });
+      const places = async () => [await topOf(savedHeading(page)), await topOf(coverage), await topOf(footer)];
+      const before = await places(), undoTop = await topOf(undo);
       release();
       await page.getByText("1–2 PM is now covered").or(page.getByText("1–2 PM is covered")).waitFor();
-      assert.deepEqual([await topOf(undo), await topOf(feedback)], before, "when coverage arrives");
+      assert.deepEqual([...await places(), await topOf(undo)], [...before, undoTop], "when coverage arrives");
+      // A tap elsewhere used to leave a small Undo in a large empty space.
+      await savedHeading(page).click();
+      assert.equal(await topOf(undo), undoTop, "after a tap elsewhere");
+      assert.ok(await page.locator(".save-toast").isVisible(), "a tap elsewhere hid the Undo message");
+      assert.equal(await feedback.count(), 0, "feedback waits for Undo to end");
       await page.clock.fastForward(11_000);
-      await page.waitForFunction(() => !document.querySelector(".save-toast .btn")?.checkVisibility({ visibilityProperty: true }));
-      assert.equal(await topOf(feedback), before[1], "when Undo ends");
+      await feedback.waitFor();
+      assert.equal(await undo.count(), 0);
+      assert.deepEqual(await places(), before, "when Undo ends");
+      const gap = await topOf(page.getByText("How have you liked using this web app?")) - await topOf(coverage)
+        - (await coverage.boundingBox()).height;
+      assert.ok(gap < 60, `Undo left a ${Math.round(gap)}px gap`);
     });
   }
+
+  test("focus moves to the heading if Undo ends while its button has focus", async t => {
+    const { page, save } = await open(t);
+    await count(page, 2);
+    await save.click();
+    await page.getByRole("button", { name: "Undo" }).focus();
+    await page.clock.fastForward(11_000);
+    await page.getByRole("button", { name: "Leave feedback" }).waitFor();
+    assert.equal(await page.evaluate(() => document.activeElement.textContent), "Count saved");
+    await page.getByRole("status").getByText("Undo has ended.").waitFor();
+  });
+
+  test("a tap meant for Undo doesn't open feedback as Undo ends", async t => {
+    const { page, save } = await open(t, { motion: true });
+    await count(page, 2);
+    await save.click();
+    await savedHeading(page).waitFor();
+    await page.clock.fastForward(11_000);
+    const events = await page.locator(".receipt-feedback:not(.away)").evaluate(async element => {
+      const [enter] = element.getAnimations();
+      enter.pause();
+      const at = time => { enter.currentTime = time; return getComputedStyle(element).pointerEvents; };
+      return [at(0), at(300), at(499)];
+    });
+    assert.deepEqual(events, ["none", "none", "auto"]);
+  });
 
   test("a failed refresh keeps Coverage and Past Days on screen", async t => {
     const { page, api } = await open(t, { view: "#coverage" });
