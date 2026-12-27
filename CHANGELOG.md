@@ -10,6 +10,7 @@ All dates and times are Pacific. Times are within about a minute of when the cha
 
 ### Changes to the data
 
+- **6:10 PM: Coverage runs from 7 AM to 6 PM.** Before, coverage ran from 8 AM to 5 PM. Coverage, the hint above the form and the **Count saved** screen now include 7–8 AM and 5–6 PM. The day’s total of completed hours goes up to 11 instead of 9. `/api/coverage` returns 11 hours, starting with 7 AM. Visit reports, their counts and the report downloads don’t change. ([5c5503b](https://github.com/PlatosTwin/bayfront-app/commit/5c5503be47bfc52677d1c5bf35d8f4e5187ee3f4))
 - **9:53 AM: Every report shows the weather, sunrise, sunset and distance to Mars.** Past Days, Admin, the public API and both report downloads now give the temperature, clouds, wind, and rain in the last 12 and 24 hours, for the middle of each visit. Older reports have them too. The weather is the National Weather Service’s hourly estimate for points within half a mile of the park. In the CSV files, 11 new columns follow the old ones, starting with `temperature_f`. The counts don’t change. [How the weather is matched](README.md#weather-sun-and-mars). ([c7d80fa](https://github.com/PlatosTwin/bayfront-app/commit/c7d80fa57ed3b88909f8751d0513624a2a72468a))
 
 ### Other changes
