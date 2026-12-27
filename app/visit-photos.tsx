@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { plural } from "@/lib/format";
 import { LIMITS } from "@/lib/park";
+import { photoTakenAt, type PhotoOrigin } from "@/lib/photo-date";
 import { trackAction } from "@/lib/browser-visit";
 import { reportClientIssue } from "@/lib/client-errors";
 import { Icon } from "./icons";
 
-export type VisitPhotos = { files: Blob[]; shared: boolean; busy: boolean };
+export type VisitPhotos = { files: ({ jpeg: Blob } & PhotoOrigin)[]; shared: boolean; busy: boolean };
 
 // Let the phone decode its native formats and apply the camera orientation.
 // Draw one image at a time so a batch never needs ten full-size canvases.
@@ -73,10 +74,13 @@ export function PhotoPicker({ value, testVisit, onChange }: {
 
     setMessage("");
     onChange({ ...value, busy: true });
-    const added: Blob[] = [];
+    const added: VisitPhotos["files"] = [];
     for (const file of selection) {
       try {
-        added.push(await preparePhoto(file));
+        const jpeg = await preparePhoto(file);
+        // The smaller copy has no date. Read it from the original, which never leaves the phone.
+        const takenAt = await file.arrayBuffer().then(photoTakenAt).catch(() => null);
+        added.push({ jpeg, source: taken ? "camera" : "library", takenAt });
       } catch {
         trackAction("photo_unreadable");
         reportClientIssue("photo_processing");
@@ -118,7 +122,7 @@ export function PhotoPicker({ value, testVisit, onChange }: {
         {message && <p role="alert" className="error">{message}</p>}
         {files.length > 0 && (
           <div className="attachments">
-            <PhotoGrid photos={files} onRemove={remove} onOpen={() => trackAction("draft_photo_open")} />
+            <PhotoGrid photos={files.map(file => file.jpeg)} onRemove={remove} onOpen={() => trackAction("draft_photo_open")} />
             <div className="switch-row">
               <span id="share-label">{one ? "Make photo public" : "Make photos public"}</span>
               <button type="button" role="switch" disabled={testVisit} aria-checked={shared && !testVisit}

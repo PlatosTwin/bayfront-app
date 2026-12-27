@@ -25,9 +25,13 @@ export function WhatWeStore() {
           <li>Everyone can see the date, times and counts of your visit. Counts for today stay hidden from the public until midnight.</li>
           <li>Only organizers, the people who run this count, can see your name, email address, phone number and notes.</li>
           <li>Only organizers can see your photos, unless you make your photos public.</li>
+          <li>For each photo, we save the date and time when the photo was taken, if the photo file includes them. We also save whether you used <b>Take photo</b> or <b>Add photos</b>.</li>
+          <li>Only organizers can see a photo’s date and which button you used, even if you make the photo public. Photo dates help organizers notice old photos.</li>
+          <li>We don’t read or save the location stored inside a photo file.</li>
+          <li>We have no dates for photos sent before December 26, 2026, when we started saving photo dates.</li>
           <li>If you share your location, everyone can see that you shared a location and whether that location was inside the park. Only organizers can see the exact location.</li>
           <li>We email the date, times and counts of each new report to an organizer. A company called Resend delivers the email. The email says whether you added contact details, notes, photos or a location, but leaves the details out.</li>
-          <li>We haven’t set a date for deleting your report, contact details, notes, photos or location.</li>
+          <li>We haven’t set a date for deleting your report, contact details, notes, photos, photo dates or location.</li>
         </ul>
         <h3>Feedback you send</h3>
         <ul>
@@ -68,7 +72,7 @@ export function WhatWeStore() {
         <h3>Ask us to erase your details</h3>
         <ul>
           <li>Tap <b>Feedback</b> at the bottom of the page and say what you want erased. For a report, include the date and time of your visit.</li>
-          <li>An organizer can erase your name, contact details, location, browser ID, browser description and scrambled IP code from a report, and disconnect the report from your activity record. The activity record then loses its exact times, city, browser and device model. The report keeps its counts, notes and photos.</li>
+          <li>An organizer can erase your name, contact details, location, browser ID, browser description and scrambled IP code from a report, and disconnect the report from your activity record. The activity record then loses its exact times, city, browser and device model. The report keeps its counts, notes, photos and photo dates.</li>
           <li>An organizer can erase your feedback message and email address from this site. Erasing them also removes the scrambled IP code and disconnects your message from your activity record. The copy of your message that we already emailed to an organizer stays.</li>
         </ul>
         <a href="https://github.com/PlatosTwin/bayfront-app#privacy-and-sharing" target="_blank" rel="noopener noreferrer">

@@ -80,6 +80,9 @@
 .record strong { font-weight: 620; }
 .record .privacy { font-size: var(--text-12); padding: 2px 8px; border-radius: 12px; background: var(--tint); font-weight: 560; }
 .record .photo-grid { margin-top: 9px; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); }
+.photo-details { margin: 9px 0 0; padding: 0; list-style: none; font-size: var(--text-14); }
+.photo-details li + li { margin-top: 4px; }
+.photo-details [data-older="true"] { color: #704514; font-weight: 600; }
 .record details, .record-email { border-top: 1px solid var(--line); }
 .record details:not([open]) { margin-bottom: -10px; }
 .record summary { display: flex; list-style: none; }

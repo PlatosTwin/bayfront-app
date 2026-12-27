@@ -6,10 +6,10 @@ import { PhotoGrid } from "../visit-photos";
 import { addDays, INBOX_CATEGORIES, LIMITS } from "@/lib/park";
 import { fmtDate, fullDate, plural } from "@/lib/format";
 import type { Conditions } from "@/lib/conditions";
-import { fmtRange } from "@/lib/visit-time";
+import { fmtRange, fmtTime } from "@/lib/visit-time";
 import { parseRef } from "@/lib/record-ref";
 import { nextSort, parseSort, SORT_COLUMNS, sortOrder, sortValue, type SortColumn } from "@/lib/report-sort";
-import { FLAG_LABELS, typoReason, type FeedbackErasure, type ReportEdit } from "@/lib/report-fields";
+import { FLAG_LABELS, typoReason, type FeedbackErasure, type PhotoDetails, type ReportEdit } from "@/lib/report-fields";
 import { Pages, parkFormat, parkTimestamp } from "./charts";
 import { sendAdmin } from "./send";
 import { EditHistory, EraseFeedbackForm, ErasureHistory, ReportEditor, savedName, saveName, StatusForm, statusLabel, type StatusChange } from "./report-editor";
@@ -24,7 +24,7 @@ export type Report = {
   flags: string[]; quality_flagged: boolean; within_park: boolean | null; meters_outside: number | null; is_test: boolean;
   excluded: boolean; held: boolean; same_time: { id: string; dogs: number } | null;
   has_device_details: boolean; same_browser: { total: number; ids: string[] };
-  conditions: Conditions; revision: number; edits: ReportEdit[]; checked_by: string | null; checked_at: string | null;
+  photo_details: PhotoDetails[]; conditions: Conditions; revision: number; edits: ReportEdit[]; checked_by: string | null; checked_at: string | null;
 };
 export type Message = {
   id: string; category: string; created_at: string; email: string | null; message: string;
@@ -32,6 +32,13 @@ export type Message = {
   has_device_details: boolean; erasures: FeedbackErasure[];
 };
 const isHeld = (r: Report) => r.held && !r.excluded;
+
+function photoLine({ source, taken_at }: PhotoDetails, visitDate: string) {
+  const added = `added with ${source === "camera" ? "Take photo" : "Add photos"}`;
+  if (!taken_at) return `${added}, no date in the file`;
+  const [date, time] = taken_at.split("T");
+  return `${added}, taken ${fullDate(date)} at ${fmtTime(time)}${date < visitDate ? ", before the visit date" : ""}`;
+}
 
 // Clears a report from the review queue. Organizers share one password, so ask for a
 // name once and reuse it, as the editor does.
@@ -175,6 +182,11 @@ export function ReportCard({ report: r, feedback, matching = [], open, refresh }
           <span className="privacy">{r.shared === r.photos ? "Public" : r.shared ? `${r.shared} public` : "Private"}</span>
         </strong>
         <PhotoGrid context={`Report #${r.id}`} photos={Array.from({ length: r.photos }, (_, i) => ({ entry: r.id, position: i + 1 }))} />
+        {/* Photos sent before "What we store" mentioned this have no details. */}
+        {r.photo_details.some(photo => photo.source) && <ul className="photo-details">
+          {r.photo_details.map((photo, i) => photo.source &&
+            <li key={i} data-older={!!photo.taken_at && photo.taken_at.slice(0, 10) < r.visit_date}>Photo {i + 1}: {photoLine(photo, r.visit_date)}</li>)}
+        </ul>}
       </section>}
       <details open>
         <summary>{hasContact ? "Contact & report details" : "Report details"}<Icon name="down" size={17} /></summary>

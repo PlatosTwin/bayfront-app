@@ -1,5 +1,5 @@
 import "server-only";
-import { COUNT_IS_HELD, FINAL_ENTRIES, IS_TEST_VISIT, POSSIBLE_TYPO, REVIEW_FLAGS, SAME_BROWSER, SAME_TIME_DOGS, WITHIN_PARK, type Query } from "./db";
+import { COUNT_IS_HELD, FINAL_ENTRIES, IS_TEST_VISIT, OLDER_PHOTO, POSSIBLE_TYPO, REVIEW_FLAGS, SAME_BROWSER, SAME_TIME_DOGS, WITHIN_PARK, type Query } from "./db";
 import { metersToBoundary } from "./boundary";
 import { INBOX_CATEGORIES, TEST_VISIT_MARKER } from "./park";
 import { parseRef } from "./record-ref";
@@ -30,7 +30,7 @@ const organizerFlags: Record<string, string> = {
   excluded: "excluded", held: `${COUNT_IS_HELD} and not (${IS_TEST_VISIT})`,
   automatic: `cardinality(${REVIEW_FLAGS}) > 0`,
   outside_park: `not ${WITHIN_PARK}`, odd_hour: "'odd_hour' = any(flags)", large_count: "'large_count' = any(flags)",
-  possible_typo: POSSIBLE_TYPO,
+  possible_typo: POSSIBLE_TYPO, older_photo: OLDER_PHOTO,
 };
 const attachments: Record<string, string> = {
   all: "true",
@@ -96,9 +96,9 @@ export function feedbackFilter(params: URLSearchParams, search: string | null): 
 // A report with several labels goes by the most pressing one.
 const statusRank = (same: string) => `case when ${COUNT_IS_HELD} and not excluded and not (${IS_TEST_VISIT}) then 1
   when quality_flagged then 2 when ${POSSIBLE_TYPO} then 3 when 'large_count' = any(entries.flags) then 4
-  when 'odd_hour' = any(entries.flags) then 5 when not ${WITHIN_PARK} then 6 when ${same} then 7
-  when excluded then 8 when ${IS_TEST_VISIT} then 9 when revision > 0 then 10 when checked_at is not null then 11
-  when ${WITHIN_PARK} then 12 end`;
+  when 'odd_hour' = any(entries.flags) then 5 when not ${WITHIN_PARK} then 6 when ${OLDER_PHOTO} then 7 when ${same} then 8
+  when excluded then 9 when ${IS_TEST_VISIT} then 10 when revision > 0 then 11 when checked_at is not null then 12
+  when ${WITHIN_PARK} then 13 end`;
 const NAME = "nullif(btrim(name), '')", NOTES = "nullif(btrim(notes), '')";
 
 // The SQL order for a list of reports. Each column sorts by its meaning, not its text. Empty cells
@@ -139,6 +139,8 @@ export async function readReports(q: Query, { where, values }: Filter, order: st
     ${WITHIN_PARK} as within_park, lat, lng, excluded,
     (${COUNT_IS_HELD} and not (${IS_TEST_VISIT})) as held,
     (select count(*)::int from entry_photos where entry_id = entries.id) as photos,
+    coalesce((select json_agg(json_build_object('source', source, 'taken_at', to_char(taken_at, 'YYYY-MM-DD"T"HH24:MI')) order by position)
+      from entry_photos where entry_id = entries.id), '[]') as photo_details,
     case when ${IS_TEST_VISIT} then 0 else
       (select count(public_id)::int from entry_photos where entry_id = entries.id) end as shared,
     ${IS_TEST_VISIT} as is_test, revision, checked_by, checked_at,

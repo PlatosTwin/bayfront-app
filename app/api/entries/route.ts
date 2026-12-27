@@ -9,7 +9,8 @@ import { setTimeout as delay } from "node:timers/promises";
 import { db, PHOTOS_FIXED, type Query } from "@/lib/db";
 import { forgetOldDetails, reserve } from "@/lib/limits";
 import { browserIdCookie, requestBrowserId } from "@/lib/browser-id";
-import { STORAGE_NOTICE } from "@/lib/notice";
+import { toldAbout } from "@/lib/notice";
+import { photoOrigin } from "@/lib/photo-date";
 import { LIMITS, PARK, TEST_VISIT_MARKER, VISIT_AGE_MESSAGE, countError, distanceM, parkToday, reviewFlags, visitCheck } from "@/lib/park";
 import { isDate, isEmail, isTime, isUuid } from "@/lib/validate";
 
@@ -34,13 +35,13 @@ async function savedReport(q: Query, undoHash: string | null) {
 const alreadySaved = ({ remaining, photos, browser_id }: Saved) =>
   Response.json({ ok: true, undoMs: remaining, photos }, withBrowserId(browser_id));
 
-type Photo = { jpeg: Buffer; thumbnail: Buffer | null; publicId: string | null };
+type Photo = { jpeg: Buffer; thumbnail: Buffer | null; publicId: string | null } & ReturnType<typeof photoOrigin>;
 
 // Adds the photos to the query's values and returns a list of rows for them.
 function photoRows(photos: Photo[], params: unknown[]) {
-  return photos.map(({ jpeg, thumbnail, publicId }, i) => {
-    const n = params.push(jpeg, thumbnail, publicId);
-    return `(${i + 1}, $${n - 2}::bytea, $${n - 1}::bytea, $${n}::uuid)`;
+  return photos.map(({ jpeg, thumbnail, publicId, source, takenAt }, i) => {
+    const n = params.push(jpeg, thumbnail, publicId, source, takenAt);
+    return `(${i + 1}, $${n - 4}::bytea, $${n - 3}::bytea, $${n - 2}::uuid, $${n - 1}::text, $${n}::text::timestamp)`;
   }).join(",");
 }
 
@@ -59,10 +60,11 @@ async function replacePhotos(q: Query, undoHash: string | null, attempt: number,
     ), extra as (
       delete from entry_photos using kept where entry_id = kept.id and position > $3::int
     )${photos.length ? `, added as (
-      insert into entry_photos (entry_id, position, jpeg, thumbnail, public_id)
+      insert into entry_photos (entry_id, position, jpeg, thumbnail, public_id, source, taken_at)
       select kept.id, photo.* from kept cross join (values ${photoRows(photos, params)}) as photo
       on conflict (entry_id, position) do update
-        set jpeg = excluded.jpeg, thumbnail = excluded.thumbnail, public_id = excluded.public_id
+        set jpeg = excluded.jpeg, thumbnail = excluded.thumbnail, public_id = excluded.public_id,
+          source = excluded.source, taken_at = excluded.taken_at
     )` : ""} select id from kept`, params);
   return true;
 }
@@ -223,10 +225,12 @@ export async function POST(req: Request) {
 
   const photos: Photo[] = [];
   const sharePhotos = body.sharePhotos === true && !notes?.includes(TEST_VISIT_MARKER);
+  // A page opened before the notice about photo dates sends none. Ignore any that arrive with it.
+  const origins = toldAbout(3, body.storageNotice) && Array.isArray(body.photoOrigins) ? body.photoOrigins : [];
   for (const file of files) {
     const photo = await cleanPhoto(file, sharePhotos);
     if (!photo) return bad(`Remove or replace photo ${photos.length + 1} and try again.`, 400, "upload_rejected");
-    photos.push(photo);
+    photos.push({ ...photo, ...photoOrigin(origins[photos.length]) });
   }
   const photoBytes = photos.reduce((sum, { jpeg, thumbnail }) => sum + jpeg.length + (thumbnail?.length ?? 0), 0);
   if (photoBytes && !await reserve(q, "photos", { max: LIMITS.photoBytesPerDay, seconds: 86_400 }, photoBytes))
@@ -251,7 +255,7 @@ export async function POST(req: Request) {
 
   const visit = visitInfo(body.visit);
   // A page opened before the notice about browser IDs gets none, even if the browser already has one.
-  const browserId = body.storageNotice === STORAGE_NOTICE ? requestBrowserId(req) ?? randomUUID() : null;
+  const browserId = toldAbout(2, body.storageNotice) ? requestBrowserId(req) ?? randomUUID() : null;
   const insert = `insert into entries
       (visit_date, start_time, end_time, people, people_with_dogs, dogs,
        name, email, phone, lat, lng, accuracy_m, distance_m, ip_hash, user_agent, flags, notes, site_visit_id,
@@ -270,7 +274,7 @@ export async function POST(req: Request) {
     const rows = photoRows(photos, params);
     [saved] = await q(
       `with saved as (${insert})
-       insert into entry_photos (entry_id, position, jpeg, thumbnail, public_id)
+       insert into entry_photos (entry_id, position, jpeg, thumbnail, public_id, source, taken_at)
        select saved.id, photo.* from saved cross join (values ${rows}) as photo
        returning entry_id as id`,
       params,
