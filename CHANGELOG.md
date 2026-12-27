@@ -10,10 +10,12 @@ All dates and times are Pacific. Times are within about a minute of when the cha
 
 ### Changes to the data
 
+- **5:58 PM: Organizers can change a report’s times only in five-minute steps.** Admin’s edit form now has the same time picker as the visit form. Before, organizers could enter any minute. No report had a time between steps when this changed. ([00b022c](https://github.com/PlatosTwin/bayfront-app/commit/00b022cca85622af2d87914c85809db7c8f3b99e))
 - **9:53 AM: Every report shows the weather, sunrise, sunset and distance to Mars.** Past Days, Admin, the public API and both report downloads now give the temperature, clouds, wind, and rain in the last 12 and 24 hours, for the middle of each visit. Older reports have them too. The weather is the National Weather Service’s hourly estimate for points within half a mile of the park. In the CSV files, 11 new columns follow the old ones, starting with `temperature_f`. The counts don’t change. [How the weather is matched](README.md#weather-sun-and-mars). ([c7d80fa](https://github.com/PlatosTwin/bayfront-app/commit/c7d80fa57ed3b88909f8751d0513624a2a72468a))
 
 ### Other changes
 
+- On an iPhone, the date and time boxes in Admin’s edit form no longer run past the edge of the card.
 - A new report says **Weather not in yet** until the National Weather Service publishes the weather, usually within an hour or two. Before, the report said **Weather not available**.
 - Under each report, the temperature, clouds and wind share one line, the rain has the next line, and sunrise and sunset have the last. Before, the rain could appear on either of the first two lines.
 - After you save a count, the screen no longer has an empty space where **Undo** was. When the ten seconds for **Undo** end, the question about how you like the site takes its place, and nothing else moves. **Undo** now stays for the full ten seconds. Before, a tap elsewhere on the page shrank **Undo** to a small button. The **×** is gone.

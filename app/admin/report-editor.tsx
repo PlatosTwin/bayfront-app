@@ -5,6 +5,7 @@ import { LIMITS } from "@/lib/park";
 import { EDIT_FIELDS, FIELD_LABELS, type EditField, type FeedbackErasure, type ReportEdit } from "@/lib/report-fields";
 import { fullDate, plural } from "@/lib/format";
 import { fmtTime } from "@/lib/visit-time";
+import TimePicker from "../time-picker";
 import { parkTimestamp } from "./charts";
 import { sendAdmin } from "./send";
 
@@ -41,7 +42,20 @@ function ChangeNote({ feedback, cite = true }: { feedback?: string; cite?: boole
 function edited(form: Element) {
   return [...form.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("input:not([name=editor]), textarea")]
     .some(field => field instanceof HTMLInputElement && field.type === "checkbox"
-      ? field.checked !== field.defaultChecked : field.value !== field.defaultValue);
+      ? field.checked !== field.defaultChecked : field.value !== (field.dataset.saved ?? field.defaultValue));
+}
+
+// The picker is a button, so a hidden field carries its time. A hidden field's defaultValue
+// changes with its value, so keep the saved time beside it.
+function TimeField({ name, saved }: { name: "start_time" | "end_time"; saved: string }) {
+  const [value, setValue] = useState(saved);
+  return (
+    <div className="field time-edit">
+      <span aria-hidden="true">{FIELD_LABELS[name]}</span>
+      <TimePicker name={name === "start_time" ? "start" : "end"} label={FIELD_LABELS[name]} value={value} onChange={setValue} />
+      <input type="hidden" name={name} value={value} data-saved={saved} />
+    </div>
+  );
 }
 
 export const hasUnsavedEdits = () => [...document.querySelectorAll(".report-editor")].some(edited);
@@ -99,8 +113,8 @@ export function ReportEditor({ report, feedback, onClose, onSaved, onConflict }:
         (!edited(e.currentTarget) || window.confirm("Discard your changes to this report?"))) onClose(); }}>
       <div className="editor-row">
         {input("visit_date", { type: "date", required: true, ref: first } as React.InputHTMLAttributes<HTMLInputElement>)}
-        {input("start_time", { type: "time", required: true })}
-        {input("end_time", { type: "time", required: true })}
+        <TimeField name="start_time" saved={String(initial.start_time)} />
+        <TimeField name="end_time" saved={String(initial.end_time)} />
       </div>
       <div className="editor-row">
         {input("people", count)}
