@@ -1160,8 +1160,10 @@ describe("the app in a browser", { concurrency: 4 }, () => {
       assert.deepEqual(await page.evaluate(() => window.places), [], `${label}: the page moved`);
       await page.keyboard.press("Escape");
       await popup.waitFor({ state: "detached" });
+      // Closing a photo returns focus to its button, which can move the page first.
+      const closed = await page.evaluate(() => window.scrollY);
       await drag(195, size.height / 2, 100);
-      await page.waitForFunction(from => window.scrollY < from, start);
+      await page.waitForFunction(from => window.scrollY < from, closed);
     }
   });
 
