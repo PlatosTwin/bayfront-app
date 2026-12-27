@@ -787,9 +787,9 @@ describe("the app in a browser", { concurrency: 4 }, () => {
       await refresh(page, "**/api/coverage");
       assert.equal(await topOf(page.locator("#people")), top, "after a failed refresh");
       api.offline = false;
-      api.coverage = dailyCoverage(today, 17 * 60, []);
+      api.coverage = dailyCoverage(today, 18 * 60, []);
       await refresh(page, "**/api/coverage");
-      assert.equal(await topOf(page.locator("#people")), top, "after 5 PM");
+      assert.equal(await topOf(page.locator("#people")), top, "after 6 PM");
     });
   }
 
@@ -873,6 +873,22 @@ describe("the app in a browser", { concurrency: 4 }, () => {
     });
   }
 
+  for (const [time, hour, visit] of [["2026-06-15T14:15:00Z", 7, "7–8 AM"], ["2026-06-16T00:15:00Z", 17, "5–6 PM"]]) {
+    test(`coverage includes ${visit} on the form, on Coverage and after saving`, async t => {
+      const { page, api, save } = await open(t);
+      api.coverage = dailyCoverage(today, hour * 60 + 15, []);
+      await page.clock.setSystemTime(new Date(time));
+      await page.reload();
+      await page.locator("a.coverage-hint").getByText(`No reports yet for ${visit}`).click();
+      await page.locator(".coverage-board li[aria-current]").getByText(`${visit} · Now`).waitFor();
+      await page.locator(".tabs a").first().click();
+      await page.getByRole("button", { name: "15 min" }).click();
+      await count(page, 2);
+      await save.click();
+      await page.getByText(`${visit} is now covered`).waitFor();
+    });
+  }
+
   test("focus moves to the heading if Undo ends while its button has focus", async t => {
     const { page, save } = await open(t);
     await count(page, 2);
@@ -905,7 +921,7 @@ describe("the app in a browser", { concurrency: 4 }, () => {
     api.offline = true;
     await refresh(page, "**/api/coverage");
     await page.getByText("Couldn’t refresh").waitFor();
-    assert.ok(await page.locator(".coverage-board li").count() === 9);
+    assert.ok(await page.locator(".coverage-board li").count() === 11);
 
     api.offline = false;
     await page.locator(".tabs a").nth(2).click();

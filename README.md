@@ -38,7 +38,7 @@ The form lists each thing to check with its own icon. If the count is right, tap
 
 ## Find a time to help
 
-Open [Coverage](https://bayfront-app.vercel.app/#coverage) to see which hours still need a count today. Coverage lists nine one-hour slots, from 8 AM to 5 PM Pacific time, every day. You don’t need to sign up, and you can log visits outside those hours, too.
+Open [Coverage](https://bayfront-app.vercel.app/#coverage) to see which hours still need a count today. Coverage lists eleven one-hour slots, from 7 AM to 6 PM Pacific time, every day. You don’t need to sign up, and you can log visits outside those hours, too.
 
 - **Now** marks the current hour.
 - **Count needed** means nobody has reported on the current hour yet.
@@ -51,9 +51,9 @@ The total at the top of Coverage includes only hours that have ended.
 
 If two visits overlap, the shared minutes count once. Visits from 2:00 to 2:10 and 2:05 to 2:15 cover 15 minutes together. A visit from 2:50 to 3:10 adds ten minutes to each hour.
 
-**The hint above the form.** From 8 AM to 5 PM, a hint above the form shows how many reports the current hour has and how you can help. Tap the hint to open Coverage. Your unfinished count will still be there when you go back. The hint stays on the page while you count, even if coverage can’t load or 5 PM passes.
+**The hint above the form.** From 7 AM to 6 PM, a hint above the form shows how many reports the current hour has and how you can help. Tap the hint to open Coverage. Your unfinished count will still be there when you go back. The hint stays on the page while you count, even if coverage can’t load or 6 PM passes.
 
-**Updates.** From 8 AM to 5 PM, the hint and Coverage update every minute. Both also update when you return to the browser tab. If an update fails, Coverage and Past Days keep the last numbers and say **Couldn’t refresh**.
+**Updates.** From 7 AM to 6 PM, the hint and Coverage update every minute. Both also update when you return to the browser tab. If an update fails, Coverage and Past Days keep the last numbers and say **Couldn’t refresh**.
 
 **After you save,** the page shows how many minutes are covered in each of today’s coverage hours that your visit touched. The page leaves these numbers out if they can’t load. Your visit is included right away on your own screen. Everyone else sees your visit on Coverage after the ten seconds for **Undo** end. Flagged reports count toward coverage. Test visits don’t.
 
@@ -163,7 +163,7 @@ The addresses below are read-only and need no API key. The public data leaves ou
 
 | Request | Result |
 | --- | --- |
-| [`/api/coverage`](https://bayfront-app.vercel.app/api/coverage) | Today’s Pacific date, the minutes since midnight and nine one-hour slots. Each slot has its hour, the number of reports and how many different minutes they cover. It has no people or dog counts. |
+| [`/api/coverage`](https://bayfront-app.vercel.app/api/coverage) | Today’s Pacific date, the minutes since midnight and eleven one-hour slots, from 7 AM to 6 PM. Each slot has its hour, the number of reports and how many different minutes they cover. It has no people or dog counts. |
 | [`/api/days?days=30`](https://bayfront-app.vercel.app/api/days?days=30) | Reports grouped by visit date. Choose 1–365 days. The default is 30. Today’s counts and highest counts are left out until midnight Pacific time. |
 | [`/api/days?format=csv`](https://bayfront-app.vercel.app/api/days?format=csv) | All public reports, including `within_park`. Today’s counts stay blank until midnight Pacific time. |
 | [`/api/days?format=zip`](https://bayfront-app.vercel.app/api/days?format=zip) | The same CSV with a guide to its columns. |
