@@ -2148,16 +2148,17 @@ test("the API rejects future visits and requires confirmation only for visits ov
 
 test("coverage counts distinct observation minutes and reports across hourly boundaries", async () => {
   const { dailyCoverage, COVERAGE_GOAL } = await import("../lib/coverage.ts");
-  const { hours } = dailyCoverage("2041-06-15", 18 * 60, [
+  const { hours } = dailyCoverage("2041-06-15", 19 * 60, [
     { start: 450, end: 480 }, { start: 475, end: 485 },
     { start: 483, end: 490 }, { start: 483, end: 490 },
     { start: 535, end: 540 }, { start: 595, end: 605 },
-    { start: 940, end: 1040 }, { start: 1020, end: 1080 },
+    { start: 940, end: 1040 }, { start: 1030, end: 1035 },
+    { start: 415, end: 420 }, { start: 1080, end: 1090 },
   ]);
   assert.equal(COVERAGE_GOAL, 15);
   assert.deepEqual(hours.map(h => [h.hour, h.reports, h.minutes]), [
-    [8, 4, 15], [9, 1, 5], [10, 1, 5], [11, 0, 0], [12, 0, 0],
-    [13, 0, 0], [14, 0, 0], [15, 1, 20], [16, 1, 60],
+    [7, 2, 30], [8, 4, 15], [9, 1, 5], [10, 1, 5], [11, 0, 0], [12, 0, 0],
+    [13, 0, 0], [14, 0, 0], [15, 1, 20], [16, 1, 60], [17, 2, 20],
   ]);
 });
 
@@ -2175,7 +2176,7 @@ test("coverage prompts only request minutes that still fit before the hour ends"
 
 test("public coverage shows only elapsed Pacific minutes from today's final, non-test reports", async t => {
   const today = "2041-06-15";
-  t.mock.timers.enable({ apis: ["Date"], now: Date.parse(today + "T14:59:00Z") });
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse(today + "T13:59:00Z") });
   const q = await globalThis.__bayfrontDb;
   await q(`insert into entries
       (visit_date, start_time, end_time, people, people_with_dogs, dogs, notes, quality_flagged, undo_until)
@@ -2192,10 +2193,11 @@ test("public coverage shows only elapsed Pacific minutes from today's final, non
     assert.match(res.headers.get("cache-control"), /no-store/);
     return res.json();
   };
-  const hours = Array.from({ length: 9 }, (_, i) => ({ hour: i + 8, reports: 0, minutes: 0 }));
-  assert.deepEqual(await get(), { today, minute: 479, hours });
+  const hours = Array.from({ length: 11 }, (_, i) => ({ hour: i + 7, reports: 0, minutes: 0 }));
+  assert.deepEqual(await get(), { today, minute: 419, hours });
   t.mock.timers.setTime(Date.parse(today + "T21:32:00Z"));
   assert.deepEqual(await get(), { today, minute: 872, hours: hours.map(slot =>
+    slot.hour === 7 ? { hour: 7, reports: 1, minutes: 2 } :
     slot.hour === 8 ? { hour: 8, reports: 2, minutes: 12 } :
     slot.hour === 14 ? { hour: 14, reports: 1, minutes: 17 } : slot,
   ) });
@@ -2229,9 +2231,9 @@ test("receipt credits distinct minutes only and identifies newly covered hours",
   assert.deepEqual(impact([], { start: 830, end: 900 }), [
     { hour: 13, minutes: 10, reached: false }, { hour: 14, minutes: 60, reached: true },
   ]);
-  assert.deepEqual(impact([], { start: 450, end: 480 }), []);
-  assert.deepEqual(impact([], { start: 1020, end: 1050 }), []);
-  assert.deepEqual(impact([], { start: 1010, end: 1030 }), [{ hour: 16, minutes: 10, reached: false }]);
+  assert.deepEqual(impact([], { start: 390, end: 420 }), []);
+  assert.deepEqual(impact([], { start: 1080, end: 1110 }), []);
+  assert.deepEqual(impact([], { start: 1030, end: 1035 }), [{ hour: 17, minutes: 5, reached: false }]);
 });
 
 // Sign in as an organizer from an address the other tests don't use.
@@ -2268,7 +2270,7 @@ test("an organizer can exclude a report from every public result and restore it"
     photo: (await fetch(origin + "/api/photos/" + publicId)).status,
     overview: (await get("view=overview")).summary.days.at(-1).people,
   });
-  const before = { reports: 2, csv: 2, covered: "010100000", photo: 200, overview: 90 };
+  const before = { reports: 2, csv: 2, covered: "00101000000", photo: 200, overview: 90 };
   assert.deepEqual(await shown(), before);
 
   assert.equal((await change(fake.id, "exclude", {}, "")).status, 401);
@@ -2282,7 +2284,7 @@ test("an organizer can exclude a report from every public result and restore it"
 
   // Repeating a request is safe and adds nothing to the history.
   for (let i = 0; i < 2; i++) assert.equal((await change(fake.id, "exclude")).status, 200);
-  assert.deepEqual(await shown(), { reports: 1, csv: 1, covered: "000100000", photo: 404, overview: 10 });
+  assert.deepEqual(await shown(), { reports: 1, csv: 1, covered: "00001000000", photo: 404, overview: 10 });
   const review = await fetch(origin + "/api/feedback", {
     method: "POST", headers: { "content-type": "application/json", "fly-client-ip": "192.0.2.140" },
     body: JSON.stringify({ reportId: fake.public_report_id, message: "Check this" }),
