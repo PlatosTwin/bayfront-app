@@ -12,7 +12,7 @@ type Slot = DailyCoverage["hours"][number];
 const reports = (n: number) => plural(n, "report");
 
 const failedNote = { title: "Today’s coverage", text: "Coverage didn’t load. You can keep counting." };
-const closedNote = { title: "Coverage runs 8 AM to 5 PM", text: "You can log a visit at any time." };
+const closedNote = { title: "Coverage runs 7 AM to 6 PM", text: "You can log a visit at any time." };
 // The longest wording of each kind. Every hint holds room for all of them, so the
 // form below stays put when the text changes or a refresh fails.
 const longestHints = [
@@ -101,7 +101,7 @@ function CoverageResults({ data, stale }: { data: DailyCoverage; stale: boolean 
       <div className="coverage-progress" aria-hidden="true">
         {completed.map(slot => <span key={slot.hour} data-covered={slot.minutes >= COVERAGE_GOAL} />)}
       </div>
-    </> : <strong>{hour < COVERAGE_START ? "Counting starts at 8 AM." : "The first hour is in progress."}</strong>}
+    </> : <strong>{hour < COVERAGE_START ? "Counting starts at 7 AM." : "The first hour is in progress."}</strong>}
     <CoverageGoal />
     <ul role="list">
       {data.hours.map(slot => {
