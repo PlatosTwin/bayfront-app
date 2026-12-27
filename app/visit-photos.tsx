@@ -158,7 +158,7 @@ function PhotoImage({ photo, small = false, alt }: { photo: Photo; small?: boole
   }, [photo]);
 
   const src = typeof photo === "string" ? `/api/photos/${photo}${small ? "?thumb" : ""}`
-    : "entry" in photo ? `/api/export?entry=${photo.entry}&photo=${photo.position}` : undefined;
+    : "entry" in photo ? `/api/export?entry=${photo.entry}&photo=${photo.position}${small ? "&thumb" : ""}` : undefined;
   return (
     <>
       {/* eslint-disable-next-line @next/next/no-img-element -- local object URLs or already sized JPEGs */}

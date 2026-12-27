@@ -68,10 +68,11 @@ export function ReportEditor({ report, feedback, onClose, onSaved, onConflict }:
   const [initial] = useState(report);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
-  const first = useRef<HTMLInputElement>(null);
+  const form = useRef<HTMLFormElement>(null);
   useEffect(() => {
-    first.current?.focus();
-    first.current?.form?.scrollIntoView({ block: "nearest" });
+    // Not the date, the first field. An iPhone opens its calendar as soon as the date has focus.
+    form.current!.focus({ preventScroll: true });
+    form.current!.scrollIntoView({ block: "nearest" });
   }, []);
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
@@ -108,11 +109,11 @@ export function ReportEditor({ report, feedback, onClose, onSaved, onConflict }:
   const count = { type: "number", inputMode: "numeric", min: 0, max: LIMITS.maxCount, required: true } as const;
 
   return (
-    <form className="report-editor" aria-label={`Edit report #${initial.id}`} onSubmit={submit}
+    <form className="report-editor" ref={form} tabIndex={-1} aria-label={`Edit report #${initial.id}`} onSubmit={submit}
       onKeyDown={e => { if (e.key === "Escape" && !e.defaultPrevented && !busy &&
         (!edited(e.currentTarget) || window.confirm("Discard your changes to this report?"))) onClose(); }}>
       <div className="editor-row">
-        {input("visit_date", { type: "date", required: true, ref: first } as React.InputHTMLAttributes<HTMLInputElement>)}
+        {input("visit_date", { type: "date", required: true })}
         <TimeField name="start_time" saved={String(initial.start_time)} />
         <TimeField name="end_time" saved={String(initial.end_time)} />
       </div>

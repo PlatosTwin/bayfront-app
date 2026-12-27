@@ -406,6 +406,9 @@ eveningTest("test visits stay private and labeled in the dashboard, report CSV, 
   const image = await get(`/api/export?entry=${test.id}&photo=1`);
   assert.equal(image.status, 200);
   assert.match(image.headers.get("content-disposition"), /bayfront-test-/);
+  // Admin's lists show a small copy, even of a private photo, which has none stored.
+  const { width, height } = await checkCleanPhoto(await get(`/api/export?entry=${test.id}&photo=1&thumb`));
+  assert.equal(Math.max(width, height), 240);
   const full = await (await get("/api/export")).text(), csv = withoutConditions(full);
   assert.equal(full, await (await fetch(origin + "/api/export", { headers })).text());
   assert.equal(csv.split("\n").filter(line => line.endsWith(',"true","false","false","false",')).length, 2);

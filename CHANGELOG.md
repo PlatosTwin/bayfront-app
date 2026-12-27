@@ -17,6 +17,8 @@ All dates and times are Pacific. Times are within about a minute of when the cha
 
 ### Other changes
 
+- On an iPhone, the calendar no longer opens by itself when an organizer starts to edit a report. The calendar opens when the organizer taps the date.
+- Admin’s lists load a small copy of each photo, so they use less data and memory. Before, they loaded every photo at full size. Selecting a photo still opens the full size.
 - **Collapse all** in Past Days closes every day at once, and **Expand all** opens them again. Days you close also stay closed when you choose a day in the chart and then return to **All days**.
 - In Admin, the column headings in Reports and Data quality sort the list. Select a heading again to reverse the order. **Time** sorts by time of day, and **Status** puts reports that need a look first. [How each column sorts](README.md#how-each-column-sorts). In a wide window, the headings replace the old sort menu.
 - In Admin’s Overview, selecting a day while the chart shows **People with dogs** opens that day’s reports. Before, an error message appeared.
