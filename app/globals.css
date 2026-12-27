@@ -1257,7 +1257,14 @@ summary::-webkit-details-marker { display: none; }
   text-wrap: balance;
 }
 .count-note svg { color: var(--green); margin-top: 1px; }
-.flag-legend { margin: 0 calc(var(--pad) + 1px); text-wrap: wrap; }
+.days-bar { position: relative; display: flex; flex-wrap: wrap; align-items: end; gap: 6px 16px; margin-inline: calc(var(--pad) + 1px); font-size: var(--text-14); }
+.days-bar button { position: relative; display: flex; align-items: center; gap: 5px; margin-left: auto; background: transparent; color: var(--green); font-weight: 600; text-align: right; }
+/* The tap area fills the gaps above and below, so the row stays slim. */
+.days-bar button::after { content: ""; position: absolute; inset: 50% -12px auto; height: max(44px, 100%); transform: translateY(-50%); }
+.days-bar button > span { display: grid; }
+.days-bar button > span > span { grid-area: 1 / 1; }
+.days-bar .unused { visibility: hidden; }
+.flag-legend { flex: 1 1 13em; margin: 0; }
 .flag-legend svg { flex: none; }
 .flag-legend svg, .time-range .quality-flag, .quality-flag { color: #b42318; }
 .day-card { padding: 0; border-color: var(--edge); }
@@ -1446,7 +1453,7 @@ summary::-webkit-details-marker { display: none; }
 .weather-sources a { color: var(--green); }
 @media (hover: hover) {
   .metrics button[aria-pressed="false"]:hover, .feedback-types label:hover { color: var(--deep); }
-  .chart-caption button:hover { text-decoration: underline; text-underline-offset: 3px; }
+  .chart-caption button:hover, .days-bar button:hover { text-decoration: underline; text-underline-offset: 3px; }
   .conditions .planet:hover { color: var(--green); }
   .day-head:hover { color: var(--green); background: color-mix(in srgb, var(--tint), var(--green) 12%); }
   /* The highlight is wider than the dividers. Round it and hide the dividers it touches. */

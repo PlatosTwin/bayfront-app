@@ -975,6 +975,62 @@ describe("the app in a browser", { concurrency: 4 }, () => {
     assert.equal(await page.locator(".chart-card .bar").filter({ hasText: "400" }).count(), 0);
   });
 
+  for (const [width, textSize, flagged] of [[390, 17, true], [390, 17, false], [320, 17, true], [390, 28, true], [390, 53, true], [320, 53, false]]) {
+    test(`one button collapses and expands all days at ${width}px and ${textSize}pt ${flagged ? "with" : "without"} the flag line`, async t => {
+      const { page, api } = await open(t, { size: { width, height: 664 }, textSize });
+      api.days = [14, 13, 12, 11, 10, 9, 8, 7].map((day, i) => ({
+        ...yesterday, date: `2026-06-${String(day).padStart(2, "0")}`,
+        entries: [{ ...yesterday.entries[0], reportId: String(i), qualityFlagged: flagged && i === 0 }],
+      }));
+      await page.locator(".tabs a").nth(2).click();
+      const all = page.locator(".days-bar button");
+      const openDays = () => page.locator(".day-head[aria-expanded=true]").count();
+      const place = () => page.evaluate(() => {
+        const bar = document.querySelector(".days-bar"), button = bar.querySelector("button");
+        const { top, right, width } = button.getBoundingClientRect();
+        return { top, right, width, bar: bar.getBoundingClientRect().height, page: document.documentElement.scrollWidth };
+      });
+      await all.waitFor();
+      assert.equal(await page.locator(".flag-legend").count(), flagged ? 1 : 0);
+      await all.evaluate(button => window.scrollBy(0, button.getBoundingClientRect().top - 200));
+      const before = await place();
+      assert.ok(before.right <= width && before.page === width, "the page is wider than the phone");
+      const tapHeight = await all.evaluate(button => parseFloat(getComputedStyle(button, "::after").height));
+      assert.ok(tapHeight >= 44, `the tap area is ${tapHeight}px tall`);
+
+      // Any open day means there is still something to collapse.
+      await page.locator(".day-head").first().evaluate(button => button.click());
+      assert.equal(await openDays(), 7);
+      await all.focus();
+      assert.equal(await all.getAttribute("aria-label"), "Collapse all days");
+      await page.keyboard.press("Enter");
+      await page.getByRole("button", { name: "Expand all days" }).waitFor();
+      assert.equal(await openDays(), 0);
+      assert.equal(await page.locator(".days-bar [role=status]").textContent(), "All days collapsed");
+      assert.deepEqual(await place(), before);
+      assert.ok(await all.evaluate(button => button === document.activeElement));
+
+      await all.tap();
+      await page.getByRole("button", { name: "Collapse all days" }).waitFor();
+      assert.equal(await openDays(), 8);
+      assert.equal(await page.locator(".days-bar [role=status]").textContent(), "All days expanded");
+      assert.deepEqual(await place(), before);
+    });
+  }
+
+  test("a day chosen in the chart starts open, and closed days stay closed afterwards", async t => {
+    const { page, api } = await open(t);
+    api.days = [yesterday, { ...yesterday, date: "2026-06-13", entries: [{ ...yesterday.entries[0], reportId: "2" }] }];
+    await page.locator(".tabs a").nth(2).click();
+    await page.getByRole("button", { name: "Collapse all days" }).tap();
+    await page.locator("#peak-2026-06-13").tap();
+    await page.locator(".day-card.selected .day-head[aria-expanded=true]").waitFor();
+    assert.equal(await page.locator(".days-bar").count(), 0);
+    await page.getByRole("button", { name: "All days", exact: true }).tap();
+    await page.getByRole("button", { name: "Expand all days" }).waitFor();
+    assert.equal(await page.locator(".day-head[aria-expanded=false]").count(), 2);
+  });
+
   test("closing the flag form hides the tip and keeps the message", async t => {
     const { page } = await open(t, { view: "#past" });
     const flag = page.getByRole("button", { name: "Flag", exact: true });

@@ -37,6 +37,8 @@ const icons = {
   unreported: <circle cx="12" cy="12" r="9.5" strokeDasharray="3 4.46"/>,
   arrow: <path d="M12 4.5v15m-6-6 6 6 6-6"/>,
   down: <path d="m6 9 6 6 6-6"/>,
+  collapse: <path d="m7 4 5 5 5-5M7 20l5-5 5 5"/>,
+  expand: <path d="m7 9 5-5 5 5M7 15l5 5 5-5"/>,
   plus: <path d="M5 12h14M12 5v14"/>,
   minus: <path d="M5 12h14"/>,
   check: <path d="m4.5 12 5 5L20 6.5"/>,

@@ -65,6 +65,8 @@ If two visits overlap, the shared minutes count once. Visits from 2:00 to 2:10 a
 
 The **Highest counts** chart covers 14 days. For each past day, it shows the largest number from any single report. Choose **People**, **People with dogs** or **Dogs**. A check mark means someone reported a visit today. Select a day to see its reports.
 
+To close or open one day’s reports, tap the day’s heading. **Collapse all**, above the first day, closes every day. When every day is closed, the button says **Expand all**.
+
 ### Weather, sun and Mars
 
 Each report in Past Days and Admin shows the weather at the park halfway between the start and end of the visit, with that day’s sunrise and sunset. A small, pale planet at the end shows how far Mars was from Earth, just for fun. Point at the planet, tap it or reach it with the Tab key.

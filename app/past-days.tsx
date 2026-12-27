@@ -48,6 +48,10 @@ export default function PastDays({ pending }: { pending: boolean }) {
   const [error, setError] = useState<string | null>(null);
   const [metric, setMetric] = useState<Metric>("peakPeople");
   const [selected, setSelected] = useState<string | null>(null);
+  // Days closed in the full list. A day chosen in the chart always starts open.
+  const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());
+  const [selectedClosed, setSelectedClosed] = useState(false);
+  const [announcement, setAnnouncement] = useState("");
   const [report, setReport] = useState<ReviewTarget | null>(null);
   const reviewDialog = useRef<HTMLDialogElement>(null);
 
@@ -131,17 +135,58 @@ export default function PastDays({ pending }: { pending: boolean }) {
     );
   }
 
+  const flagged = data.days.some(day => day.entries.some(entry => entry.qualityFlagged));
+  const severalDays = !selected && data.days.length > 1;
+  const anyOpen = data.days.some(day => !closed.has(day.date));
+
+  function select(date: string | null) {
+    setSelected(date);
+    setSelectedClosed(false);
+    setAnnouncement("");
+  }
+
+  function toggleDay(date: string) {
+    trackAction("day_toggle");
+    setAnnouncement("");
+    if (selected) return setSelectedClosed(!selectedClosed);
+    const next = new Set(closed);
+    if (!next.delete(date)) next.add(date);
+    setClosed(next);
+  }
+
+  function toggleAll() {
+    trackAction("all_days_toggle");
+    setClosed(new Set(anyOpen ? data?.days.map(day => day.date) : []));
+    setAnnouncement(anyOpen ? "All days collapsed" : "All days expanded");
+  }
+
   return (
     <>
-      <Chart data={data} retry={error ? retry : undefined} metric={metric} setMetric={setMetric} selected={selected} select={setSelected} />
-      {data.days.some(day => day.entries.some(entry => entry.qualityFlagged)) && (
-        <p className="count-note flag-legend">
-          <Icon name="flagFilled" size={16} /> A red flag means an organizer thinks the report may be inaccurate.
-        </p>
+      <Chart data={data} retry={error ? retry : undefined} metric={metric} setMetric={setMetric} selected={selected} select={select} />
+      {(flagged || severalDays) && (
+        <div className="days-bar">
+          {flagged && (
+            <p className="count-note flag-legend">
+              <Icon name="flagFilled" size={16} /> A red flag means an organizer thinks the report may be inaccurate.
+            </p>
+          )}
+          {severalDays && (
+            <button type="button" aria-label={anyOpen ? "Collapse all days" : "Expand all days"} onClick={toggleAll}>
+              {/* Both labels take up space, so the row stays still when they swap. */}
+              <span>
+                <span className={anyOpen ? undefined : "unused"}>Collapse all</span>
+                <span className={anyOpen ? "unused" : undefined}>Expand all</span>
+              </span>
+              <Icon name={anyOpen ? "collapse" : "expand"} size={17} />
+            </button>
+          )}
+          <span className="sr-only" role="status">{announcement}</span>
+        </div>
       )}
       {data.days.filter(day => !selected || day.date === selected).map((d) => (
         <DayCard key={selected ? "selected-" + d.date : d.date} day={d} today={data.today} metric={metric}
-          selected={!!selected} openReview={openReview} />
+          selected={!!selected} collapsed={selected ? selectedClosed : closed.has(d.date)} toggle={() => toggleDay(d.date)}
+          openReview={openReview} />
       ))}
       <WeatherSources />
       {report && <FeedbackDialog dialog={reviewDialog} report={report} onClose={() => setReport(null)} />}
@@ -278,10 +323,10 @@ function Chart({ data, retry, metric, setMetric, selected, select }: {
   );
 }
 
-function DayCard({ day, today, metric, selected, openReview }: {
-  day: Day; today: string; metric: Metric; selected: boolean; openReview: (report: ReviewTarget) => void;
+function DayCard({ day, today, metric, selected, collapsed, toggle, openReview }: {
+  day: Day; today: string; metric: Metric; selected: boolean; collapsed: boolean; toggle: () => void;
+  openReview: (report: ReviewTarget) => void;
 }) {
-  const [collapsed, setCollapsed] = useState(false);
   const [tip, setTip] = useState<{ index: number; clicked: boolean } | null>(null);
   useEffect(() => {
     if (tip === null) return;
@@ -304,7 +349,7 @@ function DayCard({ day, today, metric, selected, openReview }: {
     <section className={`card day-card${selected ? " selected" : ""}`}>
       <h2>
         <button className="day-head" aria-expanded={!collapsed}
-          aria-controls={`reports-${day.date}`} onClick={() => { trackAction("day_toggle"); setCollapsed(!collapsed); }}>
+          aria-controls={`reports-${day.date}`} onClick={toggle}>
           <span>
             <span className="day-long">{title}</span>
             <span className="day-short">{day.date === today ? "Today" : fmtDate(day.date, { weekday: "short" })}</span>,{" "}
