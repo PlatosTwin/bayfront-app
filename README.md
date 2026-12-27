@@ -442,7 +442,7 @@ A script can download the private data. Send `Authorization: Bearer <ADMIN_TOKEN
 | `/api/export` | Reports CSV, including private fields, scrambled IP addresses, browser descriptions, flags, photo counts, and test status |
 | `/api/export?type=feedback` | Feedback CSV, including any email addresses and whether each message is read or resolved |
 | `/api/export?filtered=1&from=2026-06-01&to=2026-06-30` | Only the reports that match the filters. [`lib/records.ts`](lib/records.ts) lists the filter names. Also works with `type=feedback`. |
-| `/api/export?entry=42&photo=2` | The second photo on report 42. Use the report’s `id` and a number from 1 to its `photo_count`. |
+| `/api/export?entry=42&photo=2` | The second photo on report 42. Use the report’s `id` and a number from 1 to its `photo_count`. Add `&thumb` for a small copy, up to 240 pixels wide and tall. |
 
 ### Monitoring
 

@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import next from "next";
+import sharp from "sharp";
 import { chromium } from "playwright";
 import { dailyCoverage } from "../lib/coverage.ts";
 
@@ -1983,6 +1984,11 @@ describe("Admin on a desktop", () => {
     page.on("dialog", dialog => { questions.push(dialog.message()); return dialog.accept(); });
 
     await edit.press("Enter");
+    // An iPhone opens its calendar as soon as the date has focus, so start on the form itself.
+    assert.equal(await page.evaluate(() => document.activeElement.className), "report-editor");
+    assert.equal(await form.evaluate(e => getComputedStyle(e).outlineStyle), "none");
+    await page.keyboard.press("Tab");
+    assert.equal(await page.evaluate(() => document.activeElement.name), "visit_date");
     // Opening and closing the picker changes nothing, so leaving asks nothing.
     await start.press("Enter");
     assert.equal(await wheel("Minute").locator(".chosen").count(), 0);
@@ -2022,6 +2028,22 @@ describe("Admin on a desktop", () => {
     // An organizer's taps never count as a visitor's.
     await page.waitForTimeout(2200);
     assert.deepEqual(visits, []);
+  });
+
+  test("Admin's lists load small photos and open the full size", async t => {
+    const q = await globalThis.__bayfrontDb;
+    const photo = await sharp({ create: { width: 1440, height: 1080, channels: 3, background: "#486" } }).jpeg().toBuffer();
+    await q("insert into entry_photos (entry_id, position, jpeg) values (12, 1, $1)", [photo]);
+    t.after(() => q("delete from entry_photos where entry_id = 12"));
+    const { page } = await admin(t, "?report=12");
+    const width = async image => {
+      await image.evaluate(e => e.decode());
+      return image.evaluate(e => e.naturalWidth);
+    };
+    const small = page.getByRole("button", { name: "View photo 1 of 1, Report #12" });
+    assert.equal(await width(small.locator("img")), 240);
+    await small.click();
+    assert.equal(await width(page.locator(".photo-viewer[open] img")), 1440);
   });
 
   test("the edit form's boxes and time picker stay inside the card", async t => {

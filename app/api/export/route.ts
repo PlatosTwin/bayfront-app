@@ -59,15 +59,24 @@ export async function GET(req: NextRequest) {
     if (!isRecordId(id) || !/^[1-9]\d*$/.test(photo) || Number(photo) > LIMITS.photos)
       return Response.json({ error: "Specify an entry and photo number." }, { status: 400 });
 
+    // Admin's lists show many photos at once. Full-size ones can use up a phone's memory.
+    const thumb = params.has("thumb");
     const [row] = await q(
-      `select jpeg, ${IS_TEST_VISIT} as is_test
+      `select ${thumb ? "coalesce(thumbnail, jpeg)" : "jpeg"} as image, thumbnail is null as full_size, ${IS_TEST_VISIT} as is_test
        from entry_photos join ${FINAL_ENTRIES} on entries.id = entry_photos.entry_id
        where entry_id = $2 and position = $3`,
       [TEST_VISIT_MARKER, id, photo],
     );
     if (!row) return Response.json({ error: "Photo not found." }, { status: 404 });
 
-    return new Response(row.jpeg as Uint8Array<ArrayBuffer>, {
+    let image = row.image as Uint8Array<ArrayBuffer>;
+    if (thumb && row.full_size) {
+      // Only public photos have a stored thumbnail.
+      const { default: sharp } = await import("sharp");
+      image = new Uint8Array(await sharp(image).resize(240, 240, { withoutEnlargement: true }).jpeg().toBuffer());
+    }
+
+    return new Response(image, {
       headers: {
         "content-type": "image/jpeg",
         "content-disposition": `attachment; filename="bayfront-${row.is_test ? "test-" : ""}${id}-${photo}.jpg"`,
