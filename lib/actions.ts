@@ -10,6 +10,7 @@ export const ACTIONS = {
   chart_day: "Selected a day in the chart",
   chart_clear: "Returned to all days",
   day_toggle: "Expanded or collapsed a day",
+  all_days_toggle: "Expanded or collapsed all days",
   shared_photo_open: "Opened a shared photo",
   past_retry: "Retried loading Past Days",
   date_change: "Changed the visit date",

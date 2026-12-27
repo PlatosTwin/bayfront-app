@@ -15,6 +15,7 @@ All dates and times are Pacific. Times are within about a minute of when the cha
 
 ### Other changes
 
+- **Collapse all** in Past Days closes every day at once, and **Expand all** opens them again. Days you close also stay closed when you choose a day in the chart and then return to **All days**.
 - On an iPhone, the date and time boxes in Admin’s edit form no longer run past the edge of the card.
 - A new report says **Weather not in yet** until the National Weather Service publishes the weather, usually within an hour or two. Before, the report said **Weather not available**.
 - Under each report, the temperature, clouds and wind share one line, the rain has the next line, and sunrise and sunset have the last. Before, the rain could appear on either of the first two lines.
