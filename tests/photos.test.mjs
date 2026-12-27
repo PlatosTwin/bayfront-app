@@ -2878,3 +2878,93 @@ test("Vercel never hashes addresses with the public fallback salt", () => {
     assert.match(stderr, /Configure IP_SALT/);
   }
 });
+
+// A photo as a phone saves it, with the given dates and a location.
+const datedPhoto = async (original, edited = "2026:06:15 09:00:00") => new Blob([await sharp({
+  create: { width: 40, height: 30, channels: 3, background: "#0a0" } }).withExifMerge({
+  IFD0: { DateTime: edited }, ...(original && { IFD2: { DateTimeOriginal: original } }),
+  IFD3: { GPSLatitudeRef: "N", GPSLatitude: "37/1 50/1 1/1" },
+}).jpeg().toBuffer()], { type: "image/jpeg" });
+
+test("the date a photo was taken is read from the file, and nothing else is", async () => {
+  const { photoTakenAt, photoOrigin } = await import("../lib/photo-date.ts");
+  const read = async blob => photoTakenAt(await blob.arrayBuffer());
+  const dated = await datedPhoto("2024:02:29 14:03:59");
+  assert.equal(await read(dated), "2024-02-29T14:03");
+  // An edit date is not the date the photo was taken.
+  assert.equal(await read(await datedPhoto(null)), null);
+  for (const wrong of ["0000:00:00 00:00:00", "2026:02:30 10:00:00", "    :  :     :  :  "])
+    assert.equal(await read(await datedPhoto(wrong)), null, wrong);
+  // HEIC files hold the same block, after other bytes that can look like its start.
+  const bytes = Buffer.from(await dated.arrayBuffer());
+  const block = bytes.subarray(bytes.indexOf("Exif\0\0"));
+  assert.equal(await read(new Blob(["....ftypheicExif....Exif\0\0junk", block])), "2024-02-29T14:03");
+  // Files that are cut short, empty or plain never throw.
+  for (let n = 0; n < 200; n += 7) assert.equal(await read(new Blob([block.subarray(0, n)])), null);
+  assert.equal(await read(new Blob(["not a photo"])), null);
+  // Some cameras write numbers in the other byte order.
+  const big = Buffer.alloc(64);
+  big.write("Exif\0\0MM\0*", 0, "latin1");
+  const at = 6;
+  big.writeUInt32BE(8, at + 4);
+  big.writeUInt16BE(1, at + 8); big.writeUInt16BE(0x8769, at + 10); big.writeUInt32BE(22, at + 18);
+  big.writeUInt16BE(1, at + 22); big.writeUInt16BE(0x9003, at + 24); big.writeUInt32BE(38, at + 32);
+  big.write("2025:12:31 23:59:10", at + 38, "latin1");
+  assert.equal(await read(new Blob([big])), "2025-12-31T23:59");
+
+  assert.deepEqual(photoOrigin({ source: "camera", takenAt: "2026-06-15T14:03", lat: 37 }), { source: "camera", takenAt: "2026-06-15T14:03" });
+  for (const bad of [undefined, null, 7, "camera", { source: "other", takenAt: "yesterday" }, { source: ["camera"], takenAt: "2026-02-30T10:00" }])
+    assert.deepEqual(photoOrigin(bad), { source: null, takenAt: null });
+});
+
+eveningTest("photo dates are kept only under the notice, only for organizers, and flag an older photo", async t => {
+  const q = await globalThis.__bayfrontDb;
+  t.after(() => q("delete from entries where notes = 'Photo dates'"));
+  const { addDays } = await import("../lib/park.ts");
+  const before = addDays(date, -1) + "T23:59", during = date + "T00:00";
+  const send = async (start, photoOrigins, extra = {}) => {
+    const form = new FormData();
+    form.set("entry", JSON.stringify({ date, start, end: "07:45", people: 2, peopleWithDogs: 0, dogs: 0, notes: "Photo dates",
+      storageNotice: 3, sharePhotos: true, photoOrigins, ...extra }));
+    for (let i = 0; i < 2; i++) form.append("photo", await datedPhoto("2020:01:01 10:00:00"), "photo.jpg");
+    return fetch(origin + "/api/entries", { method: "POST", body: form, headers: { "fly-client-ip": "192.0.2.171" } });
+  };
+  const camera = { source: "camera", takenAt: null };
+  assert.equal((await send("07:00", [camera, { source: "library", takenAt: before }])).status, 201);
+  assert.equal((await send("07:05", [camera, { source: "library", takenAt: during }])).status, 201);
+  // A page that showed the earlier notice still gets its browser ID, but its photos get no details.
+  const earlier = await send("07:10", [camera, { source: "library", takenAt: before }], { storageNotice: 2 });
+  assert.match(earlier.headers.get("set-cookie"), /^bayfront-browser=/);
+  for (const [start, notice] of [["07:15", undefined], ["07:20", "3"]])
+    assert.equal((await send(start, [camera, { source: "library", takenAt: before }], { storageNotice: notice })).status, 201);
+  // A damaged list never blocks a count.
+  assert.equal((await send("07:25", "nonsense")).status, 201);
+  // Photos sent again after a lost answer bring their own details.
+  const saveKey = randomUUID();
+  assert.equal((await send("07:30", [camera, { source: "library", takenAt: before }], { saveKey })).status, 201);
+  assert.equal((await send("07:30", [camera, camera], { saveKey, photosChanged: true, attempt: 2 })).status, 200);
+  await q("update entries set undo_until = now() where notes = 'Photo dates'");
+
+  const { get, cookie } = await organizer("192.0.2.172");
+  const ids = await q("select id::text from entries where notes = 'Photo dates' order by start_time");
+  const rows = await Promise.all(ids.map(async ({ id }) => (await get("view=reports&id=" + id)).rows[0]));
+  const report = start => rows.find(row => row.start_time === start);
+  const none = { source: null, taken_at: null }, noDate = { source: "camera", taken_at: null };
+  assert.deepEqual(report("07:00").photo_details, [noDate, { source: "library", taken_at: before }]);
+  assert.deepEqual(report("07:05").photo_details, [noDate, { source: "library", taken_at: during }]);
+  for (const start of ["07:10", "07:15", "07:20", "07:25"]) assert.deepEqual(report(start).photo_details, [none, none], start);
+  assert.deepEqual(report("07:30").photo_details, [noDate, noDate]);
+  const flagged = rows.filter(row => row.flags.includes("older_photo")).map(row => row.start_time);
+  assert.deepEqual(flagged, ["07:00"]);
+  const filtered = await get("view=reports&reportFlag=older_photo");
+  assert.deepEqual(filtered.rows.map(row => row.id), [report("07:00").id]);
+
+  // The public never sees a photo's date, its button or the flag, even for a public photo.
+  for (const path of ["/api/days?days=30", "/api/days?format=csv"]) {
+    const text = await (await fetch(origin + path)).text();
+    assert.doesNotMatch(text, /older_photo|taken|camera|library/);
+  }
+  const csv = await (await fetch(origin + "/api/export", { headers: { cookie } })).text();
+  assert.equal(csv.match(/older_photo/g).length, 1);
+  await checkCleanPhoto(await fetch(`${origin}/api/export?entry=${report("07:00").id}&photo=2`, { headers: { cookie } }));
+});

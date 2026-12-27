@@ -129,7 +129,7 @@ export function QualityPanel({ summary: q, queue, change, page, children }: {
   return <section className="admin-stack" aria-label="Data quality">
     <Metrics items={[
       ["All reports", q.reports, "Last 30 days · Tests excluded"],
-      ["Automatic flags", q.flagged, `${q.large} large · ${q.odd} at unusual times · ${plural(q.typos, "possible typing mistake")}`],
+      ["Automatic flags", q.flagged, `${q.large} large · ${q.odd} at unusual times · ${plural(q.typos, "possible typing mistake")} · ${q.oldPhotos} with an older photo`],
       ["Possible duplicates", q.duplicates, plural(q.duplicateGroups, "matching group")],
       ["Inside the park", q.inside, q.outside + " outside · " + q.unknown + " without location"],
     ]} />
@@ -144,6 +144,7 @@ export function QualityPanel({ summary: q, queue, change, page, children }: {
     <Pages page={q.page} pages={q.pages} change={page} />
     <p className="fine-print">Possible duplicates are reports with the same date, times and all three counts. Inside and outside compare the location someone shared with the park’s boundary on Marin County’s map.
       A possible typing mistake has more than {LIMITS.dogsPerPerson} dogs for each person with dogs, or has no dogs while another report counted at least {LIMITS.missedDogs} at the same time.
+      An older photo has a date before the day of the visit. The camera’s clock could be wrong.
       Checking or flagging a report doesn’t change the counts. Editing a checked report puts the report back in the queue.</p>
   </section>;
 }

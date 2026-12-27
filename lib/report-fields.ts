@@ -17,6 +17,9 @@ export type StatusChanges = { excluded?: [boolean, boolean]; count_approved?: [b
   // Set on the edit that erased contact details, and on earlier edits that lost their old values.
   contact_erased?: true; erased?: true };
 
+// One photo as Admin describes it. Photos sent before "What we store" mentioned this have no source.
+export type PhotoDetails = { source: "camera" | "library" | null; taken_at: string | null };
+
 export type ReportEdit = {
   at: string; editor: string; reason: string; feedback: string | null;
   changes: Partial<Record<EditField, [string | number | null, string | number | null]>> & StatusChanges;
@@ -28,7 +31,7 @@ export type FeedbackErasure = { at: string; editor: string; reason: string; eras
 // The automatic review flags, in the organizers' words.
 export const FLAG_LABELS: Record<string, string> = {
   outside_park: "Outside park", odd_hour: "Unusual time", large_count: "Large count",
-  possible_typo: "Possible typing mistake",
+  possible_typo: "Possible typing mistake", older_photo: "Older photo",
 };
 
 // Why a report has the possible typing mistake flag, for Admin and the alert email.

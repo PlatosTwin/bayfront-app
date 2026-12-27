@@ -3,4 +3,8 @@
 // Raise it when the notice changes what people were told.
 //
 // 2: a report gets a browser ID. Reports sent without a version never do.
-export const STORAGE_NOTICE = 2;
+// 3: each photo keeps the date it was taken and the button that added it.
+export const STORAGE_NOTICE = 3;
+
+// Whether the page that sent a report showed at least this version.
+export const toldAbout = (version: number, notice: unknown) => Number.isInteger(notice) && (notice as number) >= version;

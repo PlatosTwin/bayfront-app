@@ -100,7 +100,7 @@ export async function coverage(q: Query, today: string): Promise<Coverage> {
 type ReviewRow = Submission & { flags: string[]; within_park: boolean | null; matches: number; matching: string[] };
 export type Quality = {
   reports: number; flagged: number; inside: number; outside: number; unknown: number;
-  large: number; odd: number; typos: number; duplicateGroups: number; duplicates: number; review: number; checked: number;
+  large: number; odd: number; typos: number; oldPhotos: number; duplicateGroups: number; duplicates: number; review: number; checked: number;
   page: number; pages: number; rows: ReviewRow[];
 };
 
@@ -125,6 +125,7 @@ export async function quality(q: Query, today: string, requestedPage = 1, checke
         count(*) filter (where 'large_count' = any(flags))::int as large,
         count(*) filter (where 'odd_hour' = any(flags))::int as odd,
         count(*) filter (where 'possible_typo' = any(flags))::int as typos,
+        count(*) filter (where 'older_photo' = any(flags))::int as "oldPhotos",
         count(*) filter (where matches > 1 and id = first_id)::int as "duplicateGroups",
         count(*) filter (where matches > 1)::int as duplicates,
         count(*) filter (where (flagged or matches > 1) and not checked)::int as review,
