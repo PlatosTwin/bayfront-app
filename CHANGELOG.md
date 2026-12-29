@@ -6,6 +6,12 @@ What changed on [Bayfront Park Count](https://bayfront-app.vercel.app), newest f
 
 All dates and times are Pacific. Times are within about a minute of when the change went live. A form already open in a browser could keep the old version until it was reloaded.
 
+## December 29, 2026
+
+### Other changes
+
+- Admin no longer records **Coverage failed to load** or **Past Days failed to load** when someone reloads or leaves the page in Safari before the numbers arrive. Real failures still appear.
+
 ## December 26, 2026
 
 ### Changes to the data
