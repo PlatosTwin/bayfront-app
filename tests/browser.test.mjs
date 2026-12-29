@@ -1536,6 +1536,7 @@ describe("the app in a browser", { concurrency: 4 }, () => {
       const context = await browser.newContext({ viewport: phone, hasTouch: true, isMobile: true });
       t.after(() => context.close());
       const page = await context.newPage();
+      await page.clock.install({ time: afternoon });
       // Safari fails unfinished requests just before the page goes away. Chromium doesn't.
       await page.addInitScript(address => {
         const realFetch = window.fetch;
@@ -1560,6 +1561,8 @@ describe("the app in a browser", { concurrency: 4 }, () => {
       assert.deepEqual(await reports(), []);
       // A failure while the page stays open still counts.
       await page.evaluate(() => window.failLoad());
+      await page.getByRole("button", { name: "Try again" }).waitFor();
+      await page.clock.fastForward(5000);
       await page.waitForFunction(() => sessionStorage.getItem("reports"));
       assert.deepEqual(await reports(), [code]);
     });

@@ -32,12 +32,13 @@ export function reportClientIssue(code: ClientCode) {
 }
 
 /** For numbers the page loads by itself. Safari fails the request when someone reloads or leaves
- * the page, which is not a problem. Report the failure only if the page is still open a second later. */
+ * the page, which is not a problem. The old page then stays until the next one answers, which can
+ * take seconds on a slow connection. Report the failure only if the page is still open after five. */
 export function reportFailedLoad(code: ClientCode) {
   const left = () => window.clearTimeout(timer);
   const timer = window.setTimeout(() => {
     window.removeEventListener("pagehide", left);
     reportClientIssue(code);
-  }, 1000);
+  }, 5000);
   window.addEventListener("pagehide", left, { once: true });
 }

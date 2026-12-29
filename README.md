@@ -448,7 +448,7 @@ A script can download the private data. Send `Authorization: Bearer <ADMIN_TOKEN
 
 The app counts [problems](lib/diagnostics.ts) such as browser errors, location failures, failed requests, photo errors, blocked bots and server failures. For each type of problem, browser and operating system, the app saves a daily total and the first and last times. The app never saves error messages, web addresses, code traces, anything typed in a form, IP addresses or device IDs.
 
-**Coverage failed to load** and **Past Days failed to load** count only if the page is still open a second after the failure. Safari cancels unfinished requests when someone reloads or leaves the page, and those aren’t failures.
+**Coverage failed to load** and **Past Days failed to load** count only if the page is still open five seconds after the failure. Safari cancels unfinished requests when someone reloads or leaves the page, and those aren’t failures.
 
 If the same problem repeats quickly, some repeats are not counted. System health shows 30 days. Each time a problem is recorded or someone opens System health, the app deletes older totals.
 
