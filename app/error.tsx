@@ -1,13 +1,13 @@
 "use client";
 
 import { useEffect } from "react";
-import { reportClientIssue } from "@/lib/client-errors";
+import { codeErrorLabel, reportClientIssue } from "@/lib/client-errors";
 import { Icon } from "./icons";
 import ParkHeader from "./park-header";
 
-export default function ErrorPage() {
+export default function ErrorPage({ error }: { error: Error }) {
   // React handles this error, so the window listener never sees it.
-  useEffect(() => reportClientIssue("javascript"), []);
+  useEffect(() => reportClientIssue(codeErrorLabel(error)), [error]);
 
   // Full page loads also recover from a failed download or an outdated build.
   return (

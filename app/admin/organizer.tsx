@@ -9,6 +9,7 @@ import { sortValue } from "@/lib/report-sort";
 import { sendAdmin } from "./send";
 import { OverviewPanel, CoveragePanel, QualityPanel } from "./observations";
 import type { ActionRow } from "@/lib/actions";
+import { markPageStarted } from "@/lib/client-errors";
 import { Activity, type Traffic } from "./activity";
 import { HealthPanel, type Health } from "./health";
 import { confirmLeaving, hasUnsavedEdits } from "./report-editor";
@@ -157,6 +158,8 @@ export default function Organizer() {
 
   const open: Open = (kind, id, feedback) =>
     load({ view: kind === "Report" ? "reports" : "feedback", id, feedback, back: request.view });
+
+  useEffect(markPageStarted, []);
 
   useEffect(() => {
     function move() {

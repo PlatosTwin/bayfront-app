@@ -1,6 +1,10 @@
 // Codes are the full payload. Never include exceptions, paths, or user input.
 export const DIAGNOSTICS = {
+  // Only pages opened before December 29, 2026 send this one. They didn't say where an error came from.
   javascript: { label: "Error in the page’s code", group: "Browser", source: "client" },
+  javascript_start: { label: "Error while the page was starting", group: "Browser", source: "client" },
+  javascript_later: { label: "Error in the page’s code after it started", group: "Browser", source: "client" },
+  javascript_outside: { label: "Error in code from outside this site", group: "Browser", source: "client" },
   unhandled_rejection: { label: "Background error in the page’s code", group: "Browser", source: "client" },
   past_days_load: { label: "Past Days failed to load", group: "Browser", source: "client" },
   coverage_load: { label: "Coverage failed to load", group: "Browser", source: "client" },

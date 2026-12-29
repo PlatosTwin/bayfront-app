@@ -1586,6 +1586,59 @@ describe("the app in a browser", { concurrency: 4 }, () => {
     });
   }
 
+  test("an error in a page's code gets a label for where it came from, and nothing else", async t => {
+    const labels = async (setUp, act) => {
+      const context = await browser.newContext({ viewport: phone, hasTouch: true, isMobile: true });
+      t.after(() => context.close());
+      const page = await context.newPage();
+      const sent = [];
+      page.on("request", request => {
+        if (request.url().endsWith("/api/diagnostics")) sent.push(request.postDataJSON());
+      });
+      await page.route("**/api/diagnostics", route => route.fulfill({ status: 204 }));
+      if (setUp) await setUp(page);
+      const first = page.waitForRequest("**/api/diagnostics");
+      await page.goto(origin);
+      await page.locator("#people").waitFor();
+      if (act) await page.evaluate(act);
+      await first;
+      return sent;
+    };
+    // Changing the page's text before React starts makes React report an error.
+    const starting = await labels(page => page.addInitScript(() => {
+      new MutationObserver((_, observer) => {
+        const place = document.querySelector(".park-header p");
+        if (!place || !document.querySelector(".tabs")) return;
+        observer.disconnect();
+        const link = document.createElement("a");
+        link.append(place.lastChild);
+        place.append(link);
+      }).observe(document, { childList: true, subtree: true });
+    }));
+    assert.deepEqual(starting, [{ code: "javascript_start" }]);
+    // The page's own code hits a missing browser feature.
+    const later = await labels(null, () => {
+      HTMLDialogElement.prototype.showModal = undefined;
+      document.querySelector(".what-we-store").click();
+    });
+    assert.deepEqual(later, [{ code: "javascript_later" }]);
+    const outside = await labels(null, () => {
+      const script = document.createElement("script");
+      script.textContent = "throw new Error('private https://bayfront.invalid/_next/')\n//# sourceURL=webkit-masked-url://hidden/";
+      document.head.append(script);
+    });
+    assert.deepEqual(outside, [{ code: "javascript_outside" }]);
+  });
+
+  test("What we store explains the counts of problems", async t => {
+    const { page } = await open(t);
+    await page.getByRole("button", { name: "What we store" }).click();
+    const note = (await page.getByRole("dialog", { name: "What we store" }).innerText()).replace(/\s+/g, " ");
+    for (const text of ["a daily count of that kind of problem", "one of three labels", "such as a browser extension",
+      "don’t save the text of an error message", "delete each daily count after about a month"])
+      assert.ok(note.includes(text), text);
+  });
+
   test("opening Feedback on a desktop doesn't shift the page", async t => {
     const desktop = await chromium.launch({ ignoreDefaultArgs: ["--hide-scrollbars"] });
     t.after(() => desktop.close());

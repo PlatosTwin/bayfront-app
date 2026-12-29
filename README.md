@@ -448,9 +448,19 @@ A script can download the private data. Send `Authorization: Bearer <ADMIN_TOKEN
 
 The app counts [problems](lib/diagnostics.ts) such as browser errors, location failures, failed requests, photo errors, blocked bots and server failures. For each type of problem, browser and operating system, the app saves a daily total and the first and last times. The app never saves error messages, web addresses, code traces, anything typed in a form, IP addresses or device IDs.
 
+An error in a page’s code gets one of three labels:
+
+| Label | Meaning |
+| --- | --- |
+| Error while the page was starting | The site’s own code failed before the page was ready to use. |
+| Error in the page’s code after it started | The site’s own code failed later. |
+| Error in code from outside this site | The error came from anything except the site’s own script files, such as a browser extension, Vercel’s bot check or a script written into the page itself. |
+
+**Error in the page’s code**, without a label, comes from a page opened before December 29, 2026.
+
 **Coverage failed to load** and **Past Days failed to load** count only if the page is still open five seconds after the failure. Safari cancels unfinished requests when someone reloads or leaves the page, and those aren’t failures.
 
-If the same problem repeats quickly, some repeats are not counted. System health shows 30 days. Each time a problem is recorded or someone opens System health, the app deletes older totals.
+If the same problem repeats quickly, some repeats are not counted. System health shows 30 days. The app deletes older totals when someone opens the site, a problem is recorded or an organizer opens System health.
 
 The database check runs when you open or refresh System health. If the database is down, Admin may not work either. Check the [Vercel logs](https://vercel.com/docs/logs/runtime) for recent server failures. Problems that happen while a browser is offline can be lost when the tab closes.
 

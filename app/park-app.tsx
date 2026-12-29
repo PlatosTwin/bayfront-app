@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { browserVisit, trackAction } from "@/lib/browser-visit";
+import { markPageStarted } from "@/lib/client-errors";
 import { readDraft } from "@/lib/draft";
 import { useViewScroll } from "@/lib/view-scroll";
 import { currentView, type View } from "@/lib/view";
@@ -40,6 +41,8 @@ export default function ParkApp({ buildVersion }: { buildVersion: string }) {
     updateDraft(false);
     setVisit(key => key + 1);
   }, []);
+
+  useEffect(markPageStarted, []);
 
   useEffect(() => {
     const opened = () => { if (document.visibilityState === "visible") browserVisit("open"); };

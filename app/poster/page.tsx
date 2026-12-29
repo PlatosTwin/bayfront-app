@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import type { BitMatrix } from "qrcode";
+import { markPageStarted } from "@/lib/client-errors";
 import { SITE_URL } from "@/lib/park";
 import ParkHeader from "../park-header";
 import { Icon } from "../icons";
@@ -47,6 +48,8 @@ export default function Poster() {
   const [url, setUrl] = useState("");
   const [grid, setGrid] = useState<BitMatrix | null>(null);
   const [failed, setFailed] = useState("");
+
+  useEffect(markPageStarted, []);
 
   useEffect(() => {
     const override = new URLSearchParams(location.search).get("url");
