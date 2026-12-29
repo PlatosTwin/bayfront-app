@@ -1003,7 +1003,7 @@ test("health accepts only fixed client categories and groups events without priv
     assert.equal((await post({ code })).status, 400);
   assert.equal((await post({ code: "javascript", message: "private@example.org" })).status, 400);
   assert.equal((await post({ code: "a".repeat(120) })).status, 413);
-  for (const code of ["location_blocked", "javascript", "javascript"])
+  for (const code of ["location_blocked", "javascript", "javascript", "javascript_start", "javascript_later", "javascript_outside"])
     assert.equal((await post({ code })).status, 204);
   assert.equal((await post({ id: randomUUID(), qr: false, stage: "open" }, origin, "visits")).status, 204);
   const login = await auth("POST", password);
@@ -2694,6 +2694,8 @@ eveningTest("old IP hashes and device details are deleted when What we store say
     })).status, 204),
   ];
   for (const trigger of triggers) {
+    for (const age of [31, 28]) await q(`insert into diagnostic_totals (day, code, browser, os)
+      values ($1::date - $2::int, 'photo_load', 'Other', 'Other')`, [date, age]);
     for (const age of ages) {
       await q(`insert into entries (visit_date, start_time, end_time, people, people_with_dogs, dogs, notes, ip_hash, user_agent, site_visit_id, created_at)
         values ($1::date - 6, '09:00', '09:30', 4, 0, 0, 'Age check', 'hash', 'agent', $2, now() - $3::int * interval '1 day')`, [date, visits[0], age]);
@@ -2705,6 +2707,8 @@ eveningTest("old IP hashes and device details are deleted when What we store say
     for (let i = 0; i < 100 && (await rows("feedback"))[0][2]; i++) await new Promise(resolve => setTimeout(resolve, 20));
     assert.deepEqual(await rows("entries"), [[false, false, false], [false, true, true], [false, true, true], [true, true, true]]);
     assert.deepEqual(await rows("feedback"), [[false, true, false], [false, true, true], [false, true, true], [true, true, true]]);
+    assert.equal((await q("select 1 from diagnostic_totals where code = 'photo_load'")).length, 1);
+    await q("delete from diagnostic_totals where code = 'photo_load'");
     await q("delete from entries where notes = 'Age check'");
     await q("delete from feedback where message = 'Age check'");
   }

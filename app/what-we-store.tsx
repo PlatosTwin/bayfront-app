@@ -47,6 +47,15 @@ export function WhatWeStore() {
           <li>We also save a description of your browser and device with each report. We delete the description from the report after two years.</li>
           <li>We delete the activity record, and the link to your report or message, two years after you used this site.</li>
         </ul>
+        <h3>Problems with the site</h3>
+        <ul>
+          <li>When something goes wrong on a page, such as an error or a photo that won’t load, we add one to a daily count of that kind of problem. We keep separate counts for each type of browser and operating system.</li>
+          <li>With each daily count, we save the first and last times the problem happened that day.</li>
+          <li>For an error in a page’s code, we also save one of three labels: the error happened while the page was starting, happened later, or came from code outside this site, such as a browser extension.</li>
+          <li>We don’t save the text of an error message or anything you typed with these counts.</li>
+          <li>The counts have no link to your activity record. On a quiet day, organizers could still guess whose visit had a problem by comparing times.</li>
+          <li>We delete each daily count after about a month.</li>
+        </ul>
         <h3>Your internet (IP) address</h3>
         <ul>
           <li>We save a scrambled code made from your IP address, not the address itself. The code helps us stop spam and abuse.</li>

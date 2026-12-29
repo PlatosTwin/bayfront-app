@@ -45,6 +45,8 @@ export async function forgetOldDetails(q: Query) {
   await q(`update entries set browser_id = null where browser_id is not null and created_at <= now() - ${BROWSER_ID_LASTS}`);
   await q(`update feedback set site_visit_id = null
     where site_visit_id is not null and created_at < now() - interval '${ACTIVITY_DAYS} days'`);
+  // Recording a problem and opening System health delete these too. See lib/monitor.ts.
+  await q("delete from diagnostic_totals where day < (now() at time zone 'America/Los_Angeles')::date - 29");
   // A failed sign-in keeps an IP hash too. Without this, it would stay until the next sign-in attempt.
   await q("delete from organizer_attempts where started_at < now() - interval '1 day'");
 }

@@ -42,3 +42,20 @@ export function reportFailedLoad(code: ClientCode) {
   }, 5000);
   window.addEventListener("pagehide", left, { once: true });
 }
+
+let started = false;
+/** Call once the page has taken over from the server's HTML. */
+export function markPageStarted() { started = true; }
+
+/** Which fixed label an error gets. Reads where the error came from, and never sends that. */
+export function codeErrorLabel(error: unknown, filename = ""): ClientCode {
+  let source = filename;
+  if (!/^[a-z][a-z-]*:/i.test(source) && error instanceof Error) {
+    // Chrome repeats the message in the stack, and a message can contain a link.
+    const stack = String(error.stack ?? "").replace(error.message, "");
+    source = /[a-z][a-z-]*:\/\/[^\s)]+/i.exec(stack)?.[0] ?? "";
+  }
+  // All of this site's own code is in these files. Extensions and Vercel's bot check are not.
+  if (!source.startsWith(location.origin + "/_next/")) return "javascript_outside";
+  return started ? "javascript_later" : "javascript_start";
+}
