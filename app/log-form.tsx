@@ -606,12 +606,17 @@ export default function LogForm({ view, onNewVisit, draft, setDraft, feedback }:
                   testVisit ? "Only organizers can see this test visit." : locationDisclosure}
               </p>
               {loc.kind === "error" && <>
-                {loc.reason === "blocked" && <p className="hint">
-                  On an iPhone, open Settings → Privacy &amp; Security → Location Services, choose your browser, then choose While Using the App.
-                  If you opened this site inside another app, open this site in Safari instead.
-                </p>}
-                <div><button type="button" onClick={toggleLocation}>Try again</button>
-                  <span>You can save your count without a location.</span></div>
+                <p className="hint"><b>You can save your count without a location.</b></p>
+                {loc.reason === "blocked" && <>
+                  <p className="hint">On an iPhone, check these two settings:</p>
+                  <ul className="hint">
+                    <li><b>Safari’s setting for this site.</b> Tap the button at the left end of the address bar, then tap <b>•••</b> if you see it. Under <b>Website Settings</b>, set <b>Location</b> to <b>Allow</b>.</li>
+                    <li><b>The iPhone’s own setting.</b> In the Settings app, open <b>Privacy &amp; Security</b>, then <b>Location Services</b>. Choose <b>Safari Websites</b> or your browser, then <b>While Using the App</b>.</li>
+                  </ul>
+                  <p className="hint">If <b>Try again</b> still doesn’t work, reload the page. Your count will come back, but you’ll need to add any photos again.</p>
+                  <p className="hint">If you opened this site inside another app, open this site in Safari instead.</p>
+                </>}
+                <div><button type="button" onClick={toggleLocation}>Try again</button></div>
               </>}
             </div>
             <div className="remembered">

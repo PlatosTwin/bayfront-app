@@ -1760,6 +1760,7 @@ body:has(dialog[open]) { overflow: hidden; }
   scroll-margin-bottom: 18px;
 }
 .location-notice .hint { font-size: var(--text-14); color: #594525; }
+.location-notice ul { display: grid; gap: 8px; margin: 0; padding-left: 18px; list-style: disc; }
 .location-notice div { display: flex; align-items: center; gap: 12px; }
 .location-notice button, .remembered button, .draft-notice button {
   min-height: 44px;
@@ -1771,7 +1772,6 @@ body:has(dialog[open]) { overflow: hidden; }
   font-size: var(--text-14);
   font-weight: 650;
 }
-.location-notice span { font-size: var(--text-13); color: var(--muted); }
 .remembered {
   display: flex;
   align-items: center;

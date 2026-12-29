@@ -394,6 +394,24 @@ describe("the app in a browser", { concurrency: 4 }, () => {
     });
   }
 
+  test("a blocked location explains both iPhone settings, and the count still saves", async t => {
+    const { page, saves, save } = await open(t, { location: "deny", size: { width: 320, height: 568 }, textSize: 53 });
+    await count(page, 3);
+    await page.getByRole("button", { name: /^Contact/ }).click();
+    await page.getByRole("switch", { name: "Share current location" }).click();
+    const notice = page.locator(".location-notice");
+    await notice.getByText("Safari’s setting for this site.").waitFor();
+    await notice.getByText("The iPhone’s own setting.").waitFor();
+    await notice.getByText("reload the page").waitFor();
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "the page scrolls sideways");
+    await notice.getByRole("button", { name: "Try again" }).click();
+    assert.equal(await locationRequests(page), 2);
+    assert.equal(await page.locator("#people").inputValue(), "3");
+    await save.click();
+    await savedHeading(page).waitFor();
+    assert.equal(saves[0].location, null);
+  });
+
   test("a save interrupted by a reload or a lost connection can't add the visit twice", async t => {
     const { page, saves, save } = await open(t, { location: "allow", shared: true });
     const keys = [];

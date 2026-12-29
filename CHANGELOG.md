@@ -10,6 +10,7 @@ All dates and times are Pacific. Times are within about a minute of when the cha
 
 ### Other changes
 
+- When a browser blocks a visitor’s location, the help under **Contact & location** now covers Safari’s setting for this site as well as the iPhone’s own setting. The help also says to reload the page if **Try again** doesn’t work.
 - Admin no longer records **Coverage failed to load** or **Past Days failed to load** when someone reloads or leaves the page in Safari before the numbers arrive. Real failures still appear.
 
 ## December 26, 2026
