@@ -30,3 +30,14 @@ export function reportClientIssue(code: ClientCode) {
   lastSent.set(code, now);
   void send(code);
 }
+
+/** For numbers the page loads by itself. Safari fails the request when someone reloads or leaves
+ * the page, which is not a problem. Report the failure only if the page is still open a second later. */
+export function reportFailedLoad(code: ClientCode) {
+  const left = () => window.clearTimeout(timer);
+  const timer = window.setTimeout(() => {
+    window.removeEventListener("pagehide", left);
+    reportClientIssue(code);
+  }, 1000);
+  window.addEventListener("pagehide", left, { once: true });
+}

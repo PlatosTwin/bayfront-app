@@ -1531,6 +1531,40 @@ describe("the app in a browser", { concurrency: 4 }, () => {
     for (const kind of ["telephone", "date", "address", "email"]) assert.match(setting, new RegExp(`${kind}=no`));
   });
 
+  for (const [view, address, code] of [["#coverage", "/api/coverage", "coverage_load"], ["#past", "/api/days", "past_days_load"]]) {
+    test(`reloading ${view} while it loads isn't recorded as a failure`, async t => {
+      const context = await browser.newContext({ viewport: phone, hasTouch: true, isMobile: true });
+      t.after(() => context.close());
+      const page = await context.newPage();
+      // Safari fails unfinished requests just before the page goes away. Chromium doesn't.
+      await page.addInitScript(address => {
+        const realFetch = window.fetch;
+        window.fetch = (url, options) => {
+          if (String(url) === "/api/diagnostics") {
+            const reports = JSON.parse(sessionStorage.getItem("reports") ?? "[]");
+            sessionStorage.setItem("reports", JSON.stringify([...reports, JSON.parse(options.body).code]));
+            return Promise.resolve(new Response(null, { status: 204 }));
+          }
+          if (!String(url).startsWith(address)) return realFetch(url, options);
+          return new Promise((_, reject) => {
+            window.failLoad = () => reject(new TypeError("Load failed"));
+            window.addEventListener("beforeunload", window.failLoad);
+          });
+        };
+      }, address);
+      const reports = () => page.evaluate(() => JSON.parse(sessionStorage.getItem("reports") ?? "[]"));
+      await page.goto(`${origin}/${view}`);
+      await page.waitForFunction(() => window.failLoad);
+      await page.reload();
+      await page.waitForFunction(() => window.failLoad);
+      assert.deepEqual(await reports(), []);
+      // A failure while the page stays open still counts.
+      await page.evaluate(() => window.failLoad());
+      await page.waitForFunction(() => sessionStorage.getItem("reports"));
+      assert.deepEqual(await reports(), [code]);
+    });
+  }
+
   test("opening Feedback on a desktop doesn't shift the page", async t => {
     const desktop = await chromium.launch({ ignoreDefaultArgs: ["--hide-scrollbars"] });
     t.after(() => desktop.close());

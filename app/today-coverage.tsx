@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { trackAction, undoTimeLeft } from "@/lib/browser-visit";
-import { reportClientIssue } from "@/lib/client-errors";
+import { reportFailedLoad } from "@/lib/client-errors";
 import { COVERAGE_END, COVERAGE_GOAL, COVERAGE_START, coveragePrompt, hourLabel, type DailyCoverage } from "@/lib/coverage";
 import { fmtDate, plural } from "@/lib/format";
 import { parkClock, parkToday } from "@/lib/park";
@@ -170,7 +170,7 @@ export default function TodayCoverage({ hint = false }: { hint?: boolean }) {
           setFailed(true);
           // Older numbers from today are more useful than an error.
           if (latest?.data.today === parkToday()) setData(latest.data);
-          reportClientIssue("coverage_load");
+          reportFailedLoad("coverage_load");
         });
     }
     // A second tab can open before the server's ten-second undo window closes.

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { trackAction, undoTimeLeft } from "@/lib/browser-visit";
-import { reportClientIssue } from "@/lib/client-errors";
+import { reportFailedLoad } from "@/lib/client-errors";
 import type { Conditions } from "@/lib/conditions";
 import type { Counts } from "@/lib/counter";
 import { hasFocusRing } from "@/lib/focus-ring";
@@ -89,7 +89,7 @@ export default function PastDays({ pending }: { pending: boolean }) {
       .catch(() => {
         if (request.signal.aborted) return;
         failed = true;
-        reportClientIssue("past_days_load");
+        reportFailedLoad("past_days_load");
         setError("Couldn’t load past days.");
       });
     // A tab left open overnight needs a fresh response with yesterday’s counts.
