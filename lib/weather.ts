@@ -127,7 +127,8 @@ export async function conditionsFor(q: Query, visits: Visit[]): Promise<Conditio
      left join park_weather as air on air.hour = nearest
        and coalesce(temperature_c, cloud_percent, wind_ms, air.rain_mm) is not null
      left join lateral (
-       select case when count(rain_mm) filter (where hour > nearest - interval '12 hours') = 12
+       select round((sum(rain_mm) filter (where hour = nearest) / 25.4)::numeric, 2)::float8 as rain_1h,
+         case when count(rain_mm) filter (where hour > nearest - interval '12 hours') = 12
            then round((sum(rain_mm) filter (where hour > nearest - interval '12 hours') / 25.4)::numeric, 2)::float8 end as rain_12h,
          case when count(rain_mm) = 24 then round((sum(rain_mm) / 25.4)::numeric, 2)::float8 end as rain_24h
        from park_weather where hour > nearest - interval '24 hours' and hour <= nearest
@@ -144,7 +145,7 @@ export async function conditionsFor(q: Query, visits: Visit[]): Promise<Conditio
         cloudCoverPercent: rounded(row.cloud_percent), windMph: wind, windGustMph: mph(row.gust_ms),
         // No direction for still air.
         windFrom: wind && row.wind_from !== null ? compass[Math.round(Number(row.wind_from) / 22.5) % 16] : null,
-        rain12hIn: row.rain_12h as number | null, rain24hIn: row.rain_24h as number | null,
+        rain1hIn: row.rain_1h as number | null, rain12hIn: row.rain_12h as number | null, rain24hIn: row.rain_24h as number | null,
         hour: hour && `${parkToday(hour)} ${parkClock.format(hour)}`,
       },
       ...suns.get(date)!,

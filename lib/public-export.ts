@@ -95,6 +95,8 @@ blank never means zero.
 - \`rain_12h_in\` and \`rain_24h_in\` are the inches of rain in the 12 and 24
   hours before \`weather_hour\`. Less than 0.01 inch counts as 0. If one hour is
   missing, the total is blank.
+- \`rain_1h_in\`, the last column, is the inches of rain in the hour before
+  \`weather_hour\`.
 - \`weather_hour\` is the hour that the weather is for (YYYY-MM-DD HH:MM).
 - \`sunrise\` and \`sunset\` are the times at the park on the visit date
   (HH:MM). They are calculated for a flat horizon, without the hills.

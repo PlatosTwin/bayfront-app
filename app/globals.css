@@ -1442,12 +1442,14 @@ summary::-webkit-details-marker { display: none; }
   color: var(--muted);
   font-size: var(--text-13);
 }
+.conditions .piece { display: inline-block; }
 .conditions .icon-hint { display: inline-block; margin-left: 7px; vertical-align: middle; }
 /* The planet is always on the last line. Keep its tip off the counts. */
 .conditions [role="tooltip"] { bottom: 1.8em; }
 /* Just for fun, so paler than the text around it. */
 .conditions .planet { color: #a5b3ab; }
 .conditions .planet:focus-visible { color: var(--green); }
+@media (prefers-contrast: more) { .conditions .planet { color: var(--muted); } }
 .weather-sources { margin: var(--gap) calc(var(--pad) + 1px) 0; text-wrap: wrap; }
 .weather-sources svg { flex: none; }
 .weather-sources a { color: var(--green); }
