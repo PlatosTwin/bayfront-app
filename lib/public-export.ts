@@ -12,12 +12,19 @@ The file covers all dates and leaves out test reports.
 
 ## How to interpret these counts
 
-The Highest counts chart on the site shows the largest number in any one
-report each day. Don't add reports together to get a daily total. Two visits
-can overlap, so the same people and dogs can be in both reports. People in
-one report may have arrived at different times, and longer visits can
-include more people. If a date is missing, the public data has no
-reports for that day. The park may still have been busy.
+Suppose 5 people are at the park when the volunteer arrives, including
+the volunteer. Four leave. Then 3 new people pass through. The volunteer
+reports 8 people, even though at most 5 were there at once.
+
+The Highest counts chart compares whole visits. It shows the highest
+count in one visit each day for the group you select. Different visits
+can have the highest counts for people, people with dogs and dogs.
+Reports awaiting approval stay out of the chart.
+
+Don't add reports together to get a daily total. The same people and
+dogs may appear in several reports. Longer visits can include more
+people. If a date is missing, the public data has no reports for that
+day. The park may still have been busy.
 
 ## Dates and times
 
@@ -48,7 +55,7 @@ earlier dates are never hidden, even in a report sent today.
 ## Data quality
 
 \`quality_flagged\` is \`true\` when an organizer thinks the report may be
-inaccurate. Flagged reports stay in this file and in the Highest counts chart.
+inaccurate. A flag alone does not exclude a report from the file or chart.
 
 \`awaiting_review\` is \`true\` when a report has more than ${LIMITS.largeCount} people or dogs
 and no organizer has approved the count yet. The chart leaves the report out
@@ -93,8 +100,8 @@ blank never means zero.
 - \`wind_from\` is the direction the wind came from, such as \`NW\`. The column
   is blank when the wind speed is 0.
 - \`rain_12h_in\` and \`rain_24h_in\` are the inches of rain in the 12 and 24
-  hours before \`weather_hour\`. Less than 0.01 inch counts as 0. If one hour is
-  missing, the total is blank.
+  hours before \`weather_hour\`. The site rounds all rain totals to the
+  nearest hundredth of an inch. If one hour is missing, the total is blank.
 - \`rain_1h_in\`, the last column, is the inches of rain in the hour before
   \`weather_hour\`.
 - \`weather_hour\` is the hour that the weather is for (YYYY-MM-DD HH:MM).
