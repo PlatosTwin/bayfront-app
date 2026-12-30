@@ -8,6 +8,10 @@ All dates and times are Pacific. Times are within about a minute of when the cha
 
 ## December 29, 2026
 
+### Changes to the data
+
+- **Every report shows the rain in the last hour, and always shows wind gusts.** Rain in the last hour is new in Past Days, Admin, the public API (`rain1hIn`) and both report downloads. In the CSV files, the new last column is `rain_1h_in`. The page now shows gusts even when there was no steady wind. Before, the page left those gusts out, but the downloads had them. Older reports have both. The counts don’t change.
+
 ### Other changes
 
 - Admin now shows where an error in a page’s code came from: while the page was starting, after it started, or from code outside this site, such as a browser extension. **What we store** now explains the problem counts and these labels. Errors recorded earlier have no label. The error message is still never saved.

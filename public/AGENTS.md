@@ -56,10 +56,11 @@ The CSV uses UTF-8, a header row and commas between fields.
 | `cloud_cover_percent` | How much of the sky clouds covered, from 0 to 100 |
 | `wind_mph`, `wind_gust_mph` | Wind and gust speeds in miles per hour |
 | `wind_from` | The direction the wind came from, such as `NW`. Blank when the wind speed is 0 |
-| `rain_12h_in`, `rain_24h_in` | Inches of rain in the 12 and 24 hours before the middle of the visit. Less than 0.01 inch counts as 0. Blank if any hour is missing |
+| `rain_12h_in`, `rain_24h_in` | Inches of rain in the 12 and 24 hours before `weather_hour`. Less than 0.01 inch counts as 0. Blank if any hour is missing |
 | `weather_hour` | The hour that the weather is for, in YYYY-MM-DD HH:MM format |
 | `sunrise`, `sunset` | Times at the park on the visit date, in HH:MM format |
 | `mars_light_seconds` | Distance from Earth to Mars in light seconds, just for fun |
+| `rain_1h_in` | Inches of rain in the hour before `weather_hour`. Less than 0.01 inch counts as 0. Blank if the hour is missing |
 
 JSON includes `today`, `from` and a `days` array. Each day has `date`,
 `reports`, `entries` and, for earlier dates, `peakPeople`, `peakPeopleWithDogs` and `peakDogs`.
@@ -67,8 +68,8 @@ Each entry includes `reportId` (a public report identifier), `start`, `end`, `ha
 `photos` (public photo IDs). Earlier visits also include `people`,
 `peopleWithDogs` and `dogs`. Every entry has `sunrise`, `sunset`,
 `marsLightSeconds` and a `weather` object. The object holds `temperatureF`,
-`cloudCoverPercent`, `windMph`, `windGustMph`, `windFrom`, `rain12hIn`,
-`rain24hIn` and `hour`. These fields match the CSV columns,
+`cloudCoverPercent`, `windMph`, `windGustMph`, `windFrom`, `rain1hIn`,
+`rain12hIn`, `rain24hIn` and `hour`. These fields match the CSV columns,
 with `null` in place of a blank. Flagged reports stay in the data and count
 toward the peaks, unless they are waiting for approval.
 

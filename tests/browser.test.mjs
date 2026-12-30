@@ -22,7 +22,7 @@ const yesterday = {
 };
 const phone = { width: 390, height: 664 };
 const conditions = {
-  weather: { temperatureF: 61, cloudCoverPercent: 30, windMph: 12, windGustMph: 21, windFrom: "WNW", rain12hIn: 0, rain24hIn: 0.05,
+  weather: { temperatureF: 61, cloudCoverPercent: 30, windMph: 12, windGustMph: 21, windFrom: "WNW", rain1hIn: 0.01, rain12hIn: 0.02, rain24hIn: 0.05,
     hour: "2026-06-14 16:00" },
   sunrise: "05:47", sunset: "20:34", marsLightSeconds: 1034,
 };
@@ -1072,31 +1072,36 @@ describe("the app in a browser", { concurrency: 4 }, () => {
   test("each report shows its weather, and the planet gives the distance to Mars by tap, mouse and keyboard", async t => {
     for (const [size, textSize] of [[phone, 17], [{ width: 320, height: 664 }, 28], [{ width: 320, height: 664 }, 53]]) {
       const { page, api } = await open(t, { size, textSize });
-      const missing = { ...conditions, weather: { ...conditions.weather, windMph: null, windGustMph: null, windFrom: null, rain12hIn: null, rain24hIn: null } };
+      const missing = { ...conditions, weather: { ...conditions.weather, windMph: null, windGustMph: null, windFrom: null, rain1hIn: null, rain12hIn: null, rain24hIn: null } };
       const none = Object.fromEntries(Object.keys(conditions.weather).map(key => [key, null]));
       const entry = (reportId, details) => ({ ...yesterday.entries[0], reportId, ...details });
       api.days = [{ ...yesterday, reports: 3, entries: [entry("1", conditions), entry("2", missing), entry("3", { ...conditions, weather: none })] },
         // The site stops asking for missing weather three days after a visit.
-        { ...yesterday, date: "2026-06-11", reports: 2, entries: [entry("4", missing), entry("5", { ...conditions, weather: none })] }];
+        { ...yesterday, date: "2026-06-11", reports: 4, entries: [entry("4", missing), entry("5", { ...conditions, weather: none }),
+          // Gusts can blow when the steady wind rounds to 0.
+          entry("6", { ...conditions, weather: { ...conditions.weather, windMph: 0, windFrom: null, windGustMph: 6 } }),
+          entry("7", { ...conditions, weather: { ...conditions.weather, windGustMph: null } })] }];
       await page.locator(".tabs a").nth(2).click();
       const rows = page.locator(".entries li");
       const lines = n => rows.nth(n).locator(".conditions > span").evaluateAll(spans => spans.map(span => span.firstChild.textContent));
       await rows.first().waitFor();
       const sun = "Sunrise 5:47 AM · Sunset 8:34 PM";
-      assert.deepEqual(await lines(0), ["61°F · Mostly clear · WNW wind 12 mph, gusts 21", "Rain 0 in (12 hr) · 0.05 in (24 hr)", sun]);
+      assert.deepEqual(await lines(0), ["61°F · Mostly clear · WNW wind 12, gusts 21 mph", "Rain 0.01 in (1 hr) · 0.02 in (12 hr) · 0.05 in (24 hr)", sun]);
       assert.deepEqual(await lines(1), ["61°F · Mostly clear · Wind not in yet", "Rain not in yet", sun]);
       assert.deepEqual(await lines(2), ["Weather not in yet", sun]);
       assert.deepEqual(await lines(3), ["61°F · Mostly clear · Wind not available", "Rain not available", sun]);
       assert.deepEqual(await lines(4), ["Weather not available", sun]);
+      assert.equal((await lines(5))[0], "61°F · Mostly clear · No wind, gusts 6 mph");
+      assert.equal((await lines(6))[0], "61°F · Mostly clear · WNW wind 12 mph, gusts not available");
 
       // Air, rain and sun each start a line of their own, on a phone and on a computer.
       const rowsOf = () => rows.evaluateAll(items => items.map(item => {
         const boxes = [...item.querySelectorAll(".conditions > span")].map(span => span.getBoundingClientRect());
         return boxes.every((box, i) => box.left === boxes[0].left && (!i || box.top >= boxes[i - 1].bottom));
       }));
-      assert.deepEqual(await rowsOf(), Array(5).fill(true));
+      assert.deepEqual(await rowsOf(), Array(7).fill(true));
       await page.setViewportSize({ width: 1100, height: 900 });
-      assert.deepEqual(await rowsOf(), Array(5).fill(true));
+      assert.deepEqual(await rowsOf(), Array(7).fill(true));
       await page.setViewportSize(size);
 
       const planet = rows.first().getByRole("button", { name: "Distance to Mars" }), tip = rows.first().getByRole("tooltip");

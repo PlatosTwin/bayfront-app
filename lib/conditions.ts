@@ -4,7 +4,7 @@ export type Conditions = {
   weather: {
     temperatureF: number | null; cloudCoverPercent: number | null;
     windMph: number | null; windGustMph: number | null; windFrom: string | null;
-    rain12hIn: number | null; rain24hIn: number | null;
+    rain1hIn: number | null; rain12hIn: number | null; rain24hIn: number | null;
     hour: string | null;
   };
   sunrise: string | null; sunset: string | null; marsLightSeconds: number | null;
@@ -23,6 +23,8 @@ const columns: [string, (c: Conditions) => string | number | null][] = [
   ["sunrise", c => c.sunrise],
   ["sunset", c => c.sunset],
   ["mars_light_seconds", c => c.marsLightSeconds],
+  // Added after the others, so the older columns keep their places.
+  ["rain_1h_in", c => c.weather.rain1hIn],
 ];
 export const CONDITION_COLUMNS = columns.map(([name]) => name);
 export const conditionCells = (conditions: Conditions) => columns.map(([, value]) => value(conditions));

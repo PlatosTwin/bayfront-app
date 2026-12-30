@@ -11,15 +11,17 @@ const sky = (percent: number) => ["Clear", "Mostly clear", "Partly cloudy", "Mos
   [12.5, 37.5, 62.5, 87.5].findIndex(most => percent <= most)] ?? "Cloudy";
 
 function air({ temperatureF, cloudCoverPercent, windMph, windGustMph, windFrom }: Weather, missing: string) {
-  const wind = windMph === null ? `Wind ${missing}` : !windMph ? "No wind"
-    : `${windFrom ? `${windFrom} wind` : "Wind"} ${windMph} mph${windGustMph && windGustMph > windMph ? `, gusts ${windGustMph}` : ""}`;
+  const steady = !windMph ? "No wind" : `${windFrom ? `${windFrom} wind` : "Wind"} ${windMph}`;
+  // The unit follows the last number, so that the line fits on a phone.
+  const wind = windMph === null ? `Wind ${missing}` : windGustMph !== null ? `${steady}, gusts ${windGustMph} mph`
+    : `${steady}${windMph ? " mph" : ""}, gusts ${missing}`;
   return [temperatureF === null ? `Temperature ${missing}` : `${temperatureF}°F`,
     cloudCoverPercent === null ? `Clouds ${missing}` : sky(cloudCoverPercent), wind].join(" · ");
 }
 
-function rain({ rain12hIn, rain24hIn }: Weather, missing: string) {
+function rain({ rain1hIn, rain12hIn, rain24hIn }: Weather, missing: string) {
   const total = (inches: number | null, hours: number) => inches !== null && `${inches ? inches.toFixed(2) : 0} in (${hours} hr)`;
-  return `Rain ${[total(rain12hIn, 12), total(rain24hIn, 24)].filter(Boolean).join(" · ") || missing}`;
+  return `Rain ${[total(rain1hIn, 1), total(rain12hIn, 12), total(rain24hIn, 24)].filter(Boolean).join(" · ") || missing}`;
 }
 
 // The server keeps asking for a missing hour of weather for this long.
@@ -36,7 +38,7 @@ export function VisitConditions({ entry, visit, tipId }: { entry: Partial<Condit
   const { weather, sunrise, sunset, marsLightSeconds } = entry;
   if (!weather) return null;
   const missing = missingWords(visit);
-  const values = [weather.temperatureF, weather.cloudCoverPercent, weather.windMph, weather.rain12hIn, weather.rain24hIn];
+  const values = [weather.temperatureF, weather.cloudCoverPercent, weather.windMph, weather.rain1hIn, weather.rain12hIn, weather.rain24hIn];
   return (
     <div className="conditions">
       {values.some(value => value !== null)
@@ -64,7 +66,7 @@ export function WeatherSources() {
         from weather stations and satellites, and{" "}
         <a href="https://www.nssl.noaa.gov/projects/mrms/" target="_blank" rel="noopener noreferrer">
           rain<span className="sr-only"> (opens in a new tab)</span></a>{" "}
-        from radar and rain gauges. Rain is the total for the 12 and 24 hours before that hour.
+        from radar and rain gauges. Rain is the total for the 1, 12 and 24 hours before that hour.
         Sunrise and sunset are calculated for the park.</span>
     </p>
   );

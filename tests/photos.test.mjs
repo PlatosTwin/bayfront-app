@@ -22,8 +22,8 @@ function passwordSetting() {
 }
 const headers = { authorization: `Bearer ${token}` };
 // Every CSV row ends with these. Most tests check only the columns before them.
-const conditionColumns = "temperature_f,cloud_cover_percent,wind_mph,wind_gust_mph,wind_from,rain_12h_in,rain_24h_in,weather_hour,sunrise,sunset,mars_light_seconds";
-const withoutConditions = csv => csv.replace(/(?:,[^,\r\n]*){11}(?=\r?$)/gm, "");
+const conditionColumns = "temperature_f,cloud_cover_percent,wind_mph,wind_gust_mph,wind_from,rain_12h_in,rain_24h_in,weather_hour,sunrise,sunset,mars_light_seconds,rain_1h_in";
+const withoutConditions = csv => csv.replace(/(?:,[^,\r\n]*){12}(?=\r?$)/gm, "");
 // Stands in for the National Weather Service. No test reaches the real one.
 const weather = { requests: [], answer: () => new Response(null, { status: 404 }) };
 const realFetch = globalThis.fetch;
@@ -1705,7 +1705,7 @@ test("public CSV exports individual reports across all dates and keeps the Pacif
   const csv = await response.text();
   const rows = csv.trimEnd().split("\r\n");
   // Checked against another astronomy library. No weather was collected for these dates.
-  const sky = { 2020: ",,,,,,,,,07:26,17:02,1084", 2018: ",,,,,,,,,06:40,19:39,225" };
+  const sky = { 2020: ",,,,,,,,,07:26,17:02,1084,", 2018: ",,,,,,,,,06:40,19:39,225," };
   assert.deepEqual(rows, [
     columns,
     "2020-01-02,08:00,08:25,25,,,,true,true,1,true,true," + sky[2020],
@@ -1853,12 +1853,12 @@ test("each report shows the weather halfway through the visit, and blanks when r
   });
 
   const none = { temperatureF: null, cloudCoverPercent: null, windMph: null, windGustMph: null, windFrom: null,
-    rain12hIn: null, rain24hIn: null, hour: null };
+    rain1hIn: null, rain12hIn: null, rain24hIn: null, hour: null };
   const air = { temperatureF: 50, cloudCoverPercent: 98, windMph: 12, windGustMph: 23, windFrom: "NW", hour: "2017-12-04 08:00" };
   const shown = async () => (await (await fetch(origin + "/api/admin?view=reports&from=2017-12-04&to=2017-12-04&sort=oldest",
     { headers: { cookie } })).json()).rows.map(row => row.conditions);
   let [first, second, third] = await shown();
-  assert.deepEqual(first.weather, { ...air, rain12hIn: 0.24, rain24hIn: 0.36 });
+  assert.deepEqual(first.weather, { ...air, rain1hIn: 0.02, rain12hIn: 0.24, rain24hIn: 0.36 });
   assert.deepEqual(second.weather, none);
   assert.deepEqual(third.weather, none);
   assert.equal(second.sunrise, first.sunrise);
@@ -1870,13 +1870,19 @@ test("each report shows the weather halfway through the visit, and blanks when r
   assert.deepEqual([first.weather.rain12hIn, first.weather.rain24hIn], [0.24, null]);
   await q("delete from park_weather where hour = '2017-12-04T12:00Z'");
   [first] = await shown();
-  assert.deepEqual([first.weather.rain12hIn, first.weather.rain24hIn], [null, null]);
+  assert.deepEqual([first.weather.rain1hIn, first.weather.rain12hIn, first.weather.rain24hIn], [0.02, null, null]);
 
-  const row = `50,98,12,23,NW,,,2017-12-04 08:00,${first.sunrise},${first.sunset},${first.marsLightSeconds}`;
+  const row = `50,98,12,23,NW,,,2017-12-04 08:00,${first.sunrise},${first.sunset},${first.marsLightSeconds},0.02`;
   const csv = await (await fetch(origin + "/api/days?format=csv")).text();
   assert.ok(csv.split("\r\n").find(line => line.startsWith("2017-12-04,08:00")).endsWith("," + row));
   const exported = await (await fetch(origin + "/api/export", { headers })).text();
   assert.ok(exported.split("\n").find(line => line.startsWith(`"${ids[0]}",`)).replaceAll('"', "").endsWith("," + row));
+
+  // A missing last hour is blank, and never no rain.
+  await q("update park_weather set rain_mm = null where hour = '2017-12-04T16:00Z'");
+  assert.equal((await shown())[0].weather.rain1hIn, null);
+  await q("update park_weather set rain_mm = 0 where hour = '2017-12-04T16:00Z'");
+  assert.equal((await shown())[0].weather.rain1hIn, 0);
 
   // A corrected time gets the weather for the new time. Air this still has no direction.
   await q("update entries set start_time = '06:30', end_time = '07:30' where id = $1", [ids[0]]);
