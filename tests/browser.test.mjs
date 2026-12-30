@@ -1083,7 +1083,9 @@ describe("the app in a browser", { concurrency: 4 }, () => {
           entry("7", { ...conditions, weather: { ...conditions.weather, windGustMph: null } })] }];
       await page.locator(".tabs a").nth(2).click();
       const rows = page.locator(".entries li");
-      const lines = n => rows.nth(n).locator(".conditions > span").evaluateAll(spans => spans.map(span => span.firstChild.textContent));
+      const lines = n => rows.nth(n).locator(".conditions > span").evaluateAll(spans => spans.map(span =>
+        [...span.querySelectorAll(".piece")].map(piece => piece.textContent).join(" ").replaceAll("\u00a0", " ") || span.textContent));
+      const spoken = n => rows.nth(n).locator(".conditions .sr-only").allTextContents();
       await rows.first().waitFor();
       const sun = "Sunrise 5:47 AM · Sunset 8:34 PM";
       assert.deepEqual(await lines(0), ["61°F · Mostly clear · WNW wind 12, gusts 21 mph", "Rain 0.01 in (1 hr) · 0.02 in (12 hr) · 0.05 in (24 hr)", sun]);
@@ -1091,6 +1093,12 @@ describe("the app in a browser", { concurrency: 4 }, () => {
       assert.deepEqual(await lines(2), ["Weather not in yet", sun]);
       assert.deepEqual(await lines(3), ["61°F · Mostly clear · Wind not available", "Rain not available", sun]);
       assert.deepEqual(await lines(4), ["Weather not available", sun]);
+      // A screen reader gets words in place of the short forms.
+      assert.deepEqual(await spoken(0), ["61 degrees Fahrenheit. Mostly clear. Wind 12 miles per hour from the west-northwest, gusts 21 miles per hour.",
+        "Rain: 0.01 inches in the last hour, 0.02 inches in the last 12 hours, 0.05 inches in the last 24 hours."]);
+      assert.deepEqual(await spoken(1), ["61 degrees Fahrenheit. Mostly clear. Wind not in yet.", "Rain not in yet."]);
+      assert.equal((await spoken(5))[0], "61 degrees Fahrenheit. Mostly clear. No steady wind, gusts 6 miles per hour.");
+      assert.equal(await rows.first().locator(".conditions [aria-hidden=true] .piece").count(), 7);
       assert.equal((await lines(5))[0], "61°F · Mostly clear · No wind, gusts 6 mph");
       assert.equal((await lines(6))[0], "61°F · Mostly clear · WNW wind 12 mph, gusts not available");
 
@@ -1103,6 +1111,15 @@ describe("the app in a browser", { concurrency: 4 }, () => {
       await page.setViewportSize({ width: 1100, height: 900 });
       assert.deepEqual(await rowsOf(), Array(7).fill(true));
       await page.setViewportSize(size);
+
+      // A long line breaks between readings. Only a reading wider than the card breaks inside.
+      assert.deepEqual(await rows.locator(".piece").evaluateAll(pieces => pieces.filter(piece => {
+        const { height } = piece.getBoundingClientRect();
+        piece.style.whiteSpace = "nowrap";
+        const line = piece.getBoundingClientRect();
+        piece.style.whiteSpace = "";
+        return height > line.height + 1 && line.width <= piece.closest(".conditions").clientWidth;
+      }).map(piece => piece.textContent)), []);
 
       const planet = rows.first().getByRole("button", { name: "Distance to Mars" }), tip = rows.first().getByRole("tooltip");
       const text = "Mars was 1,034 light seconds from Earth halfway through this visit. Light takes about 17 minutes to travel that far.";
