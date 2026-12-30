@@ -1626,18 +1626,28 @@ test("the desktop sky covers the whole header while only the park artwork shifts
     "The sky must reach the top even when larger text makes the header taller");
 });
 
-test("public agent guides are discoverable without JavaScript and cover the live CSV schema", async () => {
+test("public agent guides link every report format and document CSV and coverage fields", async () => {
   const html = await (await fetch(origin)).text();
   assert.match(html, /<link [^>]*href="\/AGENTS\.md"/);
   const index = await fetch(origin + "/llms.txt");
   assert.equal(index.status, 200);
-  assert.match(await index.text(), /\/AGENTS\.md/);
+  const links = await index.text();
+  assert.match(links, /\/AGENTS\.md/);
   const guide = await fetch(origin + "/AGENTS.md");
   assert.equal(guide.status, 200);
   const text = await guide.text();
-  for (const path of ["/api/days?days=30", "/api/days?format=csv", "/api/days?format=zip"]) {
+  for (const path of ["/api/days?days=30", "/api/days?format=csv", "/api/days?format=zip", "/api/coverage"]) {
     assert.ok(text.includes(path), path);
+    assert.ok(links.includes(path), path);
   }
+  const coverage = await (await fetch(origin + "/api/coverage")).json();
+  for (const field of [...Object.keys(coverage), ...Object.keys(coverage.hours[0])]) {
+    assert.ok(text.includes(`\`${field}\``), field);
+  }
+  for (const field of ["peakPeople", "peakPeopleWithDogs", "peakDogs", "awaitingReview"]) {
+    assert.ok(text.includes(`\`${field}\``), field);
+  }
+  assert.match(text, /nearest hundredth of an inch/i);
   const csv = await (await fetch(origin + "/api/days?format=csv")).text();
   for (const column of csv.split("\r\n")[0].split(",")) assert.ok(text.includes(`\`${column}\``), column);
 });
@@ -1728,6 +1738,7 @@ test("public CSV exports individual reports across all dates and keeps the Pacif
     assert.match(guide, /America\/Los_Angeles/);
     assert.match(guide, /midnight Pacific time/);
     assert.match(guide, /Marin County/);
+    assert.match(guide, /nearest hundredth of an inch/i);
     assert.match(guide, /blank means the report has no location/);
     assert.match(guide, /leaves out exact locations/);
     assert.doesNotMatch(guide, /Private name|secret note|37\.89|-122\.52/);
@@ -1883,6 +1894,9 @@ test("each report shows the weather halfway through the visit, and blanks when r
   assert.equal((await shown())[0].weather.rain1hIn, null);
   await q("update park_weather set rain_mm = 0 where hour = '2017-12-04T16:00Z'");
   assert.equal((await shown())[0].weather.rain1hIn, 0);
+  // 0.2 mm is about 0.008 inches, which rounds up to 0.01.
+  await q("update park_weather set rain_mm = 0.2 where hour = '2017-12-04T16:00Z'");
+  assert.equal((await shown())[0].weather.rain1hIn, 0.01);
 
   // A corrected time gets the weather for the new time. Air this still has no direction.
   await q("update entries set start_time = '06:30', end_time = '07:30' where id = $1", [ids[0]]);

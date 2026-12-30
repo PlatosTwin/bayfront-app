@@ -81,7 +81,7 @@ Each report in Past Days and Admin shows the weather at the park halfway between
 - **The weather is an official estimate, not a reading from a sensor at the park.** Every hour the National Weather Service combines readings from weather stations, radar and satellites, and estimates the weather between them. The temperature, cloud and wind estimates are for points about 1.6 miles apart. The rain estimates are for points about 0.6 miles apart.
 - **Why an estimate?** We found no official station in Mill Valley that measures temperature, clouds, wind and rain. The nearest airports with working sensors are 18 and 20 miles away.
 - **How close is the rain?** We compared the 12 wettest days from October 20 to December 4, 2026 with a volunteer’s rain gauge 1.3 miles from the park. The estimates for the gauge’s spot missed its daily total by 0.16 inches on average. Oakland airport’s gauge missed the total by 0.38 inches on average. The estimates added up to about a fifth less rain than the volunteer’s gauge caught.
-- **Hours.** The weather is for the hour nearest the middle of the visit. The rain periods end at the same hour, so they can start and end up to 30 minutes early or late. Less than 0.01 inch counts as 0.
+- **Hours.** The weather is for the hour nearest the middle of the visit. The rain periods end at the same hour, so they can start and end up to 30 minutes early or late. The site rounds rain totals to the nearest hundredth of an inch.
 - **Wind** is the steady speed, and **gusts** are the short bursts. Both are in miles per hour, and gusts can be strong when the steady wind is light.
 - **Missing readings** are blank in downloads. On the page, they say **not in yet** for three days after the visit, while the site keeps asking for them, and **not available** after that. They never show as zero. One missing hour leaves that rain total blank.
 - **New reports** can show **Weather not in yet** for an hour or two, until the estimates arrive.
@@ -89,7 +89,7 @@ Each report in Past Days and Admin shows the weather at the park halfway between
 
 ### How to interpret these counts
 
-- **Each report covers a whole visit.** A count of 20 could mean that ten people left before another ten arrived. Longer visits can include more people.
+- **Each report covers a whole visit.** Volunteers count everyone already there, including themselves, and everyone who passes through. The chart compares whole visits. It cannot tell you how many people or dogs were there at once. Longer visits can include more people.
 - **Don’t add reports together.** Visits can overlap, so the same people and dogs could be counted twice.
 - **People with dogs are part of the total people count.**
 - **On one day, the highest counts of people, people with dogs and dogs can come from three different reports.**
