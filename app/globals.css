@@ -1637,7 +1637,7 @@ summary::-webkit-details-marker { display: none; }
 .photo-controls button:last-child svg { transform: rotate(-90deg); }
 @media (any-pointer: coarse), (max-width: 599px) {
   /* Keep both rows aligned and leave space for Contact & location and its icons. */
-  .extras { grid-template-columns: 43% 57%; }
+  .extras { grid-template-columns: 40% 60%; }
   .photo-actions { grid-column: 1 / -1; display: grid; grid-template-columns: inherit; }
   .photo-actions .take-photo { display: flex; }
   .photo-actions button + button::before { display: block; }
