@@ -194,6 +194,38 @@ const SCHEMA = [
   )`,
   `alter table entries add column if not exists excluded boolean not null default false,
       add column if not exists count_approved boolean not null default false`,
+  // The next save includes reports still in their Undo window. A VOLATILE function
+  // sees a fresh snapshot after the previous save releases its transaction lock.
+  `create or replace function next_report_milestone() returns bigint
+    language plpgsql volatile as $$
+    declare n bigint;
+    begin
+      perform pg_advisory_xact_lock(782338, 2);
+      select count(*) + 1 into n from entries
+        where not excluded and strpos(coalesce(notes, ''), '${TEST_VISIT_MARKER}') = 0;
+      return case when n % 100 = 0 then n end;
+    end $$`,
+  // Organizer labels are independent of permanent keys and public visibility.
+  // Label in finalization order so an earlier pending save cannot shift a
+  // number already emailed. Apply filters only after numbering all reports.
+  `create or replace function test_report_letters(n bigint) returns text
+    language plpgsql immutable strict as $$
+    declare letters text := '';
+    begin
+      while n > 0 loop
+        n := n - 1;
+        letters := chr(65 + (n % 26)::int) || letters;
+        n := n / 26;
+      end loop;
+      return letters;
+    end $$`,
+  `create or replace view report_labels as
+    select id, case when test then test_report_letters(ordinal) else ordinal::text end as label
+    from (
+      select id, test, row_number() over (partition by test order by finalized, id) as ordinal
+      from (select id, coalesce(undo_until, created_at) as finalized, strpos(coalesce(notes, ''), '${TEST_VISIT_MARKER}') > 0 as test
+        from entries where ${ENTRY_IS_FINAL}) classified
+    ) numbered`,
   // The weather at the park for each hour, matched to visits by time when a report is read. Nothing about visitors.
   `create table if not exists park_weather (
     hour timestamptz primary key,

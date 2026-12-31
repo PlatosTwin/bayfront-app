@@ -365,7 +365,7 @@ export function PhotoReview({ rows, onSave, refresh }: {
     <div className="photo-navigation">
       <p ref={position} tabIndex={-1} role="status">
         {notice && <strong>{notice} </strong>}
-        {photo && <>{fullDate(photo.day)} · Report #{photo.entry} · Photo {photo.position}
+        {photo && <>{fullDate(photo.day)} · Report #{photo.label} · Photo {photo.position}
           {photo.blurred && " · Blurred"}</>}
       </p>
       {photo && <div className="photo-group">

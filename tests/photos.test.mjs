@@ -401,16 +401,24 @@ eveningTest("test visits stay private and labeled in the dashboard, report CSV, 
   assert.ok(tests.rows.every(r => r.is_test && !r.quality_flagged));
   const test = data.rows.find(r => r.notes === "phone ##314## camera");
   assert.equal(test.is_test, true);
+  assert.equal(test.label, "B");
+  assert.equal(data.totals.publicReports, initial.totals.publicReports);
+  const letters = await (await fetch(origin + "/api/admin?view=reports", {
+    headers: { cookie, "x-search": encodeURIComponent("Report #b") },
+  })).json();
+  assert.deepEqual(letters.rows.map(row => row.id), [test.id]);
+  assert.equal((await (await get("/api/admin?id=" + test.id)).json()).rows[0].label, "B");
   assert.equal(test.photos, 1);
   assert.equal(test.shared, 0);
   const image = await get(`/api/export?entry=${test.id}&photo=1`);
   assert.equal(image.status, 200);
-  assert.match(image.headers.get("content-disposition"), /bayfront-test-/);
+  assert.match(image.headers.get("content-disposition"), /bayfront-test-B-1/);
   // Admin's lists show a small copy, even of a private photo, which has none stored.
   const { width, height } = await checkCleanPhoto(await get(`/api/export?entry=${test.id}&photo=1&thumb`));
   assert.equal(Math.max(width, height), 240);
   const full = await (await get("/api/export")).text(), csv = withoutConditions(full);
   assert.equal(full, await (await fetch(origin + "/api/export", { headers })).text());
+  assert.ok(full.includes(`"${test.id}","B",`));
   assert.equal(csv.split("\n").filter(line => line.endsWith(',"true","false","false","false",')).length, 2);
   assert.match(csv, /"phone ##314## camera".*"1","0","true","false","false","false",$/m);
   assert.match(csv, /"##314##".*"0","0","true","false","false","false",$/m);
@@ -672,7 +680,8 @@ test("organizers can search, filter, export and update records together", async 
   assert.deepEqual(await found("view=reports", "h 100% p"), [first]);
   assert.deepEqual(await found("view=reports", "quiet%morning"), []);
   assert.deepEqual(await found("view=reports", "415.555.0123"), [first]);
-  assert.deepEqual(await found("view=reports", "Report #" + second), [second]);
+  const [{ label }] = await q("select label from report_labels where id = $1", [second]);
+  assert.deepEqual(await found("view=reports", "Report #" + label), [second]);
   assert.deepEqual(await found("view=reports&from=2020-03-01&to=2020-03-01"), [first]);
   const range = "view=reports&from=2020-03-01&to=2020-03-02";
   for (const filter of ["reportFlag=automatic", "reportFlag=large_count", "has=notes"])
@@ -895,7 +904,7 @@ test("a possible typing mistake adds a line to the usual alert, never another em
     assert.equal(mail.length, before + 1);
     assert.deepEqual(mail[before].to, ["organizer@example.org"]);
     const id = mail[before].subject.match(/#(\d+)/)[1];
-    ids.push(id);
+    ids.push(mail[before].text.match(/report=(\d+)/)[1]);
     return { id, notes: mail[before].text.match(/Possible typing mistake.*/g), ...mail[before] };
   };
   const lost = await send(14, 1, 12, "06:10", "06:40");
@@ -1218,8 +1227,9 @@ eveningTest("reports and feedback send private-safe alerts, and a failed alert n
   assert.match(mail[0].html, />Photos<\/td>\s*<td[^>]*>No</);
   for (const label of ["Notes", "Name", "Email", "Phone", "Location"])
     assert.match(mail[0].html, new RegExp(`>${label}</td>\\s*<td[^>]*>Yes<`));
-  assert.ok(mail[0].html.includes(`href="https://bayfront-app.vercel.app/admin?report=${reportId}"`));
   const q = await globalThis.__bayfrontDb;
+  const [{ id: internal }] = await q("select id::text from report_labels where label = $1", [reportId]);
+  assert.ok(mail[0].html.includes(`href="https://bayfront-app.vercel.app/admin?report=${internal}"`));
   const soFar = async i => {
     // Only organizers can see today's peaks.
     const [day] = await q(`select count(*)::int as reports, max(people) filter (where greatest(people, dogs) <= 150) as "peakPeople",
@@ -1231,7 +1241,7 @@ eveningTest("reports and feedback send private-safe alerts, and a failed alert n
   await soFar(0);
   assert.equal((await report("secret ##314##")).status, 201);
   await until(() => mail.length === 2);
-  assert.match(mail[1].subject, /^Test report #\d+: /);
+  assert.match(mail[1].subject, /^Test report #[A-Z]+: /);
   await soFar(1);
   assert.match(mail[1].text, /Test reports are not included\./);
   assert.equal((await feedback()).status, 201);
@@ -2307,6 +2317,7 @@ test("an organizer can exclude a report from every public result and restore it"
   assert.equal((await change("999999999", "exclude")).status, 404);
   assert.deepEqual(await shown(), before);
 
+  const original = await get("id=" + fake.id);
   // Repeating a request is safe and adds nothing to the history.
   for (let i = 0; i < 2; i++) assert.equal((await change(fake.id, "exclude")).status, 200);
   assert.deepEqual(await shown(), { reports: 1, csv: 1, covered: "00001000000", photo: 404, overview: 10 });
@@ -2317,6 +2328,8 @@ test("an organizer can exclude a report from every public result and restore it"
   assert.equal(review.status, 404);
   const [row] = (await get("id=" + fake.id)).rows;
   assert.equal(row.excluded, true);
+  assert.equal(row.label, original.rows[0].label);
+  assert.equal((await get("id=" + fake.id)).totals.publicReports, original.totals.publicReports - 1);
   assert.equal(row.revision, 0);
   assert.deepEqual(row.edits.map(({ editor, reason, changes }) => ({ editor, reason, changes })),
     [{ editor: "Sam", reason: "Not a real visit", changes: { excluded: [false, true] } }]);
@@ -3183,4 +3196,57 @@ test("a circle fully covers its core, fades outward by 55% and respects neighbor
   assert.equal(both[index(50,40)], result[index(50,40)]);
   assert.ok(both[0] > 0);
   assert.equal(source[0], 0);
+});
+
+eveningTest("Paw parade counts each real submission once, including a report with multiple photos", async () => {
+  const q = await globalThis.__bayfrontDb;
+  const { TEST_VISIT_MARKER } = await import("../lib/park.ts");
+  const entry = { date, start: "08:00", end: "08:30", people: 3, peopleWithDogs: 1, dogs: 2 };
+  const post = async (fields, photos = 0) => {
+    const body = JSON.stringify({ ...entry, ...fields });
+    const data = new FormData();
+    data.set("entry", body);
+    for (let i = 0; i < photos; i++) data.append("photo", photo, "test.jpg");
+    const res = await fetch(origin + "/api/entries", {
+      method: "POST", body: photos ? data : body, headers: photos ? {} : { "content-type": "application/json" },
+    });
+    return { status: res.status, ...await res.json() };
+  };
+  const total = async () => (await q("select count(*)::int as n from entries where not excluded and strpos(coalesce(notes, ''), $1) = 0", [TEST_VISIT_MARKER]))[0].n;
+  const seed = n => q(`insert into entries (visit_date, start_time, end_time, people, people_with_dogs, dogs)
+    select '2010-10-20', '08:00', '08:30', 2, 1, 1 from generate_series(1, $1::int)`, [n]);
+  const initial = await total();
+  const target = Math.ceil((initial + 2) / 100) * 100;
+  await seed(target - 2 - initial);
+  await q(`insert into entries (visit_date, start_time, end_time, people, people_with_dogs, dogs, excluded)
+    values ('2010-10-20','08:00','08:30',2,1,1,true)`);
+  assert.equal((await post({ people: 0 })).status, 400);
+  assert.deepEqual(await post({ notes: TEST_VISIT_MARKER }), { status: 201, ok: true });
+  assert.deepEqual(await post({}), { status: 201, ok: true });
+  const saveKey = randomUUID();
+  const hundredth = await post({ saveKey }, 2);
+  assert.deepEqual(hundredth, { status: 201, ok: true, undoMs: 10000, milestone: target });
+  const retry = await post({ saveKey });
+  assert.equal(retry.status, 200);
+  assert.equal(retry.milestone, undefined);
+  assert.equal((await post({ saveKey, undo: true })).status, 200);
+  assert.deepEqual(await post({}), { status: 201, ok: true, milestone: target });
+  assert.deepEqual(await post({}), { status: 201, ok: true });
+  assert.equal(await total(), target + 1);
+
+  await seed(98);
+  const same = randomUUID();
+  const race = await Promise.all([post({ saveKey: same }), post({ saveKey: same }), post({})]);
+  assert.deepEqual(race.map(r => r.status).sort(), [200, 201, 201]);
+  assert.deepEqual(race.filter(r => r.milestone).map(r => r.milestone), [target + 100]);
+  assert.equal(await total(), target + 101);
+  await post({ saveKey: same, undo: true });
+});
+
+test("report numbers skip tests and deleted keys, and letters continue past Z", async () => {
+  const q = await globalThis.__bayfrontDb;
+  const rows = await q(`select test_report_letters(n) as label from unnest(array[1,26,27,52,53,702,703]) n`);
+  assert.deepEqual(rows.map(row => row.label), ["A", "Z", "AA", "AZ", "BA", "ZZ", "AAA"]);
+  const real = await q(`select label from report_labels join entries using (id) where label ~ '^[0-9]' order by coalesce(undo_until, created_at), id`);
+  assert.deepEqual(real.map(row => row.label), real.map((_, i) => String(i + 1)));
 });

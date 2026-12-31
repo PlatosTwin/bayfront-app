@@ -31,6 +31,7 @@ export async function GET(req: NextRequest) {
   const [[totals], recentErrors] = await Promise.all([q(`select
     ${pendingPhotos} as "pendingPhotos",
     count(*) filter (where not (${IS_TEST_VISIT}))::int as reports,
+    count(*) filter (where not excluded and not (${IS_TEST_VISIT}))::int as "publicReports",
     count(*) filter (where ${IS_TEST_VISIT})::int as tests,
     (select count(*)::int from feedback where not archived) as feedback,
     (select count(*)::int from feedback where archived) as archived,
@@ -47,7 +48,7 @@ export async function GET(req: NextRequest) {
   if (view === "quality") {
     if (!sort) return privateJson({ error: "Choose a valid sort order." }, 400);
     const summary = await quality(q, today, requested, params.get("queue") === "checked", sort);
-    return result({ summary, rows: await reportsById(q, summary.rows.map(row => row.id)) });
+    return result({ summary, rows: await reportsById(q, new Map(summary.rows.map(row => [row.id, row.matching]))) });
   }
   if (view === "activity") {
     const [rows, actions] = await Promise.all([visitStats(q), actionStats(q)]);
@@ -74,6 +75,7 @@ export async function GET(req: NextRequest) {
     const { page, pages, offset } = paginate(matches);
     const n = filter.values.length;
     const rows = await q(`select id::text, created_at, category, message, email, is_read, resolved, archived, report_entry_id::text,
+      (select label from report_labels where id = feedback.report_entry_id) as report_label,
       erasures, ip_hash is not null or site_visit_id is not null as has_device_details
       ${filter.where} order by created_at desc, feedback.id desc limit $${n + 1} offset $${n + 2}`, [...filter.values, PAGE_SIZE, offset]);
     return result({ rows, id, page, pages, matches });

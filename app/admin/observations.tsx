@@ -62,7 +62,7 @@ export function OverviewPanel({ summary, open, openDay, inbox, unread, pending }
               <span><Icon name="paw" /> {plural(latest.dogs, "dog")}</span>
             </div>
             <p className="fine-print">Visit on {shortDate(latest.visit_date)} · {fmtRange(latest.start_time, latest.end_time)}</p>
-            <button className="text-action" onClick={() => open(latest.id)}>View report #{latest.id} <span>→</span></button>
+            <button className="text-action" onClick={() => open(latest.id)}>View report #{latest.label} <span>→</span></button>
           </> : <p className="fine-print">Your first report will appear here.</p>}
         </article>
         <article className="card pane">

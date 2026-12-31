@@ -35,7 +35,7 @@ export const FLAG_LABELS: Record<string, string> = {
 };
 
 // Why a report has the possible typing mistake flag, for Admin and the alert email.
-export function typoReason(withDogs: number, dogs: number, sameTime: { id: string; dogs: number } | null) {
+export function typoReason(withDogs: number, dogs: number, sameTime: { id: string; dogs: number } | null, labels: Record<string, string>) {
   if (manyDogsEach(withDogs, dogs)) return `${plural(dogs, "dog")} for ${plural(withDogs, "person", "people")} with dogs`;
-  return sameTime && `no dogs here, but report #${sameTime.id} counted ${sameTime.dogs} at the same time`;
+  return sameTime && `no dogs here, but report #${labels[sameTime.id]} counted ${sameTime.dogs} at the same time`;
 }

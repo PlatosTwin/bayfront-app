@@ -825,6 +825,63 @@ summary::-webkit-details-marker { display: none; }
 .message { display: grid; justify-items: center; text-align: center; gap: 8px; padding-block: 36px; }
 .message .primary { margin-top: 12px; }
 .message .receipt { color: var(--green); font-weight: 620; }
+.visit-receipt:has(.paw-parade) { grid-template-columns: minmax(0, 1fr); }
+.paw-parade {
+  position: relative;
+  container: parade / inline-size;
+  width: 100%;
+  padding: 15px 8px 16px;
+  background: #fff6df;
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+}
+.message .paw-parade h2 {
+  font: 650 var(--text-15)/1.35 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  letter-spacing: 0;
+}
+.paw-parade h2 span {
+  display: inline-grid;
+  place-items: center;
+  vertical-align: middle;
+  width: 20px;
+  height: 20px;
+  margin: 0 6px 2px 0;
+  background: var(--green);
+  border-radius: 50%;
+  color: white;
+}
+.paw-parade h2 svg { stroke-width: 2.8; }
+.paw-parade #report-milestone {
+  color: var(--deep);
+  font: 700 clamp(var(--text-21), 7.5cqi, var(--text-28))/1.18 var(--display);
+  letter-spacing: -.035em;
+  margin-top: 6px;
+  text-wrap: balance;
+}
+.paw-parade b { background: linear-gradient(transparent 71%, #f6ca64 71% 91%, transparent 91%); }
+.paw-parade em { display: block; font: italic var(--text-21)/1.3 var(--display); letter-spacing: -.015em; margin-top: 3px; }
+.parade-paw {
+  --tint: var(--green);
+  position: absolute;
+  top: 10px;
+  left: 18px;
+  color: var(--green);
+  transform: rotate(-24deg);
+  pointer-events: none;
+}
+.parade-paw.right { left: auto; right: 18px; transform: scaleX(-1) rotate(-24deg); }
+.parade-paw::before, .parade-paw::after { content: ""; position: absolute; }
+.parade-paw::before { width: 5px; height: 5px; background: #dd7953; border-radius: 50%; top: 6px; left: -9px; }
+.parade-paw::after {
+  width: 11px;
+  height: 11px;
+  background: linear-gradient(#b6730d 0 0) center/100% 2px no-repeat, linear-gradient(#b6730d 0 0) center/2px 100% no-repeat;
+  transform: rotate(24deg);
+  top: 6px;
+  right: -14px;
+}
+@container parade (width < 14em) { .parade-paw { display: none; } }
+.paw-confetti { position: absolute; left: 0; top: 0; width: 100%; height: 290px; pointer-events: none; }
 .message.visit-receipt:has(.receipt-impact) { padding-block: 20px 12px; grid-template-columns: minmax(0, 1fr); }
 .visit-receipt .receipt-impact + .primary { width: 100%; margin-top: 4px; }
 .visit-receipt > button.btn:not(.primary) { flex-wrap: wrap; }

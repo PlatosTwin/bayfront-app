@@ -1,7 +1,7 @@
 import "server-only";
 import { COUNT_IS_HELD, IS_TEST_VISIT, missedDogs, PUBLIC_ENTRIES, REVIEW_FLAGS, SAME_TIME_DOGS, WITHIN_PARK, type Query } from "./db";
 import { addDays, TEST_VISIT_MARKER } from "./park";
-import { reportOrder } from "./records";
+import { labelsFor, reportOrder } from "./records";
 import { typoReason } from "./report-fields";
 import type { ReportSort } from "./report-sort";
 
@@ -12,7 +12,7 @@ type Submission = {
 
 export type Overview = {
   days: { day: string; reports: number; people: number | null; withDogs: number | null; dogs: number | null }[];
-  latest: Submission | null;
+  latest: (Submission & { label: string }) | null;
 };
 
 const visitFields = `id::text as id, to_json(created_at) as created_at, visit_date::text as visit_date,
@@ -28,7 +28,7 @@ export async function overview(q: Query, today: string): Promise<Overview> {
               max(people) filter (where ${counted}) as people,
               max(people_with_dogs) filter (where ${counted}) as "withDogs", max(dogs) filter (where ${counted}) as dogs
        from ${PUBLIC_ENTRIES} where ${inPeriod} group by visit_date`, [TEST_VISIT_MARKER, from, today]),
-    q(`select ${visitFields} from ${PUBLIC_ENTRIES} where visit_date <= $2 and not (${IS_TEST_VISIT})
+    q(`select ${visitFields}, (select label from report_labels where id = entries.id) as label from ${PUBLIC_ENTRIES} where visit_date <= $2 and not (${IS_TEST_VISIT})
        order by entries.created_at desc, entries.id desc limit 1`, [TEST_VISIT_MARKER, today]),
   ]);
   const daily = new Map((rows as Overview["days"]).map(row => [row.day, row]));
@@ -36,7 +36,7 @@ export async function overview(q: Query, today: string): Promise<Overview> {
     const day = addDays(from, index);
     return daily.get(day) ?? { day, reports: 0, people: null, withDogs: null, dogs: null };
   });
-  return { days, latest: (latest[0] as Submission | undefined) ?? null };
+  return { days, latest: (latest[0] as Overview["latest"]) ?? null };
 }
 
 export type DayTotals = { reports: number; people: number | null; dogs: number | null };
@@ -53,15 +53,16 @@ export async function dayTotals(q: Query, day: string) {
 export async function typoNotes(q: Query, id: string): Promise<string[]> {
   const [report] = await q(`select people_with_dogs, dogs, ${SAME_TIME_DOGS} as same_time from entries where id = $1`, [id]) as
     { people_with_dogs: number; dogs: number; same_time: { id: string; dogs: number } | null }[];
-  const reason = report && typoReason(report.people_with_dogs, report.dogs, report.same_time);
   const earlier = await q(`select report.id::text as id from entries as report join entries as latest on latest.id = $2
     where ${missedDogs("report", "latest")} and report.id < latest.id and not report.excluded and report.checked_at is null
       and (report.undo_until is null or report.undo_until <= now()) and strpos(coalesce(report.notes, ''), $1) = 0
       and not exists (select 1 from entries as other where other.id < latest.id and ${missedDogs("report", "other")})
     order by report.id`, [TEST_VISIT_MARKER, id]);
+  const labels = await labelsFor(q, [...earlier.map(row => String(row.id)), ...(report?.same_time ? [report.same_time.id] : [])]);
+  const reason = report && typoReason(report.people_with_dogs, report.dogs, report.same_time, labels);
   return [
     ...(reason ? [`Possible typing mistake: ${reason}.`] : []),
-    ...earlier.map(row => `Possible typing mistake in report #${row.id}: no dogs there, but this report counted ${report.dogs} at the same time.`),
+    ...earlier.map(row => `Possible typing mistake in report #${labels[String(row.id)]}: no dogs there, but this report counted ${report.dogs} at the same time.`),
   ];
 }
 
