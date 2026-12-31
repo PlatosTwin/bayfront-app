@@ -356,6 +356,40 @@ describe("the app in a browser", { concurrency: 4 }, () => {
     });
   }
 
+  test("photo guidance and the remembered location stay separate at phone text sizes", async t => {
+    for (const [width, textSize] of [[390, 19], [320, 17], [390, 28], [320, 34], [320, 53], [195, 17], [1280, 17]]) {
+      const { page } = await open(t, { size: { width, height: 720 }, textSize, shared: true, mobile: width < 600 });
+      const card = page.locator(".extras");
+      const location = card.locator(".contact:visible");
+      await location.waitFor();
+      const contact = card.getByRole("button", { name: "Contact & location" });
+      if (width === 390 && textSize === 19) {
+        await contact.press("Enter");
+        await card.locator('input[name="name"]').fill("Pat");
+        await contact.tap();
+        await location.waitFor();
+        const lines = await contact.evaluate(button => {
+          const range = document.createRange();
+          range.selectNodeContents([...button.childNodes].find(n => n.textContent.includes("Contact")));
+          return range.getClientRects().length;
+        });
+        assert.equal(lines, 1, "leave room for Contact & location and its checkmark");
+      }
+      if (process.env.SHOTS) await card.screenshot({ path: `${process.env.SHOTS}/spacing-${width}-${textSize}.png` });
+      assert.ok(await location.evaluate(el => parseFloat(getComputedStyle(el).borderTopWidth) > 0));
+      const tip = card.locator(".photo-guide summary");
+      for (const expanded of [false, true]) {
+        if (expanded) await tip.press("Enter");
+        const guide = await card.locator(".photo-guide").boundingBox();
+        const note = await location.boundingBox();
+        assert.ok(note.y >= guide.y + guide.height - 1);
+        assert.ok(Math.abs(note.x - guide.x) < 1 && Math.abs(note.width - guide.width) < 1);
+        assert.ok(await card.evaluate(el => el.scrollWidth <= el.clientWidth));
+        assert.ok((await tip.boundingBox()).height >= 44 && (await contact.boundingBox()).height >= 44);
+      }
+    }
+  });
+
   test("a remembered location waits for the save", async t => {
     const { page, saves, dialog, save } = await open(t, { location: "allow", shared: true });
     await page.locator(".contact:not([hidden])", { hasText: "We’ll add your location when you save your count." }).waitFor();

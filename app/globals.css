@@ -717,10 +717,10 @@ summary::-webkit-details-marker { display: none; }
   scroll-margin-block: 56px 16px;
 }
 .photo-guide { order: 1; }
-.extras > .contact { order: 2; }
+.extras > .contact { order: 2; border-top: 1px solid var(--line); }
 .photos { order: 3; }
 .contact { display: grid; gap: 12px; padding: 12px 0; }
-.contact .hint { font-size: var(--text-14); }
+.contact .hint { font-size: var(--text-14); text-wrap: pretty; }
 .switch-row svg { color: var(--green); }
 .contact input { padding: 0 12px; font-weight: 400; }
 .switch-row, .switch-row span { display: flex; align-items: center; gap: 8px; }
@@ -1512,13 +1512,12 @@ summary::-webkit-details-marker { display: none; }
 
 /* Optional photos */
 .photo-guide {
-  padding-top: 11px;
+  padding-top: 10px;
   border-top: 1px solid var(--line);
   font-size: var(--text-14);
-  line-height: 1.45;
+  text-wrap: pretty;
   overflow-wrap: anywhere;
 }
-#photo-guidance { text-wrap: balance; }
 .photo-guide details { color: var(--muted); }
 .photo-guide summary, .photo-guide a {
   display: flex;
@@ -1535,7 +1534,7 @@ summary::-webkit-details-marker { display: none; }
 .photo-guide :is(summary, a):focus-visible { outline-offset: 0; }
 .photo-guide details[open] summary svg { transform: rotate(180deg); }
 .photo-guide a svg { transform: rotate(-90deg); }
-.photo-guide:has(+ .photos .attachments) { border-bottom: 1px solid var(--line); }
+.photos:has(.attachments) { border-top: 1px solid var(--line); }
 #erase-details { scroll-margin-top: 7px; }
 .photo-removal { background: var(--tint); padding: 8px; border-radius: 8px; color: var(--deep); }
 .photo-actions { display: flex; }
@@ -1637,8 +1636,9 @@ summary::-webkit-details-marker { display: none; }
 .photo-controls button:first-child svg { transform: rotate(90deg); }
 .photo-controls button:last-child svg { transform: rotate(-90deg); }
 @media (any-pointer: coarse), (max-width: 599px) {
-  .extras { grid-template-columns: 1fr 1.1fr; }
-  .photo-actions { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1.1fr; }
+  /* Keep both rows aligned and leave space for Contact & location and its icons. */
+  .extras { grid-template-columns: 43% 57%; }
+  .photo-actions { grid-column: 1 / -1; display: grid; grid-template-columns: inherit; }
   .photo-actions .take-photo { display: flex; }
   .photo-actions button + button::before { display: block; }
   .extra-button:first-of-type::before { display: none; }
@@ -1848,12 +1848,11 @@ body:has(dialog[open]) { overflow: hidden; }
   .day-head > svg { margin-left: auto; }
   .day-head .report-badge { margin-left: 0; }
   .contact, .location-notice, .count-note, .hint, .message, .error { overflow-wrap: anywhere; }
-  .extras, .photo-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .photo-actions { display: grid; grid-column: 1 / -1; }
 }
 @media (min-width: 600px) and (not (any-pointer: coarse)) {
   @container visit (width < 21em) {
-    .photo-actions { grid-template-columns: 1fr; }
+    .extras { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .photo-actions { display: grid; grid-column: 1 / -1; grid-template-columns: 1fr; }
   }
 }
 @container visit (width < 18em) {
