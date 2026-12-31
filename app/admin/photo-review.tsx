@@ -370,7 +370,7 @@ export function PhotoReview({ rows, onSave, refresh }: {
       </p>
       {photo && <div className="photo-group">
         <button aria-label="Previous photo" disabled={busy || list.length === 1} onClick={() => next(-1)}><Icon name="back" /></button>
-        <select aria-label="Jump to photo" value={index} disabled={busy} onChange={event => choose(list[Number(event.target.value)])}>
+        <select className="admin-select" aria-label="Jump to photo" value={index} disabled={busy} onChange={event => choose(list[Number(event.target.value)])}>
           {list.map((row, i) =>
             <option value={i} key={keyOf(row)}>{i + 1} of {list.length}{dirty(row) ? " •" : ""}</option>)}
         </select>

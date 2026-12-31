@@ -22,7 +22,7 @@
   font-size: var(--text-25);
 }
 .photo-review .photo-group { gap: 5px; max-width: 100%; }
-.photo-review :is(button, select, summary) {
+.photo-review :is(button, summary) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -33,7 +33,7 @@
   border-radius: 10px;
   font-weight: 600;
 }
-.photo-review :is(button:not(.primary), select, summary) {
+.photo-review :is(button:not(.primary), summary) {
   color: var(--green);
   background: transparent;
 }
@@ -44,10 +44,14 @@
 .photo-review button:disabled { opacity: .55; }
 .photo-review .primary { padding-inline: 18px; margin-left: auto; }
 .photo-review [aria-label="Next photo"] svg { transform: rotate(180deg); }
-.photo-review select {
+.photo-review .admin-select {
   width: 8em;
-  border: 1px solid var(--edge);
+  min-width: 0;
+  font-size: var(--text-16);
+  font-weight: 600;
+  justify-content: center;
   text-align: center;
+  text-align-last: center;
 }
 .photo-review .photo-navigation p { margin-right: auto; }
 .photo-review .photo-navigation strong { color: var(--green); }
@@ -97,4 +101,13 @@
   .photo-review .photo-navigation .photo-group { width: 100%; justify-content: space-between; }
   .photo-review .photo-hints { padding-top: 12px; }
   .photo-review details { margin-left: 0; }
+}
+/* When the label and arrows no longer fit, keep both arrows on the same row. */
+@container organizer (width < calc(8em + 124px)) {
+  .photo-review .photo-navigation .admin-select {
+    order: -1;
+    width: 100%;
+    padding-inline: 6px 32px;
+  }
+  .photo-review .photo-navigation button { flex: 1; }
 }
