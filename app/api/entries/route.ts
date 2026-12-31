@@ -52,6 +52,7 @@ async function replacePhotos(q: Query, undoHash: string | null, attempt: number,
   // the second statement sees every photo that an attempt before this one saved.
   const [claimed] = await q(`update entries set photo_attempt = $2
     where undo_hash = $1 and photo_attempt <= $2 and revision = 0 and not excluded and checked_at is null
+      and not exists (select 1 from entry_photos where entry_id = entries.id and original_jpeg is not null)
       and not exists (select 1 from entry_edits where entry_id = entries.id) returning id`, [undoHash, attempt]);
   if (!claimed) return false;
   const params: unknown[] = [claimed.id, attempt, photos.length];

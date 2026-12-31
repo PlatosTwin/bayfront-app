@@ -2371,6 +2371,40 @@ test("a very large count stays out of the daily highs until an organizer approve
   assert.equal((await day("2016-02-09")).peakPeople, 160);
 });
 
+test("public blur keeps both originals private and available to organizers", async () => {
+  await history();
+  const q = await globalThis.__bayfrontDb;
+  const [{ id }] = await q(`insert into entries (visit_date, start_time, end_time, people, people_with_dogs, dogs)
+    values ('2016-01-10', '08:30', '08:45', 4, 0, 0) returning id::text`);
+  const oldId = randomUUID(), newId = randomUUID();
+  try {
+    await q(`insert into entry_photos (entry_id, position, jpeg, thumbnail, public_id)
+      values ($1, 1, 'original', 'original small', $2)`, [id, oldId]);
+    await q(`update entry_photos set original_jpeg = jpeg, original_thumbnail = thumbnail,
+      jpeg = 'blurred', thumbnail = 'blurred small', public_id = $2 where public_id = $1`, [oldId, newId]);
+    const download = origin + `/api/export?entry=${id}&photo=1`;
+    const { change, cookie } = await organizer("192.0.2.149");
+    for (const hidden of [false, true]) {
+      if (hidden) assert.equal((await change(id, "hide_photos")).status, 200);
+      for (const thumb of [false, true]) {
+        const suffix = thumb ? " small" : "";
+        const publicUrl = key => origin + "/api/photos/" + key + (thumb ? "?thumb" : "");
+        assert.equal((await fetch(publicUrl(oldId))).status, 404);
+        const current = await fetch(publicUrl(newId));
+        if (hidden) assert.equal(current.status, 404);
+        else assert.equal(await current.text(), "blurred" + suffix);
+        const url = download + (thumb ? "&thumb" : "");
+        assert.equal((await fetch(url)).status, 401);
+        const original = await fetch(url, { headers: { cookie } });
+        assert.match(original.headers.get("cache-control"), /private, no-store/);
+        assert.equal(await original.text(), "original" + suffix);
+      }
+    }
+  } finally {
+    await q("delete from entries where id = $1", [id]);
+  }
+});
+
 eveningTest("an organizer can make a report’s photos private for good", async () => {
   const q = await globalThis.__bayfrontDb;
   assert.equal((await save(7, [photo, photo], true, "192.0.2.143", "08:12")).status, 201);
@@ -2561,6 +2595,15 @@ eveningTest("saving a visit again with different photos updates its one report",
   // Without a change, the answer says what the report has.
   assert.deepEqual((await send(first, [])).photos, { count: 2, shared: true });
   assert.deepEqual((await send(first, [], { photosChanged: true })).photos, { count: 0, shared: false });
+
+  // A retry must not replace or delete a reviewed photo, even without an attempt lock.
+  const reviewed = key();
+  assert.equal((await send(reviewed, [photo], { sharePhotos: true })).status, 201);
+  const saved = await report(reviewed);
+  await q("update entry_photos set original_jpeg = jpeg, original_thumbnail = thumbnail where entry_id = $1", [saved.id]);
+  await send(reviewed, [other], { photosChanged: true });
+  await send(reviewed, [], { photosChanged: true });
+  assert.deepEqual(await report(reviewed), saved);
 
   // The first save never arrived, so the retry has to add the visit.
   const lost = key();

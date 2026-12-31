@@ -62,7 +62,8 @@ export async function GET(req: NextRequest) {
     // Admin's lists show many photos at once. Full-size ones can use up a phone's memory.
     const thumb = params.has("thumb");
     const [row] = await q(
-      `select ${thumb ? "coalesce(thumbnail, jpeg)" : "jpeg"} as image, thumbnail is null as full_size, ${IS_TEST_VISIT} as is_test
+      `select ${thumb ? "coalesce(original_thumbnail, thumbnail, original_jpeg, jpeg)" : "coalesce(original_jpeg, jpeg)"} as image,
+         original_thumbnail is null and thumbnail is null as full_size, ${IS_TEST_VISIT} as is_test
        from entry_photos join ${FINAL_ENTRIES} on entries.id = entry_photos.entry_id
        where entry_id = $2 and position = $3`,
       [TEST_VISIT_MARKER, id, photo],
@@ -71,7 +72,7 @@ export async function GET(req: NextRequest) {
 
     let image = row.image as Uint8Array<ArrayBuffer>;
     if (thumb && row.full_size) {
-      // Only public photos have a stored thumbnail.
+      // Some private photos have no stored thumbnail.
       const { default: sharp } = await import("sharp");
       image = new Uint8Array(await sharp(image).resize(240, 240, { withoutEnlargement: true }).jpeg().toBuffer());
     }

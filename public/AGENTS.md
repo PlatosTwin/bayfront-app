@@ -129,7 +129,8 @@ One CSV row corresponds to one JSON entry and describes one visit.
 | None | `reportId` | Public ID for the report, separate from the photo IDs |
 
 Use a photo ID in `/api/photos/{id}` for a JPEG or `/api/photos/{id}?thumb`
-for a thumbnail. A cached photo may remain available for up to an hour
+for a thumbnail. If organizers publish a blurred copy, the photo ID changes.
+Read the current ID from the JSON. A cached photo may remain available for up to an hour
 after a photo becomes private.
 
 **Location.** `within_park` checks where the device was when the volunteer

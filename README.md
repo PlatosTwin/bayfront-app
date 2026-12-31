@@ -121,7 +121,9 @@ Each row has the visit date and times, the length in minutes, the three counts, 
 
 **What we store**, a button at the bottom of every tab, tells visitors what the site keeps, who can see each kind of information, when the site deletes it and how to ask for their details to be erased.
 
-**Photos are private unless you share them.** The **Make photo public** or **Make photos public** switch shares every photo on that visit. Links to public photos keep working after the visit leaves Past Days. The site removes each photo’s original filename and hidden details, such as where the photo was taken. The site doesn’t hide people or places in the picture.
+**Photos are private unless you share them.** The **Make photo public** or **Make photos public** switch shares every photo on that visit. Links to public photos can keep working after the visit leaves Past Days. The site removes each photo’s original filename and hidden details, such as where the photo was taken. It does not automatically blur people or places.
+
+Organizers can publish a copy with faces blurred. The photo and thumbnail get a new public link. Only organizers have access to the unblurred versions stored on the server. Anyone who saved an earlier copy may still have it.
 
 Only share photos you have permission to share. Avoid recognizable faces, especially children’s. Anyone can save a copy of a public photo. Open **How do I remove a public photo?** by the photo buttons for a link to the instructions in **What we store**. Use **Feedback** to ask organizers to make all photos from a visit private. Include the visit date and time. Organizers can still see the photos. A public link may work for up to an hour after the change.
 
@@ -484,6 +486,8 @@ The app adds [review flags](lib/park.ts) to reports that organizers may want to 
 Before a visit is saved, the form asks visitors to confirm more than six dogs for each person with dogs. A confirmed count still gets the flag. The form never compares a visit with other reports, because that would reveal a hidden count.
 
 #### Photo dates
+
+For photos blurred after review, `entry_photos.original_jpeg` and `original_thumbnail` hold the original server copies for Admin and authenticated downloads. The public route reads only `jpeg` and `thumbnail`. Publishing a reviewed copy locks the report’s photos against late submission retries. Making them private still removes the public links.
 
 Open a report in Admin to see when each photo was taken and which button added the photo. The `entry_photos` table keeps the date in `taken_at` and the button in `source`. The CSV downloads leave both out, but the organizers’ download shows `older_photo` under `flags`.
 
