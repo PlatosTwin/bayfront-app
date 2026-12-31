@@ -1,6 +1,6 @@
 import { parseRef, type RecordKind } from "@/lib/record-ref";
 
-export const views = { overview: "Overview", reports: "Reports", coverage: "Coverage", quality: "Data quality",
+export const views = { overview: "Overview", reports: "Reports", photos: "Photos", coverage: "Coverage", quality: "Data quality",
   activity: "Activity", feedback: "Feedback", health: "System health" };
 export type View = keyof typeof views;
 

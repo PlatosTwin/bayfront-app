@@ -1787,6 +1787,67 @@ describe("Admin on a desktop", () => {
     return { page, section, matches, row };
   }
 
+  test("review public photos by pointer and keyboard, keep drafts and reopen saved circles", async t => {
+    const q = await globalThis.__bayfrontDb;
+    const [{ id }] = await q("select id from entries order by id limit 1");
+    const jpeg = await sharp("public/bayfront-park-small.webp").resize(720,480).jpeg().toBuffer();
+    await q(`insert into entry_photos (entry_id, position, jpeg, thumbnail, public_id)
+      values ($1,1,$2,$2,gen_random_uuid()), ($1,2,$2,$2,gen_random_uuid())`, [id, jpeg]);
+    t.after(() => q("delete from entry_photos where entry_id=$1", [id]));
+    const { page, section } = await admin(t);
+    await section("Photos");
+    const panel = page.locator(".photo-review");
+    const button = name => panel.getByRole("button", { name, exact: true });
+    const canvas = panel.locator("canvas");
+    const circles = panel.locator(".photo-plane circle");
+    await canvas.waitFor();
+    const { x, y, width, height } = await canvas.boundingBox();
+    await page.mouse.move(x + width / 2, y + height / 2);
+    await page.mouse.down();
+    await page.mouse.move(x + width * .55, y + height / 2);
+    await page.mouse.up();
+    await circles.waitFor();
+    assert.ok(Math.abs(Number(await circles.getAttribute("r")) - 36) < 2);
+    await canvas.press("Enter");
+    assert.equal(await circles.count(), 2);
+    await button("Undo").click();
+    await button("Zoom in").click();
+    await button("Fit photo").click();
+    await button("Before").click();
+    const pixels = () => canvas.evaluate(c => c.toDataURL());
+    const original = await pixels();
+    await button("After").click();
+    await page.waitForFunction(src => document.querySelector(".photo-review canvas").toDataURL() !== src, original);
+    await button("Draw").click();
+    await page.keyboard.press("ArrowRight");
+    await button("Looks good").waitFor();
+    await page.keyboard.press("ArrowLeft");
+    await circles.waitFor();
+    for (const [width, size] of [[1440,17], [320,17], [320,28], [320,34], [320,53], [195,17]]) {
+      await page.setViewportSize({width, height: width > 600 ? 900 : 720});
+      await page.addStyleTag({content: `:root { --type-unit: ${size/17}px !important }`});
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), width + "/" + size);
+      assert.ok(await panel.locator("button, select, summary").evaluateAll(controls =>
+        controls.every(c => c.getBoundingClientRect().height >= 44)), width + "/" + size);
+      if (process.env.SHOTS) await page.screenshot({path: `${process.env.SHOTS}/review-${width}-${size}.png`, fullPage: true});
+    }
+    await page.setViewportSize({width: 1280, height: 850});
+    await button("Save & next").click();
+    await button("Looks good").click();
+    await panel.getByText("All caught up").waitFor();
+    assert.equal(await page.locator(".admin-nav button", {hasText:"Photos"}).locator(".unread").count(), 0);
+    await page.reload();
+    await panel.getByRole("button", { name: /^Reviewed/ }).click();
+    await circles.waitFor();
+    await canvas.press("Shift+ArrowLeft");
+    assert.ok(await button("Save & next").isEnabled());
+    await canvas.press("Delete");
+    assert.ok(await button("Save & next").isDisabled());
+    await button("Undo").click();
+    await button("Save & next").click();
+    await panel.getByText(/Photo 2/).waitFor();
+  });
+
   test("a search stays out of the address and survives a reload", async t => {
     const { page, section, matches } = await admin(t);
     await section("Reports");

@@ -16,6 +16,7 @@ import { eraseFeedback } from "@/lib/feedback-erase";
 import { parseSort } from "@/lib/report-sort";
 import { isRecordId } from "@/lib/validate";
 import { countRows, feedbackFilter, readReports, reportFilter, reportOrder, reportsById, searchText } from "@/lib/records";
+import { pendingPhotos, reviewPhoto, reviewPhotos } from "@/lib/photo-review";
 
 const PAGE_SIZE = 20;
 
@@ -28,6 +29,7 @@ export async function GET(req: NextRequest) {
   const requested = Math.max(1, Math.floor(Number(params.get("page"))) || 1);
   const today = parkToday();
   const [[totals], recentErrors] = await Promise.all([q(`select
+    ${pendingPhotos} as "pendingPhotos",
     count(*) filter (where not (${IS_TEST_VISIT}))::int as reports,
     count(*) filter (where ${IS_TEST_VISIT})::int as tests,
     (select count(*)::int from feedback where not archived) as feedback,
@@ -38,6 +40,7 @@ export async function GET(req: NextRequest) {
   const base = { access: "granted", seconds, totals, today, recentErrors };
   const result = (value: object) => privateJson({ ...base, view, ...value });
 
+  if (view === "photos") return result({ rows: await reviewPhotos(q) });
   if (view === "overview") return result({ summary: await overview(q, today) });
   if (view === "coverage") return result({ summary: await coverage(q, today) });
   const sort = parseSort(params.get("sort"));
@@ -99,6 +102,7 @@ export async function PATCH(req: NextRequest) {
   } catch {
     return privateJson({ error: "Invalid request." }, 400);
   }
+  if (body?.action === "review_photo") return reviewPhoto(await db(), body);
   if (body?.action === "edit_report") {
     const { status, error } = await editReport(await db(), body);
     return privateJson(error ? { error } : { ok: true }, status);

@@ -130,8 +130,8 @@ One CSV row corresponds to one JSON entry and describes one visit.
 
 Use a photo ID in `/api/photos/{id}` for a JPEG or `/api/photos/{id}?thumb`
 for a thumbnail. If organizers publish a blurred copy, the photo ID changes.
-Read the current ID from the JSON. A cached photo may remain available for up to an hour
-after a photo becomes private.
+Read the current ID from the JSON. The old ID stops working after replacement
+or removal. Revalidate cached photos with the ETag for that image and size.
 
 **Location.** `within_park` checks where the device was when the volunteer
 shared its location. The volunteer may have already left the park, and GPS

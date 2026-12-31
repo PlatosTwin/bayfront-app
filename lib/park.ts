@@ -39,7 +39,7 @@ export const LIMITS = {
   photoBytes: 380_000,
   // Photos share the database with the counts. This keeps them from filling it.
   photoBytesPerDay: 25_000_000,
-  // Photos read from the database, not repeat views that Vercel serves.
+  // A validated browser copy costs no image bytes on repeat views.
   photoReadBytesPerDay: 150_000_000,
   photoEdge: 1440,
 };

@@ -123,9 +123,9 @@ Each row has the visit date and times, the length in minutes, the three counts, 
 
 **Photos are private unless you share them.** The **Make photo public** or **Make photos public** switch shares every photo on that visit. Links to public photos can keep working after the visit leaves Past Days. The site removes each photo’s original filename and hidden details, such as where the photo was taken. It does not automatically blur people or places.
 
-Organizers can publish a copy with faces blurred. The photo and thumbnail get a new public link. Only organizers have access to the unblurred versions stored on the server. Anyone who saved an earlier copy may still have it.
+Shared photos go public when Undo ends. They don’t wait for review. Organizers can later publish a copy with faces blurred. The photo and thumbnail get a new public link. Only organizers have access to the unblurred versions stored on the server. Anyone who saved an earlier copy may still have it.
 
-Only share photos you have permission to share. Avoid recognizable faces, especially children’s. Anyone can save a copy of a public photo. Open **How do I remove a public photo?** by the photo buttons for a link to the instructions in **What we store**. Use **Feedback** to ask organizers to make all photos from a visit private. Include the visit date and time. Organizers can still see the photos. A public link may work for up to an hour after the change.
+Only share photos you have permission to share. Avoid recognizable faces, especially children’s. Anyone can save a copy of a public photo. Open **How do I remove a public photo?** by the photo buttons for a link to the instructions in **What we store**. Use **Feedback** to ask organizers to make all photos from a visit private. Include the visit date and time. Organizers can still see the photos.
 
 **Organizers can see when a photo was taken.** Before the browser shrinks a photo, the browser reads the date and time from the photo file. The original file never leaves the visitor’s device. The site saves the date and time, and whether the visitor used **Take photo** or **Add photos**. The public never sees these details, even for a public photo. The site doesn’t read the location inside the file. Photos sent before December 26, 2026, or from a page opened before the change, have neither detail. [Photo dates](#photo-dates) says what a date can’t show.
 
@@ -190,6 +190,7 @@ Sign in to [Admin](https://bayfront-app.vercel.app/admin) to review counts and s
 | --- | --- |
 | Overview | Today’s reports, weekly comparisons, highest counts and the latest report. The 14-day chart can show reports, people, people with dogs or dogs. Select a day to list its reports. |
 | Reports | All reports, including tests (labeled) and private photos. [Search or filter](#work-through-reports-and-messages) them, and open a row to see its details. **Inside park** and **Outside park** show where the shared location falls. No label means no location was shared. [Edit a report](#correct-a-report) to fix a mistake. |
+| [Photos](https://bayfront-app.vercel.app/admin?view=photos) | Review shared photos, draw circles to blur faces and revisit saved circles. The badge counts public photos still awaiting review. |
 | Coverage | The last 30 days, by weekday and hour. Each cell shows how many dates had a report during that hour, even one shorter than 15 minutes. A dash means none did. The table shows 6 AM–10 PM. Choose **All 24 hours** to see the rest. |
 | Data quality | Reports that need a second look. A report can have an unusual location, time or count, an [older photo](#photo-dates), a [possible typing mistake](#review-flags-and-storage), or the same date, times and counts as another report. Each row says why the report is listed and which report it matches. Open a report to check, flag or edit it. **Mark checked** takes the report off the list for every organizer. Choose **Checked** to see those reports or put one back. Editing a checked report also puts it back on the list. Checking or flagging a report doesn’t change its counts, but a count over 150 needs [approval](#control-what-the-public-sees). |
 | Activity | How many visits the site had, how many of those visits started a count and how many saved one. Tables show the same numbers by source (such as the QR sign), device type and operating system. Another table shows how often people used the main buttons, except the count buttons. A visit to the site that saves several counts is counted once. |
@@ -247,6 +248,15 @@ Public pages show the new values right away, and downloads show them within a mi
 
 The edit history and checks appear only in Admin, never in CSV downloads.
 
+### Review public photos
+
+Open [Photos](https://bayfront-app.vercel.app/admin?view=photos) and choose **Needs review** or **Reviewed**. Use the arrows to move between photos. Private photos, excluded visits, test visits and visits still in the Undo window stay out of both lists.
+
+- Choose **Looks good** to mark a photo reviewed without changing it.
+- Drag from the center of a face to its edge. Zoom in for small faces. Drag a circle to move it or its edge to resize it. Use **Undo** to undo an edit or **Remove** to delete the selected circle. The blur covers each circle and fades outward over another 55% of its radius.
+- Compare **Before** and **After**. **Save & next** replaces the public photo and thumbnail. It keeps the original for organizers. To adjust a blur later, open **Reviewed**. Leave at least one circle on a previously blurred photo.
+- **Keyboard tips** lists the keys for drawing, moving and resizing circles. Unsaved circles stay in memory as you move between photos. Save before you leave, refresh or sign out.
+
 ### Control what the public sees
 
 Open a report to use these actions. Each one asks for your name and a reason, and is listed under **Edit history**.
@@ -262,7 +272,7 @@ Open a report to use these actions. Each one asks for your name and a reason, an
 
 **What erasing doesn’t reach:** feedback messages, alert emails already sent, copies you downloaded and database backups. Backups can hold erased details for up to six hours. If the visitor asked through Feedback, [erase their details from that message](#erase-details-from-a-message) too. **Edit history** still shows that an erasure happened, along with your name and reason, so keep personal details out of the reason.
 
-**Photo links can work a little longer.** After you exclude a report or make its photos private, someone who saved a photo’s direct link may still be able to open the photo for about an hour. Vercel, which hosts the site, keeps a temporary copy.
+**Old links.** The site checks each photo link before serving the image or allowing a browser to reuse its copy. Blurring replaces the link. Hiding photos or excluding a report stops public access. A photo already open or saved on someone’s device may still be visible.
 
 To list excluded reports or large counts waiting for approval, use the flag filter in Reports.
 
@@ -487,7 +497,7 @@ Before a visit is saved, the form asks visitors to confirm more than six dogs fo
 
 #### Photo dates
 
-For photos blurred after review, `entry_photos.original_jpeg` and `original_thumbnail` hold the original server copies for Admin and authenticated downloads. The public route reads only `jpeg` and `thumbnail`. Publishing a reviewed copy locks the report’s photos against late submission retries. Making them private still removes the public links.
+For photos blurred after review, `entry_photos.original_jpeg` and `original_thumbnail` hold the original server copies for Admin and authenticated downloads. The public route reads only `jpeg` and `thumbnail`. The review time and editable circles stay in `photo_reviewed_at` and `blur_circles`. Only organizers can read or save them. The editor accepts up to 64 circles and limits the sum of squared radii to 4 million square pixels. Reviewing a photo locks the report’s photos against late submission retries. Making them private still removes the public links.
 
 Open a report in Admin to see when each photo was taken and which button added the photo. The `entry_photos` table keeps the date in `taken_at` and the button in `source`. The CSV downloads leave both out, but the organizers’ download shows `older_photo` under `flags`.
 
@@ -510,7 +520,7 @@ The app clears old details whenever someone saves a visit or opens the site. The
 **Limits on photos.** Photos share the database with the counts, so they have daily limits for all visitors together. Each limit runs for 24 hours from its first use.
 
 - **New photos:** 25 MB. After 25 MB, the form asks people to remove their photos and save the count alone.
-- **Viewing photos:** 150 MB read from the database. Repeat views that Vercel serves from its own copy don’t count. After 150 MB, photos stop loading until the 24 hours end. Counts keep working.
+- **Viewing photos:** 150 MB read from the database. Repeat views that validate an unchanged browser copy don’t count. Vercel does not cache the images. After 150 MB, photos stop loading until the 24 hours end. Counts keep working.
 - **Each photo:** the server makes each photo 380 KB or smaller.
 
 Change these numbers in [`LIMITS`](lib/park.ts).
