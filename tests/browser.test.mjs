@@ -1787,6 +1787,36 @@ describe("Admin on a desktop", () => {
     return { page, section, matches, row };
   }
 
+  test("the photo picker keeps its caret inset and clear of a two-digit selection", async t => {
+    const q = await globalThis.__bayfrontDb;
+    const jpeg = await sharp("public/bayfront-park-small.webp").resize(240).jpeg().toBuffer();
+    const added = await q(`insert into entry_photos (entry_id, position, jpeg, thumbnail, public_id)
+      select id, n, $1, $1, gen_random_uuid() from (select id from entries order by id limit 6) reports
+      cross join generate_series(1, 10) n returning entry_id`, [jpeg]);
+    t.after(() => q("delete from entry_photos where entry_id = any($1::bigint[])", [added.map(r => r.entry_id)]));
+    const { page } = await admin(t, "?view=photos");
+    const picker = page.getByRole("combobox", { name: "Jump to photo" });
+    await picker.waitFor();
+    assert.equal(await picker.locator("option:checked").innerText(), "1 of 60");
+    if (process.env.SHOTS) await page.locator(".photo-navigation .photo-group").screenshot({ path: process.env.SHOTS + "/picker.png" });
+    await picker.press("Enter");
+    await picker.press("Escape");
+    assert.ok(await picker.evaluate(el => el === document.activeElement));
+    await picker.selectOption("59");
+    await page.locator(".photo-navigation p", { hasText: "Photo 10" }).waitFor();
+    assert.equal(await picker.locator("option:checked").innerText(), "60 of 60");
+    await page.locator(".photo-review canvas").press("Enter");
+    assert.equal(await picker.locator("option:checked").innerText(), "60 of 60 •");
+    if (process.env.SHOTS) await picker.screenshot({ path: process.env.SHOTS + "/last-photo.png" });
+    const style = await picker.evaluate(el => {
+      const css = getComputedStyle(el);
+      return { icon: css.backgroundImage, position: css.backgroundPositionX, space: parseFloat(css.paddingRight) };
+    });
+    assert.notEqual(style.icon, "none");
+    assert.match(style.position, /12px/);
+    assert.ok(style.space >= 32);
+  });
+
   test("review public photos by pointer and keyboard, keep drafts and reopen saved circles", async t => {
     const q = await globalThis.__bayfrontDb;
     const [{ id }] = await q("select id from entries order by id limit 1");
