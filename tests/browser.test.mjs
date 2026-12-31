@@ -379,7 +379,14 @@ describe("the app in a browser", { concurrency: 4 }, () => {
       assert.ok(await location.evaluate(el => parseFloat(getComputedStyle(el).borderTopWidth) > 0));
       const tip = card.locator(".photo-guide summary");
       for (const expanded of [false, true]) {
-        if (expanded) await tip.press("Enter");
+        if (expanded) {
+          await tip.press("Enter");
+          await card.locator(".photo-guide details p").waitFor();
+          // WebKit can break a line early with "pretty" even when Chromium fills it.
+          const reflowed = await card.locator("p:visible").evaluateAll(paragraphs =>
+            paragraphs.filter(p => getComputedStyle(p).textWrapStyle !== "auto").map(p => p.textContent));
+          assert.deepEqual(reflowed, [], "Let each line of help text use the available width");
+        }
         const guide = await card.locator(".photo-guide").boundingBox();
         const note = await location.boundingBox();
         assert.ok(note.y >= guide.y + guide.height - 1);
