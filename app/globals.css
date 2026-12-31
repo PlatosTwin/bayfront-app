@@ -677,7 +677,8 @@ button.picker {
 .count-help svg { color: var(--green); }
 .tally .error { margin-top: 8px; }
 
-/* Optional information */
+/* Optional information. Keep normal wrapping on help paragraphs, including open tips.
+   WebKit can move words that still fit to the next line with pretty or balance. */
 .extras {
   display: grid;
   grid-template-columns: 1fr 1fr 1.36fr;
@@ -720,7 +721,7 @@ summary::-webkit-details-marker { display: none; }
 .extras > .contact { order: 2; border-top: 1px solid var(--line); }
 .photos { order: 3; }
 .contact { display: grid; gap: 12px; padding: 12px 0; }
-.contact .hint { font-size: var(--text-14); text-wrap: pretty; }
+.contact .hint { font-size: var(--text-14); }
 .switch-row svg { color: var(--green); }
 .contact input { padding: 0 12px; font-weight: 400; }
 .switch-row, .switch-row span { display: flex; align-items: center; gap: 8px; }
@@ -1515,7 +1516,6 @@ summary::-webkit-details-marker { display: none; }
   padding-top: 10px;
   border-top: 1px solid var(--line);
   font-size: var(--text-14);
-  text-wrap: pretty;
   overflow-wrap: anywhere;
 }
 .photo-guide details { color: var(--muted); }
