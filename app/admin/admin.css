@@ -530,7 +530,7 @@
   .organizer { width: calc(100% - 24px); --pad: 14px; }
   .admin-bar a, .admin-bar button, .admin-nav button { font-size: var(--text-13); gap: 4px; }
   .admin-nav { column-gap: 13px; }
-  .admin-nav button { min-height: 42px; }
+  .admin-nav button { min-height: 44px; }
   .admin-metrics dd { font-size: var(--text-26); }
   .admin-metrics dt, .record-counts span, .record header span { font-size: var(--text-13); }
   .record-counts { gap: 8px 12px; }

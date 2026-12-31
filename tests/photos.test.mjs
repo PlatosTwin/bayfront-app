@@ -2479,14 +2479,18 @@ eveningTest("photo storage has a daily limit that never blocks a count", async (
   assert.equal((await save(12, [photo], false, "192.0.2.147", "08:18")).status, 201);
 });
 
-eveningTest("Vercel can serve repeat photo views, and other addresses never reach the database", async () => {
+eveningTest("repeat photo views check the current link without downloading unchanged bytes", async () => {
   assert.equal((await save(7, [photo], true, "192.0.2.148", "08:14")).status, 201);
   const [id] = (await history()).days[0].entries.find(e => e.start === "08:14").photos;
   for (const size of ["", "?thumb"]) {
     const response = await fetch(origin + "/api/photos/" + id + size);
     assert.equal(response.status, 200);
-    assert.equal(response.headers.get("cache-control"), "public, max-age=300");
-    assert.equal(response.headers.get("vercel-cdn-cache-control"), "max-age=3600");
+    assert.equal(response.headers.get("cache-control"), "private, no-cache, must-revalidate");
+    assert.equal(response.headers.get("vercel-cdn-cache-control"), "no-store");
+    const tag = response.headers.get("etag");
+    assert.ok(tag);
+    const repeat = await fetch(response.url, { headers: { "if-none-match": tag } });
+    assert.equal(repeat.status, 304);
   }
   for (const extra of ["?1", "?thumb&1", "?thumb=1"]) {
     const response = await fetch(origin + "/api/photos/" + id + extra);
@@ -3090,4 +3094,93 @@ eveningTest("photo dates are kept only under the notice, only for organizers, an
   const csv = await (await fetch(origin + "/api/export", { headers: { cookie } })).text();
   assert.equal(csv.match(/older_photo/g).length, 1);
   await checkCleanPhoto(await fetch(`${origin}/api/export?entry=${report("07:00").id}&photo=2`, { headers: { cookie } }));
+});
+
+test("organizer photo review protects originals, including on re-edits, stale saves and hiding", async t => {
+  const q = await globalThis.__bayfrontDb;
+  const { get, change, cookie } = await organizer("192.0.2.171");
+  const before = (await get("view=overview")).totals.pendingPhotos;
+  const [{ id }] = await q(`insert into entries (visit_date, start_time, end_time, people, people_with_dogs, dogs)
+    values ('2016-02-12', '08:30', '08:45', 3, 1, 1) returning id::text`);
+  t.after(() => q("delete from entries where id = $1", [id]));
+  const one = randomUUID(), two = randomUUID();
+  const jpeg = await sharp(randomBytes(240 * 240 * 3), { raw: { width: 240, height: 240, channels: 3 } }).jpeg().toBuffer();
+  const thumb = await sharp(jpeg).resize(120).jpeg().toBuffer();
+  await q(`insert into entry_photos (entry_id, position, jpeg, thumbnail, public_id)
+    values ($1,1,$2,$3,$4),($1,2,$2,$3,$5),($1,3,$2,null,null)`, [id, jpeg, thumb, one, two]);
+  const queue = async () => (await get("view=photos")).rows.filter(row => row.entry === id);
+  const original = (key, auth = true) => fetch(origin + "/api/admin/photos?id=" + key, { headers: auth ? { cookie } : {} });
+  const update = (publicId, circles, token = cookie, site = origin) =>
+    change(id, "", { action: "review_photo", publicId, circles }, token, site);
+  assert.equal((await get("view=overview")).totals.pendingPhotos, before + 2);
+  assert.deepEqual((await queue()).map(p => p.position), [1, 2]);
+  assert.equal((await original(one, false)).status, 401);
+  assert.equal((await update(one, [], "")).status, 401);
+  assert.equal((await update(one, [], cookie, "https://other.invalid")).status, 403);
+  for (const circles of [null, [1], [[-1,2,3]], [[12,241,20]], [[1,1,0]], [[1,1,241]], Array(65).fill([2,2,2])])
+    assert.equal((await update(one, circles)).status, 400);
+  for (const condition of ["excluded=true", "undo_until=now()+interval '1 day'", "notes='##314##'"]) {
+    await q("update entries set " + condition + " where id=$1", [id]);
+    assert.deepEqual(await queue(), []);
+    assert.equal((await original(one)).status, 404);
+    assert.equal((await update(one, [])).status, 409);
+    await q("update entries set excluded=false,undo_until=null,notes=null where id=$1", [id]);
+  }
+  assert.equal((await update(two, [])).status, 200);
+  assert.equal((await queue())[1].publicId, two);
+  assert.equal((await queue())[1].reviewed, true);
+  const publicUrl = (key, size = "") => origin + "/api/photos/" + key + size;
+  let key = one;
+  for (const marks of [[[0, 120, 18]], [[120, 120, 35]]]) {
+    const old = key;
+    const res = await update(key, marks);
+    assert.equal(res.status, 200);
+    const { photo: saved } = await res.json();
+    assert.deepEqual(saved, (await queue())[0]);
+    assert.deepEqual(saved.circles, marks);
+    assert.ok(saved.reviewed && saved.blurred);
+    key = saved.publicId;
+    assert.notEqual(key, old);
+    assert.equal((await update(old, marks)).status, 409);
+    assert.equal((await update(key, [])).status, 409);
+    const source = await original(key);
+    assert.match(source.headers.get("cache-control"), /private, no-store/);
+    assert.deepEqual(Buffer.from(await source.arrayBuffer()), jpeg);
+    for (const size of ["", "?thumb"]) {
+      assert.equal((await fetch(publicUrl(old, size), { headers: { "if-none-match": '"' + old + '"' } })).status, 404);
+      const current = await fetch(publicUrl(key, size));
+      const bytes = Buffer.from(await current.arrayBuffer());
+      assert.equal((await sharp(bytes).metadata()).width, 240);
+      assert.notDeepEqual(bytes, jpeg);
+      const stored = await fetch(origin + "/api/export?entry=" + id + "&photo=1" + (size ? "&thumb" : ""), { headers: { cookie } });
+      assert.deepEqual(Buffer.from(await stored.arrayBuffer()), size ? thumb : jpeg);
+    }
+  }
+  assert.equal((await get("view=overview")).totals.pendingPhotos, before);
+  assert.equal((await change(id, "hide_photos")).status, 200);
+  assert.deepEqual(await queue(), []);
+  assert.equal((await update(key, [[1,2,3]])).status, 409);
+  assert.equal((await original(key)).status, 404);
+});
+
+test("a circle fully covers its core, fades outward by 55% and respects neighboring cores", async () => {
+  const { blurPhoto } = await import("../lib/photo-blur.ts");
+  const source = new Uint8ClampedArray(80 * 80 * 4);
+  const index = (x, y) => (80 * y + x) * 4;
+  for (let y = 0; y < 80; y++) for (let x = 0; x < 80; x++) {
+    const i = index(x, y);
+    source[i] = (x + y) % 2 ? 255 : 0;
+    source[i + 3] = 255;
+  }
+  const first = [40.5, 40.5, 10];
+  const result = blurPhoto(source, 80, 80, [first]);
+  assert.ok(result[index(50,40)] > 100 && result[index(50,40)] < 155);
+  // These checkerboard pixels all start black. The fade weakens toward the outside.
+  assert.ok(result[index(50,40)] > result[index(52,40)]);
+  assert.ok(result[index(52,40)] > result[index(54,40)] && result[index(54,40)] > 0);
+  assert.equal(result[index(56,40)], source[index(56,40)]);
+  const both = blurPhoto(source, 80, 80, [first, [58.5, 40.5, 6], [0, 0, 6]]);
+  assert.equal(both[index(50,40)], result[index(50,40)]);
+  assert.ok(both[0] > 0);
+  assert.equal(source[0], 0);
 });

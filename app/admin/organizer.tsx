@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import type { ReviewPhoto } from "@/lib/photo-review-types";
+import { PhotoReview } from "./photo-review";
 import Link from "next/link";
 import { Icon } from "../icons";
 import type { Coverage, Overview, Quality } from "@/lib/insights";
@@ -17,13 +19,14 @@ import { ReportRows, RecordsPanel, type Message, type Report } from "./records";
 import { adminRequest, currentStep, linkedTarget, views, writeStep, type Load, type Open, type Target, type View } from "./target";
 
 type Records = {
-  access: "granted"; seconds: number; today: string; recentErrors: boolean;
-  totals: Record<"reports" | "feedback" | "archived" | "tests" | "unread" | "unresolved", number>;
+  access: "granted"; expiresAt: number; today: string; recentErrors: boolean;
+  totals: Record<"reports" | "feedback" | "archived" | "tests" | "unread" | "unresolved" | "pendingPhotos", number>;
 } & (
   | { view: "overview"; summary: Overview }
   | { view: "coverage"; summary: Coverage }
   | { view: "quality"; summary: Quality; rows: Report[] }
   | { view: "activity"; rows: Traffic[]; actions: ActionRow[] }
+  | { view: "photos"; rows: ReviewPhoto[] }
   | Health
   | ({ id: string | null; page: number; pages: number; matches: number } &
     ({ view: "reports"; rows: Report[] } | { view: "feedback"; rows: Message[] }))
@@ -74,7 +77,8 @@ function SignIn({ onLogin }: { onLogin: () => void }) {
   );
 }
 
-function Dashboard({ data, load, request, loading, step, open, refresh }: {
+function Dashboard({ data, load, request, loading, step, open, refresh, savePhoto }: {
+  savePhoto: (photo: ReviewPhoto) => void;
   data: Records; load: Load; request: Target; loading: string; step: number; open: Open; refresh: () => void;
 }) {
   const openReport = (id: string) => open("Report", id);
@@ -88,6 +92,7 @@ function Dashboard({ data, load, request, loading, step, open, refresh }: {
       {(Object.keys(views) as View[]).map(tab => (
         <button key={tab} type="button" aria-pressed={tab === request.view} onClick={() => load({ view: tab })}>
           {views[tab]}
+          {tab === "photos" && totals.pendingPhotos > 0 && <span className="unread">{totals.pendingPhotos}<span className="sr-only"> to review</span></span>}
           {tab === "feedback" && totals.unread > 0 && <span className="unread">{totals.unread}<span className="sr-only"> unread</span></span>}
           {tab === "health" && <span className="status-dot" data-warning={data.recentErrors} role="img"
             aria-label={data.recentErrors ? "Recent server errors" : "No recent server errors"}
@@ -102,6 +107,7 @@ function Dashboard({ data, load, request, loading, step, open, refresh }: {
       : data.view === "overview" ? <OverviewPanel summary={data.summary} open={openReport} unread={totals.unread}
         openDay={(day, sort) => load({ view: "reports", reportType: "public", from: day, to: day, sort: sortValue(sort) })}
         pending={totals.unresolved} inbox={() => load({ view: "feedback" })} />
+      : data.view === "photos" ? <PhotoReview key={step} rows={data.rows} onSave={savePhoto} refresh={() => load({ view: "photos" }, { history: "none" })} />
       : data.view === "coverage" ? <CoveragePanel summary={data.summary} today={today} />
       : data.view === "quality" ? <QualityPanel summary={data.summary} queue={request.queue ?? "open"}
         page={page => load({ ...request, opened: undefined, page })}
@@ -214,7 +220,7 @@ export default function Organizer() {
       .then(result => {
         if (next.signal.aborted) return;
         setLoading("");
-        setData(result);
+        setData(result.access === "granted" ? { ...result, expiresAt: Date.now() + result.seconds * 1000 } : result);
       })
       .catch(() => { if (!next.signal.aborted) setProblem("Couldn’t load the dashboard. Check your connection and try again. If the dashboard still doesn’t load, check the database and the Vercel logs."); });
     return () => next.abort();
@@ -226,7 +232,7 @@ export default function Organizer() {
       active.current?.abort();
       setData({ access: "login" });
     }
-    const timer = window.setTimeout(lock, data.seconds * 1000);
+    const timer = window.setTimeout(lock, data.expiresAt - Date.now());
     function restore(event: PageTransitionEvent) {
       if (event.persisted) window.location.reload();
     }
@@ -241,6 +247,14 @@ export default function Organizer() {
       window.removeEventListener("storage", signedOut);
     };
   }, [data]);
+
+  function savePhoto(photo: ReviewPhoto) {
+    setData(current => {
+      if (current?.access !== "granted" || current.view !== "photos") return current;
+      const rows = current.rows.map(p => p.entry === photo.entry && p.position === photo.position ? photo : p);
+      return { ...current, rows, totals: { ...current.totals, pendingPhotos: rows.filter(p => !p.reviewed).length } };
+    });
+  }
 
   async function signOut() {
     if (!confirmLeaving()) return;
@@ -277,7 +291,7 @@ export default function Organizer() {
       </p>
         : data.access === "unavailable" ? <p className="card">Organizer sign-in hasn’t been set up yet.</p>
         : data.access === "granted" ? <Dashboard data={data} load={load} request={request} loading={loading}
-          step={step} open={open} refresh={refresh} />
+          step={step} open={open} refresh={refresh} savePhoto={savePhoto} />
         : <SignIn onLogin={() => { setData(null); load(request, { history: "none" }); restore.current = { signedIn: true }; }} />}
     </main>
   );

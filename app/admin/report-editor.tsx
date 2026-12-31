@@ -58,7 +58,8 @@ function TimeField({ name, saved }: { name: "start_time" | "end_time"; saved: st
   );
 }
 
-export const hasUnsavedEdits = () => [...document.querySelectorAll(".report-editor")].some(edited);
+export const hasUnsavedEdits = () => !!document.querySelector('[data-photo-unsaved="true"]') ||
+  [...document.querySelectorAll(".report-editor")].some(edited);
 export const confirmLeaving = () => !hasUnsavedEdits() || window.confirm("Leave without saving your changes?");
 
 export function ReportEditor({ report, feedback, onClose, onSaved, onConflict }: {

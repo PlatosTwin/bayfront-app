@@ -8,7 +8,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   const { id } = await params;
   const { searchParams } = new URL(req.url);
   const thumb = searchParams.get("thumb") === "";
-  // The shared cache keeps a copy per address, so accept only the two the app uses.
+  // Accept only the two addresses the app uses.
   if (!isUuid(id) || searchParams.size !== (thumb ? 1 : 0))
     return new Response(null, { status: 404 });
 
@@ -23,6 +23,15 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   );
   const [found] = await read("octet_length(image) as bytes");
   if (!found?.bytes) return new Response(null, { status: 404 });
+  // Every replacement gets a fresh ID. Only reuse browser bytes after
+  // checking the ID still points to a public image, even on a repeat view.
+  const headers = {
+    "cache-control": "private, no-cache, must-revalidate",
+    "vercel-cdn-cache-control": "no-store",
+    etag: `"${id}${thumb ? "-thumb" : ""}"`,
+    "x-content-type-options": "nosniff",
+  };
+  if (req.headers.get("if-none-match") === headers.etag) return new Response(null, { status: 304, headers });
   // Heavy photo traffic could otherwise suspend the database, and the counts with it.
   if (!await reserve(q, "photo-reads", { max: LIMITS.photoReadBytesPerDay, seconds: 86_400 }, Number(found.bytes)))
     return new Response(null, { status: 503, headers: { "cache-control": "no-store" } });
@@ -30,13 +39,6 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   if (!row?.image) return new Response(null, { status: 404 });
 
   return new Response(row.image as Uint8Array<ArrayBuffer>, {
-    headers: {
-      "content-type": "image/jpeg",
-      "cache-control": "public, max-age=300",
-      // Vercel serves repeat views, so they don't each read the photo from the database.
-      // After a photo is made private, its direct link can work for up to this long.
-      "vercel-cdn-cache-control": "max-age=3600",
-      "x-content-type-options": "nosniff",
-    },
+    headers: { ...headers, "content-type": "image/jpeg" },
   });
 }

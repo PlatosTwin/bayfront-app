@@ -221,6 +221,8 @@ const SCHEMA = [
   // Even older public handlers can only read jpeg and thumbnail.
   `alter table entry_photos add column if not exists original_jpeg bytea,
       add column if not exists original_thumbnail bytea`,
+  `alter table entry_photos add column if not exists photo_reviewed_at timestamptz,
+      add column if not exists blur_circles jsonb not null default '[]'`,
 ];
 
 async function connect(): Promise<Query> {

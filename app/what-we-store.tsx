@@ -37,6 +37,7 @@ export function WhatWeStore() {
           <li>Everyone can see the date, times and counts of your visit. Counts for today stay hidden from the public until midnight.</li>
           <li>Only organizers, the people who run this count, can see your name, email address, phone number and notes.</li>
           <li>Only organizers can see your photos, unless you make your photos public.</li>
+          <li>Shared photos go public when Undo ends. Organizers can blur faces later and keep the original photo private.</li>
           <li>For each photo, we save the date and time when the photo was taken, if the photo file includes them. We also save whether you used <b>Take photo</b> or <b>Add photos</b>.</li>
           <li>Only organizers can see a photo’s date and which button you used, even if you make the photo public. Photo dates help organizers notice old photos.</li>
           <li>We don’t read or save the location stored inside a photo file.</li>
@@ -93,7 +94,7 @@ export function WhatWeStore() {
         <h3 id="erase-details" tabIndex={-1}>Ask us to erase your details</h3>
         <ul>
           <li>Tap <b>Feedback</b> at the bottom of the page and say what you want erased. For a report, include the date and time of your visit.</li>
-          <li className="photo-removal">To take photos off the public site, ask us to make all photos from that visit private. Organizers will still see them. Public links may work for up to an hour.</li>
+          <li className="photo-removal">To take photos off the public site, ask us to make all photos from that visit private. Organizers will still see them. Anyone who already saved a copy may still have it.</li>
           <li>An organizer can erase your name, contact details, location, browser ID, browser description and scrambled IP code from a report, and disconnect the report from your activity record. The activity record then loses its exact times, city, browser and device model. The report keeps its counts, notes, photos and photo dates.</li>
           <li>An organizer can erase your feedback message and email address from this site. Erasing them also removes the scrambled IP code and disconnects your message from your activity record. The copy of your message that we already emailed to an organizer stays.</li>
         </ul>
