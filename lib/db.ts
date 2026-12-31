@@ -69,7 +69,7 @@ export const REVIEW_FLAGS = `(case when not ${WITHIN_PARK} then array['outside_p
   || case when ${POSSIBLE_TYPO} then array['possible_typo'] else '{}'::text[] end
   || case when ${OLDER_PHOTO} then array['older_photo'] else '{}'::text[] end)`;
 
-// The photo_attempt of a report whose photos an organizer made private. No later save can change them.
+// Lock photos after an organizer removes or blurs them. No late retry may replace them.
 export const PHOTOS_FIXED = 2_000_000_000;
 
 const SCHEMA = [
@@ -217,6 +217,10 @@ const SCHEMA = [
   // Only for photos sent under the notice about them.
   `alter table entry_photos add column if not exists source text,
       add column if not exists taken_at timestamp`,
+  // Keep the first stored pair private when an organizer replaces the public copies.
+  // Even older public handlers can only read jpeg and thumbnail.
+  `alter table entry_photos add column if not exists original_jpeg bytea,
+      add column if not exists original_thumbnail bytea`,
 ];
 
 async function connect(): Promise<Query> {
