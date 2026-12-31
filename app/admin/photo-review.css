@@ -102,3 +102,12 @@
   .photo-review .photo-hints { padding-top: 12px; }
   .photo-review details { margin-left: 0; }
 }
+/* When the label and arrows no longer fit, keep both arrows on the same row. */
+@container organizer (width < calc(8em + 124px)) {
+  .photo-review .photo-navigation .admin-select {
+    order: -1;
+    width: 100%;
+    padding-inline: 6px 32px;
+  }
+  .photo-review .photo-navigation button { flex: 1; }
+}

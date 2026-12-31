@@ -1815,6 +1815,22 @@ describe("Admin on a desktop", () => {
     assert.notEqual(style.icon, "none");
     assert.match(style.position, /12px/);
     assert.ok(style.space >= 32);
+    const arrows = page.locator(".photo-navigation button");
+    for (const [width, size] of [[320, 17], [320, 28], [320, 34], [320, 53], [195, 17]]) {
+      await page.setViewportSize({ width, height: 720 });
+      await page.addStyleTag({ content: `:root { --type-unit: ${size / 17}px !important }` });
+      assert.equal((await arrows.first().boundingBox()).y, (await arrows.last().boundingBox()).y);
+      assert.ok(await picker.evaluate(el => {
+        const ctx = document.createElement("canvas").getContext("2d");
+        const css = getComputedStyle(el);
+        ctx.font = css.font;
+        return ctx.measureText(el.selectedOptions[0].text).width <=
+          el.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight);
+      }), width + "/" + size);
+      if (process.env.SHOTS) await page.locator(".photo-navigation .photo-group").screenshot({
+        path: process.env.SHOTS + "/nav-" + width + "-" + size + ".png",
+      });
+    }
   });
 
   test("review public photos by pointer and keyboard, keep drafts and reopen saved circles", async t => {
