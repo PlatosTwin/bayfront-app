@@ -711,12 +711,14 @@ button.picker {
 .extra-button[aria-expanded=true] + .extra-button::before { opacity: 0; }
 .extra-button:focus-visible, .photo-actions button:focus-visible { outline-offset: -2px; }
 summary::-webkit-details-marker { display: none; }
-.contact, .photos {
+.contact, .photo-guide, .photos {
   grid-column: 1 / -1;
   margin-inline: calc(var(--pad) - 4px);
   scroll-margin-block: 56px 16px;
 }
-.photos { order: 1; }
+.photo-guide { order: 1; }
+.extras > .contact { order: 2; }
+.photos { order: 3; }
 .contact { display: grid; gap: 12px; padding: 12px 0; }
 .contact .hint { font-size: var(--text-14); }
 .switch-row svg { color: var(--green); }
@@ -1509,6 +1511,33 @@ summary::-webkit-details-marker { display: none; }
 }
 
 /* Optional photos */
+.photo-guide {
+  padding-top: 11px;
+  border-top: 1px solid var(--line);
+  font-size: var(--text-14);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+#photo-guidance { text-wrap: balance; }
+.photo-guide details { color: var(--muted); }
+.photo-guide summary, .photo-guide a {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  width: fit-content;
+  padding-block: 6px;
+  min-height: 44px;
+  color: var(--green);
+  font-weight: 600;
+  list-style: none;
+  text-underline-offset: 3px;
+}
+.photo-guide :is(summary, a):focus-visible { outline-offset: 0; }
+.photo-guide details[open] summary svg { transform: rotate(180deg); }
+.photo-guide a svg { transform: rotate(-90deg); }
+.photo-guide:has(+ .photos .attachments) { border-bottom: 1px solid var(--line); }
+#erase-details { scroll-margin-top: 7px; }
+.photo-removal { background: var(--tint); padding: 8px; border-radius: 8px; color: var(--deep); }
 .photo-actions { display: flex; }
 .photo-actions button { flex: 1; }
 .photo-actions button:disabled { opacity: .5; }

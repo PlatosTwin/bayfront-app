@@ -2,6 +2,18 @@ import { useRef } from "react";
 // When this changes what people are told, raise STORAGE_NOTICE in lib/notice.ts.
 import { Icon } from "./icons";
 
+export function PhotoRemovalLink() {
+  return <a href="#erase-details" aria-haspopup="dialog" onClick={event => {
+    event.preventDefault();
+    const heading = document.getElementById("erase-details");
+    // Give the dialog a return target even in browsers that don't focus a tapped link.
+    event.currentTarget.focus({ preventScroll: true });
+    heading?.closest("dialog")?.showModal();
+    heading?.focus({ preventScroll: true });
+    heading?.scrollIntoView({ block: "start" });
+  }}>See instructions in What we store <Icon name="arrow" size={15} /></a>;
+}
+
 export function WhatWeStore() {
   const dialog = useRef<HTMLDialogElement>(null);
   const details = useRef<HTMLDivElement>(null);
@@ -78,9 +90,10 @@ export function WhatWeStore() {
           <li><b>Forget</b> doesn’t change reports you already sent. Your next report gets a new browser ID.</li>
           <li>Your browser also keeps an unfinished report with its notes, your place on the page and an ID for your activity record. Closing the tab usually clears all three.</li>
         </ul>
-        <h3>Ask us to erase your details</h3>
+        <h3 id="erase-details" tabIndex={-1}>Ask us to erase your details</h3>
         <ul>
           <li>Tap <b>Feedback</b> at the bottom of the page and say what you want erased. For a report, include the date and time of your visit.</li>
+          <li className="photo-removal">To take photos off the public site, ask us to make all photos from that visit private. Organizers will still see them. Public links may work for up to an hour.</li>
           <li>An organizer can erase your name, contact details, location, browser ID, browser description and scrambled IP code from a report, and disconnect the report from your activity record. The activity record then loses its exact times, city, browser and device model. The report keeps its counts, notes, photos and photo dates.</li>
           <li>An organizer can erase your feedback message and email address from this site. Erasing them also removes the scrambled IP code and disconnects your message from your activity record. The copy of your message that we already emailed to an organizer stays.</li>
         </ul>
