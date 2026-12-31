@@ -81,8 +81,8 @@ function fakeLocation(answer) {
   } });
 }
 
-async function open(t, { size = phone, textSize = 17, location, shared = false, draft, iPhone = false, view = "", motion = false } = {}) {
-  const context = await browser.newContext({ viewport: size, hasTouch: true, isMobile: true, reducedMotion: motion ? "no-preference" : "reduce" });
+async function open(t, { size = phone, textSize = 17, location, shared = false, draft, iPhone = false, view = "", motion = false, mobile = true } = {}) {
+  const context = await browser.newContext({ viewport: size, hasTouch: mobile, isMobile: mobile, reducedMotion: motion ? "no-preference" : "reduce" });
   t.after(() => context.close());
   const page = await context.newPage();
   page.setDefaultTimeout(10_000);
@@ -438,6 +438,50 @@ describe("the app in a browser", { concurrency: 4 }, () => {
     assert.equal(saves.length, 1);
     assert.equal(keys.length, 3);
     assert.deepEqual(new Set(keys), new Set([saves[0].saveKey]));
+  });
+
+  test("photo guidance stays visible and links to removal instructions without losing the draft", async t => {
+    for (const [width, textSize] of [[320, 17], [320, 28], [320, 34], [320, 53], [195, 17], [1280, 17]]) {
+      const { page } = await open(t, { size: { width, height: 640 }, textSize, iPhone: width === 320, mobile: width < 600 });
+      const rules = page.getByText("Only share photos you have permission to share.", { exact: false });
+      assert.ok(await rules.isVisible());
+      assert.match(await rules.innerText(), /Avoid recognizable faces, especially children’s/);
+      const tip = page.getByText("How do I remove a public photo?");
+      const link = page.getByRole("link", { name: /instructions in What we store/ });
+      assert.ok(!(await link.isVisible()));
+      const contact = page.getByRole("button", { name: "Contact & location" });
+      await contact.click();
+      assert.ok((await tip.boundingBox()).y < (await page.locator("#contact-info").boundingBox()).y);
+      await contact.click();
+      await page.locator('input[type=file][multiple]').setInputFiles("public/icon-192.png");
+      const share = page.getByRole("switch", { name: "Make photo public" });
+      assert.equal(await share.getAttribute("aria-checked"), "false");
+      await share.click();
+      assert.match(await page.locator("#share-hint").innerText(), /save a copy/);
+      await tip.press("Enter");
+      assert.ok((await tip.boundingBox()).height >= 44 && (await link.boundingBox()).height >= 44);
+      if (process.env.SHOTS) await page.locator(".extras").screenshot({ path: `${process.env.SHOTS}/photo-guide-${width}-${textSize}.png` });
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      if (width === 320) await link.tap();
+      else await link.press("Enter");
+      const dialog = page.getByRole("dialog", { name: "What we store" });
+      await dialog.waitFor();
+      assert.equal((await focused(page)).name, "erase-details");
+      assert.ok(await dialog.locator("h3:focus").evaluate(h => {
+        const box = h.parentElement.getBoundingClientRect(), top = h.getBoundingClientRect().top;
+        return top >= box.top - 1 && top < box.bottom;
+      }));
+      assert.match(await dialog.innerText(), /make all photos from that visit private/);
+      await page.keyboard.press("Escape");
+      assert.ok(await link.evaluate(el => el === document.activeElement));
+      if (width < 600) await tip.tap();
+      else await tip.click();
+      assert.ok(await rules.isVisible() && !(await link.isVisible()));
+      assert.equal(await share.getAttribute("aria-checked"), "true");
+      await page.getByRole("button", { name: "Remove photo 1" }).click();
+      assert.ok(await rules.isVisible() && !(await share.isVisible()));
+      await page.waitForFunction(() => document.activeElement === document.querySelector(".photo-actions button:last-child"));
+    }
   });
 
   test("photos added again after an interrupted save go to the same report", async t => {

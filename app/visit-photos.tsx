@@ -5,6 +5,7 @@ import { photoTakenAt, type PhotoOrigin } from "@/lib/photo-date";
 import { trackAction } from "@/lib/browser-visit";
 import { reportClientIssue } from "@/lib/client-errors";
 import { Icon } from "./icons";
+import { PhotoRemovalLink } from "./what-we-store";
 
 export type VisitPhotos = { files: ({ jpeg: Blob } & PhotoOrigin)[]; shared: boolean; busy: boolean };
 
@@ -108,13 +109,21 @@ export function PhotoPicker({ value, testVisit, onChange }: {
       <fieldset className="photo-actions" aria-label="Optional visit photos" disabled={busy || full}>
         <input ref={camera} type="file" accept="image/*" capture="environment" hidden onChange={add} />
         <input ref={library} type="file" accept="image/*" multiple hidden onChange={add} />
-        <button type="button" className="take-photo" onClick={() => { trackAction("camera_open"); camera.current?.click(); }}>
+        <button type="button" className="take-photo" aria-describedby="photo-guidance" onClick={() => { trackAction("camera_open"); camera.current?.click(); }}>
           <Icon name="camera" size={19} /> Take photo
         </button>
-        <button ref={addButton} type="button" onClick={() => { trackAction("library_open"); library.current?.click(); }}>
+        <button ref={addButton} type="button" aria-describedby="photo-guidance" onClick={() => { trackAction("library_open"); library.current?.click(); }}>
           <Icon name="image" size={19} /> Add photos
         </button>
       </fieldset>
+      <div className="photo-guide">
+        <p id="photo-guidance">Only share photos you have permission to share. Avoid recognizable faces, especially children’s.</p>
+        <details>
+          <summary>How do I remove a public photo? <Icon name="down" size={15} /></summary>
+          <p>Use <b>Feedback</b> to ask organizers to make the visit’s photos private. Include the visit date and time. Organizers will still see the photos.</p>
+          <PhotoRemovalLink />
+        </details>
+      </div>
       <fieldset ref={previews} className="photos" disabled={busy}>
         <div role="status" className="photo-status">
           {busy ? "Preparing photos…" : files.length > 0 ? `${files.length} of ${LIMITS.photos} photos` : null}
@@ -134,7 +143,7 @@ export function PhotoPicker({ value, testVisit, onChange }: {
             </div>
             <p className="hint" id="share-hint" role="status">
               {testVisit ? "Test photos are always private." : shared
-                ? `Everyone will see ${one ? "this photo" : "these photos"} in Past Days.`
+                ? `Anyone can see ${one ? "this photo" : "these photos"} in Past Days and save a copy.`
                 : `Only organizers can see ${one ? "this photo" : "these photos"}.`}
             </p>
           </div>

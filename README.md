@@ -123,6 +123,8 @@ Each row has the visit date and times, the length in minutes, the three counts, 
 
 **Photos are private unless you share them.** The **Make photo public** or **Make photos public** switch shares every photo on that visit. Links to public photos keep working after the visit leaves Past Days. The site removes each photo’s original filename and hidden details, such as where the photo was taken. The site doesn’t hide people or places in the picture.
 
+Only share photos you have permission to share. Avoid recognizable faces, especially children’s. Anyone can save a copy of a public photo. Open **How do I remove a public photo?** by the photo buttons for a link to the instructions in **What we store**. Use **Feedback** to ask organizers to make all photos from a visit private. Include the visit date and time. Organizers can still see the photos. A public link may work for up to an hour after the change.
+
 **Organizers can see when a photo was taken.** Before the browser shrinks a photo, the browser reads the date and time from the photo file. The original file never leaves the visitor’s device. The site saves the date and time, and whether the visitor used **Take photo** or **Add photos**. The public never sees these details, even for a public photo. The site doesn’t read the location inside the file. Photos sent before December 26, 2026, or from a page opened before the change, have neither detail. [Photo dates](#photo-dates) says what a date can’t show.
 
 **On this site, only organizers can see your notes, contact details, exact location and feedback.** The site also emails each feedback message to an organizer. [Email alerts](#email-alerts) says what those emails contain.
