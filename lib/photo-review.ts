@@ -14,7 +14,9 @@ const fields = `p.entry_id::text as entry, p.position, visit_date::text as day, 
   p.photo_reviewed_at is not null as reviewed, p.blur_circles as circles, p.original_jpeg is not null as blurred`;
 
 export function reviewPhotos(q: Query) {
-  return q(`select ${fields} ${shared} order by entries.created_at desc, entries.id desc, p.position`, [TEST_VISIT_MARKER]);
+  return q(`select ${fields}, r.label from entry_photos p join entries on entries.id = p.entry_id
+    join report_labels r on r.id = p.entry_id where p.public_id is not null and ${eligible}
+    order by entries.created_at desc, entries.id desc, p.position`, [TEST_VISIT_MARKER]);
 }
 
 // Bind the editor to exactly the public version the organizer opened. Never read
@@ -78,6 +80,6 @@ export async function reviewPhoto(q: Query, { publicId, circles }: Record<string
       jpeg = $4, thumbnail = $5, public_id = gen_random_uuid()` : ""}
     from locked where p.entry_id = locked.id and p.public_id = $2
       ${copies ? "" : "and p.original_jpeg is null"}
-    returning ${fields}`, [TEST_VISIT_MARKER, publicId, JSON.stringify(circles), ...(copies ? [copies.full, copies.thumb] : [])]);
+    returning ${fields}, (select label from report_labels where id = p.entry_id) as label`, [TEST_VISIT_MARKER, publicId, JSON.stringify(circles), ...(copies ? [copies.full, copies.thumb] : [])]);
   return photo ? privateJson({ photo }) : stale();
 }

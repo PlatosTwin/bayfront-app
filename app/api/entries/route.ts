@@ -261,31 +261,27 @@ export async function POST(req: Request) {
       (visit_date, start_time, end_time, people, people_with_dogs, dogs,
        name, email, phone, lat, lng, accuracy_m, distance_m, ip_hash, user_agent, flags, notes, site_visit_id,
        undo_hash, undo_until, browser_id, photo_attempt)
-     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,
-       case when $19::text is not null then clock_timestamp() + $20 * interval '1 millisecond' end, $21, $22)
+     select $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,
+       case when $19::text is not null then clock_timestamp() + $20 * interval '1 millisecond' end, $21, $22 from candidate
      on conflict (undo_hash) do nothing returning id`;
   const fields = [date, start, end, people, withDogs, dogs, name, email, phone,
     lat, lng, accuracy, distance, ipHash, ua, flags, notes, visit?.id ?? null, undoHash, UNDO_MS, browserId, attempt || 0];
-  let saved;
-  if (!photos.length) {
-    [saved] = await q(insert, fields);
-  } else {
-    // One statement commits the count and all attachments together on both databases.
-    const params: unknown[] = [...fields];
-    const rows = photoRows(photos, params);
-    [saved] = await q(
-      `with saved as (${insert})
-       insert into entry_photos (entry_id, position, jpeg, thumbnail, public_id, source, taken_at)
-       select saved.id, photo.* from saved cross join (values ${rows}) as photo
-       returning entry_id as id`,
-      params,
-    );
-  }
+  const stage = notes?.includes(TEST_VISIT_MARKER) ? "test" : "save";
+  // Count and insert under one lock. Returning from saved gives one receipt
+  // even with several photos, and none for a duplicate key.
+  const params: unknown[] = [...fields, stage === "save"];
+  const attachments = photos.length ? `, attached as (
+    insert into entry_photos (entry_id, position, jpeg, thumbnail, public_id, source, taken_at)
+    select saved.id, photo.* from saved cross join (values ${photoRows(photos, params)}) as photo
+  )` : "";
+  const [saved] = await q(`with candidate as materialized (
+      select case when $23::boolean then next_report_milestone() end as milestone
+    ), saved as (${insert})${attachments}
+    select saved.id, candidate.milestone from saved cross join candidate`, params);
 
   // A retry after a lost response must not restart the timer or send a second alert.
   if (!saved) return answerRetry();
 
-  const stage = notes?.includes(TEST_VISIT_MARKER) ? "test" : "save";
   after(async () => {
     if (undoHash) {
       await delay(UNDO_MS);
@@ -303,5 +299,9 @@ export async function POST(req: Request) {
       }),
     ]);
   });
-  return Response.json(undoHash ? { ok: true, undoMs: UNDO_MS } : { ok: true }, { status: 201, ...withBrowserId(browserId) });
+  return Response.json({
+    ok: true,
+    ...(undoHash && { undoMs: UNDO_MS }),
+    ...(saved.milestone != null && { milestone: Number(saved.milestone) }),
+  }, { status: 201, ...withBrowserId(browserId) });
 }

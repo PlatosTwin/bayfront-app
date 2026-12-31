@@ -20,7 +20,7 @@ import { adminRequest, currentStep, linkedTarget, views, writeStep, type Load, t
 
 type Records = {
   access: "granted"; expiresAt: number; today: string; recentErrors: boolean;
-  totals: Record<"reports" | "feedback" | "archived" | "tests" | "unread" | "unresolved" | "pendingPhotos", number>;
+  totals: Record<"publicReports" | "reports" | "feedback" | "archived" | "tests" | "unread" | "unresolved" | "pendingPhotos", number>;
 } & (
   | { view: "overview"; summary: Overview }
   | { view: "coverage"; summary: Coverage }

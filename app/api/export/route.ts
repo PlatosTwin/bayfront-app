@@ -49,9 +49,10 @@ export async function GET(req: NextRequest) {
   if (params.get("type") === "feedback") {
     const filter = filtered ? feedbackFilter(params, search) : { where: "from feedback", values: [] };
     if (!filter) return invalid();
-    const rows = await q(`select id::text, created_at, category, message, email, is_read, resolved, report_entry_id::text, archived
-      ${filter.where} order by created_at desc`, filter.values);
-    return csv(filtered ? "feedback-filtered" : "feedback", ["id", "created_at", "category", "message", "email", "is_read", "resolved", "report_entry_id", "archived"], rows);
+    const rows = await q(`select f.*, r.label as report_label from (
+      select id::text, created_at, category, message, email, is_read, resolved, report_entry_id::text, archived
+      ${filter.where}) f left join report_labels r on r.id = f.report_entry_id::bigint order by f.created_at desc`, filter.values);
+    return csv(filtered ? "feedback-filtered" : "feedback", ["id", "created_at", "category", "message", "email", "is_read", "resolved", "report_entry_id", "report_label", "archived"], rows);
   }
   if (params.has("entry") || params.has("photo")) {
     const id = params.get("entry") ?? "";
@@ -63,7 +64,7 @@ export async function GET(req: NextRequest) {
     const thumb = params.has("thumb");
     const [row] = await q(
       `select ${thumb ? "coalesce(original_thumbnail, thumbnail, original_jpeg, jpeg)" : "coalesce(original_jpeg, jpeg)"} as image,
-         original_thumbnail is null and thumbnail is null as full_size, ${IS_TEST_VISIT} as is_test
+         original_thumbnail is null and thumbnail is null as full_size, (select label from report_labels where id = entries.id) as label, ${IS_TEST_VISIT} as is_test
        from entry_photos join ${FINAL_ENTRIES} on entries.id = entry_photos.entry_id
        where entry_id = $2 and position = $3`,
       [TEST_VISIT_MARKER, id, photo],
@@ -80,7 +81,7 @@ export async function GET(req: NextRequest) {
     return new Response(image, {
       headers: {
         "content-type": "image/jpeg",
-        "content-disposition": `attachment; filename="bayfront-${row.is_test ? "test-" : ""}${id}-${photo}.jpg"`,
+        "content-disposition": `attachment; filename="bayfront-${row.is_test ? "test-" : ""}${row.label}-${photo}.jpg"`,
         "cache-control": "private, no-store",
         "x-content-type-options": "nosniff",
       },
@@ -90,7 +91,8 @@ export async function GET(req: NextRequest) {
   const filter = filtered ? reportFilter(params, search) : { where: `from ${FINAL_ENTRIES}`, values: [TEST_VISIT_MARKER] };
   if (!filter) return invalid();
   const rows = await q(
-    `select id::text, created_at, visit_date::text as visit_date, start_time, end_time,
+    `select e.*, r.label as report_label from (
+     select id::text, created_at, visit_date::text as visit_date, start_time, end_time,
             people, people_with_dogs, dogs, name, email, phone, notes,
             lat, lng, accuracy_m, distance_m, ip_hash, user_agent, ${REVIEW_FLAGS} as flags,
             (select count(*) from entry_photos where entry_id = entries.id) as photo_count,
@@ -98,12 +100,12 @@ export async function GET(req: NextRequest) {
               (select count(public_id) from entry_photos where entry_id = entries.id) end as public_photo_count,
             ${IS_TEST_VISIT} as is_test, quality_flagged, excluded, (${COUNT_IS_HELD} and not (${IS_TEST_VISIT})) as awaiting_approval,
             ${WITHIN_PARK} as within_park
-     ${filter.where} order by visit_date desc, start_time asc`,
+     ${filter.where}) e join report_labels r on r.id = e.id::bigint order by e.visit_date desc, e.start_time asc`,
     filter.values,
   );
 
   const cols = [
-    "id", "created_at", "visit_date", "start_time", "end_time", "people",
+    "id", "report_label", "created_at", "visit_date", "start_time", "end_time", "people",
     "people_with_dogs", "dogs", "name", "email", "phone", "notes", "lat", "lng",
     "accuracy_m", "distance_m", "ip_hash", "user_agent", "flags", "photo_count", "public_photo_count", "is_test",
     "quality_flagged", "excluded", "awaiting_approval", "within_park", ...CONDITION_COLUMNS,

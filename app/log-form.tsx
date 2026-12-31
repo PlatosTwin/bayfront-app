@@ -19,6 +19,7 @@ import { fmtRange, fmtTime, minutes } from "@/lib/visit-time";
 import { Counter, counterFields } from "./counter";
 import { FeedbackButton } from "./feedback";
 import { Icon } from "./icons";
+import { PawParade } from "./paw-parade";
 import TimePicker from "./time-picker";
 import TodayCoverage from "./today-coverage";
 import { ReceiptEnd, ReceiptImpact, type UndoWindow } from "./visit-receipt";
@@ -98,6 +99,7 @@ export default function LogForm({ view, onNewVisit, draft, setDraft, feedback }:
   const photosChanged = useRef(!!restored?.saveKey && !restored.photos);
   const attempts = useRef(restored?.attempts ?? 0);
   const [savedPhotos, setSavedPhotos] = useState({ count: 0, shared: false });
+  const [milestone, setMilestone] = useState<number | null>(null);
   const [undoWindow, setUndoWindow] = useState<UndoWindow | null>(null);
   const [undoError, setUndoError] = useState("");
   const restoreSaveFocus = useRef(false);
@@ -354,7 +356,8 @@ export default function LogForm({ view, onNewVisit, draft, setDraft, feedback }:
         setError({ message: j.error ?? "We couldn’t save your count. Please try again." });
         return;
       }
-      const { undoMs = 0, photos: kept } = await res.json();
+      const { undoMs = 0, photos: kept, milestone } = await res.json();
+      setMilestone(!testVisit && Number.isSafeInteger(milestone) && milestone > 0 && milestone % 100 === 0 ? milestone : null);
       // An earlier attempt may have saved the report with photos that this page no longer has.
       setSavedPhotos(kept ?? { count: photos.files.length, shared: photos.shared && !testVisit });
       setRemembered(remember(contact));
@@ -408,8 +411,10 @@ export default function LogForm({ view, onNewVisit, draft, setDraft, feedback }:
           <p className="coverage-pending" role="status">Coverage will include your visit in a few seconds.</p>
         )}
         <section className="card message visit-receipt" hidden={!visible}>
-          <div className="badge"><Icon name="check" size={30} /></div>
-          <h2 ref={receipt} tabIndex={-1}>{testVisit ? "Test visit saved" : "Count saved"}</h2>
+          {milestone ? <PawParade milestone={milestone} heading={receipt} /> : <>
+            <div className="badge"><Icon name="check" size={30} /></div>
+            <h2 ref={receipt} tabIndex={-1}>{testVisit ? "Test visit saved" : "Count saved"}</h2>
+          </>}
           {status === "done" && undoError && <p role="alert">{undoError}</p>}
           <p>{fmtDate(date, { month: "long", day: "numeric" })} · {fmtRange(start, end)}</p>
           <p className="receipt">{plural(people, "person", "people")} · {withDogs} with dogs · {plural(dogs, "dog")}</p>

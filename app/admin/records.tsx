@@ -7,7 +7,7 @@ import { addDays, INBOX_CATEGORIES, LIMITS } from "@/lib/park";
 import { fmtDate, fullDate, plural } from "@/lib/format";
 import type { Conditions } from "@/lib/conditions";
 import { fmtRange, fmtTime } from "@/lib/visit-time";
-import { parseRef } from "@/lib/record-ref";
+import { parseRef, reportLabel } from "@/lib/record-ref";
 import { nextSort, parseSort, SORT_COLUMNS, sortOrder, sortValue, type SortColumn } from "@/lib/report-sort";
 import { FLAG_LABELS, typoReason, type FeedbackErasure, type PhotoDetails, type ReportEdit } from "@/lib/report-fields";
 import { Pages, parkFormat, parkTimestamp } from "./charts";
@@ -18,7 +18,7 @@ import { RecordList, RecordRow } from "./record-list";
 import { adminRequest, views, type Load, type Open, type Target } from "./target";
 
 export type Report = {
-  id: string; created_at: string; visit_date: string; start_time: string; end_time: string;
+  id: string; label: string; related: Record<string, string>; created_at: string; visit_date: string; start_time: string; end_time: string;
   people: number; people_with_dogs: number; dogs: number; photos: number; shared: number;
   name: string | null; email: string | null; phone: string | null; notes: string | null;
   flags: string[]; quality_flagged: boolean; within_park: boolean | null; meters_outside: number | null; is_test: boolean;
@@ -28,7 +28,7 @@ export type Report = {
 };
 export type Message = {
   id: string; category: string; created_at: string; email: string | null; message: string;
-  is_read: boolean; resolved: boolean; archived: boolean; report_entry_id: string | null;
+  is_read: boolean; resolved: boolean; archived: boolean; report_entry_id: string | null; report_label: string | null;
   has_device_details: boolean; erasures: FeedbackErasure[];
 };
 const isHeld = (r: Report) => r.held && !r.excluded;
@@ -163,7 +163,7 @@ export function ReportCard({ report: r, feedback, matching = [], open, refresh }
         </h2>
         <span>{fmtRange(r.start_time, r.end_time)}</span>
       </header>
-      <RecordId kind="Report" id={r.id} />
+      <RecordId kind="Report" id={r.label} />
       <div className="record-counts">
         <span><Icon name="people" size={18}/>{plural(r.people, "person", "people")}</span>
         <span><Icon name="walker" size={19}/>{r.people_with_dogs} with dogs</span>
@@ -181,7 +181,7 @@ export function ReportCard({ report: r, feedback, matching = [], open, refresh }
           {plural(r.photos, "photo")}
           <span className="privacy">{r.shared === r.photos ? "Public" : r.shared ? `${r.shared} public` : "Private"}</span>
         </strong>
-        <PhotoGrid context={`Report #${r.id}`} photos={Array.from({ length: r.photos }, (_, i) => ({ entry: r.id, position: i + 1 }))} />
+        <PhotoGrid context={`Report #${r.label}`} photos={Array.from({ length: r.photos }, (_, i) => ({ entry: r.id, position: i + 1 }))} />
         {/* Photos sent before "What we store" mentioned this have no details. */}
         {r.photo_details.some(photo => photo.source) && <ul className="photo-details">
           {r.photo_details.map((photo, i) => photo.source &&
@@ -200,23 +200,23 @@ export function ReportCard({ report: r, feedback, matching = [], open, refresh }
           : `Location about ${(r.meters_outside ?? 0).toLocaleString("en-US")} m outside the park`}</p>
         {otherFlags.length > 0 && <p>Review · {otherFlags.map(f => FLAG_LABELS[f] ?? f).join(", ")}</p>}
         {r.flags.includes("possible_typo") && <p className="record-contact">
-          <span>Possible typing mistake: {typoReason(r.people_with_dogs, r.dogs, r.same_time)}. The count could still be right.</span>
+          <span>Possible typing mistake: {typoReason(r.people_with_dogs, r.dogs, r.same_time, r.related)}. The count could still be right.</span>
           {r.dogs === 0 && r.same_time && <button type="button" className="text-action" onClick={() => open("Report", r.same_time!.id)}>
-            Open report #{r.same_time.id}
+            Open report #{r.related[r.same_time.id]}
           </button>}
         </p>}
         {r.checked_at && <p>Checked by {r.checked_by} · {parkTimestamp.format(new Date(r.checked_at))}</p>}
         {r.same_browser.total > 0 && <p className="record-contact">
           <span>Same browser profile as {plural(r.same_browser.total, "other report")}. Sharing a browser profile doesn’t prove the same person or device.</span>
           {r.same_browser.ids.map(id => <button type="button" className="text-action" key={id} onClick={() => open("Report", id)}>
-            <span className="sr-only">report </span>#{id}
+            <span className="sr-only">report </span>#{r.related[id]}
           </button>)}
           {r.same_browser.total > r.same_browser.ids.length && <span>Showing the latest {r.same_browser.ids.length}.</span>}
         </p>}
         {matching.length > 0 && <p className="record-contact">
           <span>Same date, times and counts as</span>
           {matching.map(id => <button type="button" className="text-action" key={id} onClick={() => open("Report", id)}>
-            <span className="sr-only">report </span>#{id}
+            <span className="sr-only">report </span>#{r.related[id]}
           </button>)}
         </p>}
       </details>
@@ -226,11 +226,11 @@ export function ReportCard({ report: r, feedback, matching = [], open, refresh }
       </details>}
       {editing && <ReportEditor report={r} feedback={feedback} onClose={() => closeEditor()} onConflict={refresh}
         onSaved={() => { closeEditor("Changes saved"); refresh(); }} />}
-      {changing && <StatusForm key={changing} id={r.id} revision={r.revision} change={changing} feedback={feedback} onClose={() => closeStatus()} onConflict={refresh}
+      {changing && <StatusForm key={changing} id={r.id} displayId={r.label} revision={r.revision} change={changing} feedback={feedback} onClose={() => closeStatus()} onConflict={refresh}
         onSaved={message => { closeStatus(message); refresh(); }} />}
       <div className="record-actions" ref={actions}>
         {!editing && !changing && <button type="button" className="text-action" ref={editButton}
-          aria-label={`Edit report #${r.id}`} onClick={() => { setSaved(""); setEditing(true); }}>
+          aria-label={`Edit report #${r.label}`} onClick={() => { setSaved(""); setEditing(true); }}>
           Edit report
         </button>}
         <span role="status" className="edit-status">{saved}</span>
@@ -300,7 +300,7 @@ export function FeedbackCard({ message: m, refresh, open }: { message: Message; 
         onClose={() => closeErase()} onConflict={refresh} onSaved={message => { closeErase(message); refresh(); }} />}
       <div className="record-actions">
         {reportId && <button className="text-action" onClick={() => open("Report", reportId, m.id)}>
-          View report #{reportId} →
+          View report #{m.report_label} →
         </button>}
         <button className="text-action" ref={readButton} aria-disabled={busy} onClick={() => change(m.is_read ? "unread" : "read")}>
           {m.is_read ? "Mark unread" : "Mark read"}
@@ -357,7 +357,7 @@ export function ReportRows({ label, rows, request, load, matching, open, refresh
   return <RecordList label={label} kind="reports" headings={<SortHeadings request={request} load={load} />}>
     {rows.map(r => {
       const same = matching?.get(r.id) ?? [];
-      return <RecordRow key={r.id} id={r.id} name="Report" startOpen={request.opened === r.id} cells={<>
+      return <RecordRow key={r.id} id={r.id} displayId={r.label} name="Report" startOpen={request.opened === r.id} cells={<>
         <span>{fmtDate(r.visit_date, { weekday: "short", month: "short", day: "numeric" })}</span>
         <span>{fmtRange(r.start_time, r.end_time)}</span>
         <span>{r.people}<span className="sr-only"> people</span></span>
@@ -365,7 +365,7 @@ export function ReportRows({ label, rows, request, load, matching, open, refresh
         <span>{r.dogs}<span className="sr-only"> dogs</span></span>
         <span className="excerpt">{[r.name, r.notes].filter(Boolean).join(" · ")}</span>
         <span>{r.photos > 0 && <>{r.photos}<span className="sr-only"> photos</span></>}</span>
-        <Chips alerts={[...r.flags.map(f => FLAG_LABELS[f] ?? f), same.length > 0 && `Same as ${same.map(id => "#" + id).join(", ")}`,
+        <Chips alerts={[...r.flags.map(f => FLAG_LABELS[f] ?? f), same.length > 0 && `Same as ${same.map(id => "#" + r.related[id]).join(", ")}`,
           isHeld(r) && "Awaiting approval", r.quality_flagged && "Flagged"]}
           items={[r.within_park && "Inside park", r.is_test && "Test data", r.excluded && "Excluded",
             r.checked_at && "Checked", r.revision > 0 && "Edited"]} />
@@ -434,7 +434,7 @@ function FeedbackRows({ rows, archived, request, open, refresh }: {
           <span>{m.category}</span>
           <span className="excerpt">{m.message || "Message erased"}</span>
           <span className="excerpt">{m.email}</span>
-          <span>{m.report_entry_id && "#" + m.report_entry_id}</span>
+          <span>{m.report_label && "#" + m.report_label}</span>
           <Chips items={[!m.is_read && "Unread", m.resolved && "Resolved"]} />
         </>}>
         <FeedbackCard message={m} open={open} refresh={refresh} />
@@ -458,8 +458,8 @@ const statuses: Choice[] = [["all", "All messages"], ["unread", "Unread"], ["ope
   ["resolved", "Resolved"], ["archived", "Archived"]];
 const categories: Choice[] = [["", "All categories"], ...INBOX_CATEGORIES.map(name => [name, name] as Choice)];
 
-function Filters({ request, load, matches, total, today }: {
-  request: Target; load: Load; matches: number; total: number; today: string;
+function Filters({ request, load, matches, total, today, totals }: {
+  request: Target; load: Load; matches: number; total: number; today: string; totals: RecordsData["totals"];
 }) {
   const reports = request.view === "reports";
   const [typed, setTyped] = useState({ search: request.search ?? "", from: request.from ?? "", to: request.to ?? "" });
@@ -525,7 +525,7 @@ function Filters({ request, load, matches, total, today }: {
   return <form className="record-tools" role="search" onSubmit={e => { e.preventDefault(); apply({}); }}>
     <div className="filters">
       <label className="record-search">Search <input type="search" className="admin-input" maxLength={200} autoComplete="off"
-        value={typed.search} placeholder={reports ? "Name, contact, notes or report number" : "Message, email or feedback number"}
+        value={typed.search} placeholder={reports ? "Name, contact, notes or report ID" : "Message, email or feedback number"}
         onChange={e => type({ search: e.target.value })} /></label>
       {reports && <>
         <select aria-label="Visit date" className="admin-select" value={custom ? "custom" : range} onChange={e => {
@@ -570,7 +570,8 @@ function Filters({ request, load, matches, total, today }: {
         {select("status", "Message status", statuses)}
         {select("category", "Message category", categories)}
       </>}
-      <span role="status">{matches} of {total} {reports ? "reports" : "messages"}</span>
+      <span role="status">{matches} of {total} {reports ? "reports" : "messages"}
+        {reports && ` · ${totals.publicReports} public · ${totals.reports - totals.publicReports} excluded · ${totals.tests} test`}</span>
       {active && <button type="button" className="text-action" onClick={() => {
         clearTimeout(timer.current);
         setTyped({ search: "", from: "", to: "" });
@@ -583,7 +584,7 @@ function Filters({ request, load, matches, total, today }: {
 }
 
 export type RecordsData = { today: string; id: string | null; page: number; pages: number; matches: number;
-  totals: Record<"reports" | "feedback" | "archived" | "tests", number> } &
+  totals: Record<"publicReports" | "reports" | "feedback" | "archived" | "tests", number> } &
   ({ view: "reports"; rows: Report[] } | { view: "feedback"; rows: Message[] });
 
 export function RecordsPanel({ data, load, request, open, refresh }: {
@@ -596,11 +597,12 @@ export function RecordsPanel({ data, load, request, open, refresh }: {
   const back = request.back ?? request.view;
   // Someone may look for a message in Reports, or the reverse.
   const other = parseRef(request.search ?? "");
+  const reportSearch = /^report\b/i.test(request.search ?? "") && reportLabel(request.search ?? "");
   return <>
     {data.id ? <div className="record-tools">
       <button className="text-action" onClick={() => request.back ? window.history.back() : load({ view: back })}>
         ← Back to {views[back]}</button>
-    </div> : <Filters request={request} load={load} matches={data.matches} total={total} today={data.today} />}
+    </div> : <Filters request={request} load={load} matches={data.matches} total={total} totals={totals} today={data.today} />}
     {data.rows.length === 0 ? (
       <div className="card record-empty">
         <Icon name={reports ? "log" : "message"} size={28} />
@@ -611,7 +613,9 @@ export function RecordsPanel({ data, load, request, open, refresh }: {
           : archived && !total ? "Archived messages appear here."
           : total ? "Try another search, status or category."
           : totals.archived ? "Choose Archived to see older messages." : "New messages will appear here."}</p>
-        {other && (other.kind === "Report") !== reports && <button type="button" className="text-action"
+        {!reports && reportSearch && <button type="button" className="text-action"
+          onClick={() => load({ view: "reports", search: "Report #" + reportSearch })}>Open Report #{reportSearch} →</button>}
+        {other?.kind === "Feedback" && reports && <button type="button" className="text-action"
           onClick={() => open(other.kind, other.id)}>Open {other.kind} #{other.id} →</button>}
       </div>
     ) : data.id ? data.view === "reports"

@@ -11,6 +11,8 @@ Neighbors count people and dogs at Bayfront Park in Mill Valley, California. No 
 3. **Add details if you like.** Tap **Visit notes** to write a note. Open **Contact & location** to share your contact details or location. On a phone, tap **Take photo** or **Add photos** to attach up to 10 photos. Photos are private unless you make them public.
 4. **Tap Save count.** The form may ask you to check something first. Confirm your count, or choose **Keep editing**. A message then says that your count was saved. For ten seconds, you can tap **Undo**, which removes the report and takes you back to the form with your count still filled in. When the ten seconds end, a question about how you like the site takes the place of the Undo message.
 
+**Every 100th public report** gets a paw print banner and a short burst of confetti on the saved screen. With Reduce Motion on, only the banner appears. The total includes all dates and counts new saves immediately. Tests, excluded reports and reports you undo don’t count. If someone undoes the 100th report, the next save can reach 100 again. A retry of an existing save doesn’t replay the celebration.
+
 **If the page reloads before you save,** your date, times, counts and notes come back. Your photos and location don’t come back, so add them again. Contact details come back only if your browser remembered them from an earlier visit. To clear the count, choose **Start over**.
 
 **If the page reloads or loses its connection while saving,** tap **Save count** again without changing anything except the photos. The site adds the visit only once, even if you have to add its photos again. The receipt shows how many photos were saved, and whether they are public.
@@ -226,7 +228,11 @@ Reports that tie go newest first. When you sort by name, photos or status, repor
 
 ### Find a record
 
-Each report and message has an ID, such as **Report #42** or **Feedback #17**, with a button to copy the ID. Type the number into **Search** in Reports or Feedback. Search in Feedback also finds archived messages. Alert emails show the ID and link to the record. You need to sign in to open the link. IDs never appear on public pages.
+Reports have consecutive numbers, such as **Report #42**. Tests use letters, from **Report #A** through **Report #Z**, then **Report #AA**. Feedback keeps its own numbers. Copy the full label into **Search**. Search in Feedback also finds archived messages. Alert emails link to the record. Sign in to open it. For emails sent before this change, use the link because the old number may now refer to another report in Search.
+
+The Reports list shows how many reports are public, excluded or tests after Undo ends. Excluding or restoring a report changes the public total but leaves its number in place. That’s why a milestone can differ from a report number.
+
+The database calculates these labels for existing and new reports in the `report_labels` view. Organizer CSV files include `report_label` alongside the permanent keys `id` in reports and `report_entry_id` in feedback. The keys still connect links, photos and edit history. The public downloads and API stay the same. No new visitor data, settings or manual migration are needed.
 
 ### Correct a report
 

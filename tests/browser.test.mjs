@@ -101,7 +101,7 @@ async function open(t, { size = phone, textSize = 17, location, shared = false, 
   const saves = [];
   await page.route("**/api/entries", route => {
     saves.push(route.request().postDataJSON());
-    return route.fulfill({ status: 201, json: { undoMs: 10_000 } });
+    return route.fulfill({ status: 201, json: { ok: true, undoMs: 10_000 } });
   });
   await page.goto(`${origin}/${view}`);
   await page.locator(view ? "main .card:visible" : "#people").first().waitFor();
@@ -943,6 +943,42 @@ describe("the app in a browser", { concurrency: 4 }, () => {
     assert.ok(await page.evaluate(() => window.firstTop) >= 0, "the receipt first appeared cut off at the top");
   });
 
+  for (const [width, textSize] of [[390, 17], [320, 17], [320, 28], [320, 34], [320, 53], [195, 17], [1024, 17]]) {
+    test(`Paw parade receipt at ${width}px and ${textSize}pt`, async t => {
+      const motion = width === 390;
+      const { page, save } = await open(t, { size: { width, height: 740 }, textSize, motion, mobile: width < 600 });
+      await page.route("**/api/entries", route => route.fulfill({ status: 201, json: { ok: true, undoMs: 10000, milestone: 1000 } }), { times: 1 });
+      await count(page, 2);
+      await save.focus();
+      await page.keyboard.press("Enter");
+      const heading = savedHeading(page);
+      await heading.waitFor();
+      assert.ok(await heading.evaluate(el => el === document.activeElement));
+      assert.equal(await heading.getAttribute("aria-describedby"), "report-milestone");
+      assert.equal(await page.locator("#report-milestone").textContent(), "That was our 1,000th report! Keep it up.");
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      const confetti = page.locator(".paw-confetti");
+      if (motion) {
+        await confetti.waitFor();
+        assert.equal(await confetti.evaluate(el => getComputedStyle(el).pointerEvents), "none");
+        await page.clock.fastForward(3000);
+        await confetti.waitFor({ state: "detached" });
+      } else assert.equal(await confetti.count(), 0);
+      for (const label of ["See past days", "See today’s coverage", "Undo"]) {
+        await page.keyboard.press("Tab");
+        const target = page.getByRole(label === "Undo" ? "button" : "link", { name: label });
+        assert.ok(await target.evaluate(el => el === document.activeElement && el.offsetHeight >= 44), label);
+        assert.ok((await focused(page)).ring);
+      }
+      await page.keyboard.press("Enter");
+      await save.waitFor();
+      assert.equal(await page.locator("#people").inputValue(), "2");
+      await save.click();
+      await heading.waitFor();
+      assert.equal(await page.locator("#report-milestone, .paw-confetti").count(), 0);
+    });
+  }
+
   for (const [size, textSize] of [[phone, 17], [{ width: 320, height: 740 }, 34]]) {
     test(`buttons on the saved screen stay put at ${size.width}px and ${textSize}pt`, async t => {
       const { page, api, save } = await open(t, { size, textSize });
@@ -1772,6 +1808,11 @@ describe("Admin on a desktop", () => {
     for (let i = 1; i <= 5; i++) await q("insert into feedback (category, message) values ('Idea', $1)", [`Message ${i}`]);
   });
 
+  async function reportLabel(id) {
+    const q = await globalThis.__bayfrontDb;
+    return (await q("select label from report_labels where id = $1", [id]))[0].label;
+  }
+
   async function admin(t, path = "") {
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" });
     t.after(() => context.close());
@@ -1927,6 +1968,20 @@ describe("Admin on a desktop", () => {
     await section("Feedback");
     await page.getByLabel("Search").fill(id);
     await row(id).waitFor();
+  });
+
+  test("lettered tests open from search and from their original numeric links", async t => {
+    const q = await globalThis.__bayfrontDb;
+    const [{ id }] = await q(`insert into entries (visit_date, start_time, end_time, people, people_with_dogs, dogs, notes)
+      values (current_date - 1, '09:00', '09:30', 2, 1, 1, '##314##') returning id::text`);
+    t.after(() => q("delete from entries where id = $1", [id]));
+    const { page, section, matches, row } = await admin(t, "?report=" + id);
+    await page.getByRole("button", { name: "Copy ID for report #A" }).waitFor();
+    await section("Reports");
+    await page.getByLabel("Search").fill("Report #A");
+    await matches("1 of 31 reports · 30 public · 0 excluded · 1 test");
+    await row(id).getByRole("button", { name: /Report #A/ }).click();
+    await row(id).getByRole("button", { name: "Edit report #A" }).waitFor();
   });
 
   test("dates start empty and choosing them shows filled fields", async t => {
@@ -2161,10 +2216,10 @@ describe("Admin on a desktop", () => {
     assert.equal(await row(beside).count(), 0);
     await row(missed).locator(".record-line").focus();
     await page.keyboard.press("Enter");
-    await row(missed).getByText(`no dogs here, but report #${beside} counted 13 at the same time`).waitFor();
-    await row(missed).getByRole("button", { name: `Open report #${beside}` }).focus();
+    await row(missed).getByText(`no dogs here, but report #${await reportLabel(beside)} counted 13 at the same time`).waitFor();
+    await row(missed).getByRole("button", { name: `Open report #${await reportLabel(beside)}` }).focus();
     await page.keyboard.press("Enter");
-    await page.getByRole("button", { name: `Edit report #${beside}` }).waitFor();
+    await page.getByRole("button", { name: `Edit report #${await reportLabel(beside)}` }).waitFor();
   });
 
   test("Admin says when each photo was taken and points out an older one", async t => {
@@ -2202,7 +2257,7 @@ describe("Admin on a desktop", () => {
     // Photos sent before the notice changed say nothing about dates.
     await q("update entry_photos set source = null, taken_at = null where entry_id = $1", [id]);
     await page.goto(`${origin}/admin?report=${id}`);
-    await page.getByRole("button", { name: `Edit report #${id}` }).waitFor();
+    await page.getByRole("button", { name: `Edit report #${await reportLabel(id)}` }).waitFor();
     assert.equal(await lines.count(), 0);
   });
 
@@ -2220,9 +2275,9 @@ describe("Admin on a desktop", () => {
     // A report with nothing else to erase still offers to erase its browser ID.
     await page.getByRole("button", { name: "Erase contact details" }).waitFor();
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/admin.png` });
-    await line.getByRole("button", { name: `#${ids[6]}` }).focus();
+    await line.getByRole("button", { name: `#${await reportLabel(ids[6])}` }).focus();
     await page.keyboard.press("Enter");
-    await page.getByRole("button", { name: `Edit report #${ids[6]}` }).waitFor();
+    await page.getByRole("button", { name: `Edit report #${await reportLabel(ids[6])}` }).waitFor();
   });
 
   test("a report with only device details can be erased, as What we store promises", async t => {
@@ -2234,7 +2289,7 @@ describe("Admin on a desktop", () => {
     const erase = page.getByRole("button", { name: "Erase contact details" });
     await erase.focus();
     await page.keyboard.press("Enter");
-    const form = page.getByRole("form", { name: `Erase contact details, report #${id}` });
+    const form = page.getByRole("form", { name: `Erase contact details, report #${await reportLabel(id)}` });
     await form.locator("input[name=editor]").fill("Dana");
     await form.locator("input[name=reason]").fill("Visitor asked");
     await page.keyboard.press("Enter");
@@ -2296,8 +2351,8 @@ describe("Admin on a desktop", () => {
       values ((now() at time zone 'America/Los_Angeles')::date - 2, '11:13', '11:45', 3, 1, 1) returning id::text`);
     t.after(() => q("delete from entries where id = $1", [id]));
     const { page } = await admin(t, `?report=${id}`);
-    const edit = page.getByRole("button", { name: `Edit report #${id}` });
-    const form = page.getByRole("form", { name: `Edit report #${id}` });
+    const edit = page.getByRole("button", { name: `Edit report #${await reportLabel(id)}` });
+    const form = page.getByRole("form", { name: `Edit report #${await reportLabel(id)}` });
     const start = form.getByRole("button", { name: "Start time" });
     const wheel = name => form.getByRole("spinbutton", { name, exact: true });
     const shows = time => form.getByRole("button", { name: `Start time ${time}` }).waitFor();

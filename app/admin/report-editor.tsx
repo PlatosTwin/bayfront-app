@@ -9,7 +9,7 @@ import TimePicker from "../time-picker";
 import { parkTimestamp } from "./charts";
 import { sendAdmin } from "./send";
 
-export type Editable = Record<EditField, string | number | null> & { id: string; revision: number };
+export type Editable = Record<EditField, string | number | null> & { id: string; label: string; revision: number };
 
 const EDITOR_KEY = "organizer-editor-name";
 
@@ -110,7 +110,7 @@ export function ReportEditor({ report, feedback, onClose, onSaved, onConflict }:
   const count = { type: "number", inputMode: "numeric", min: 0, max: LIMITS.maxCount, required: true } as const;
 
   return (
-    <form className="report-editor" ref={form} tabIndex={-1} aria-label={`Edit report #${initial.id}`} onSubmit={submit}
+    <form className="report-editor" ref={form} tabIndex={-1} aria-label={`Edit report #${initial.label}`} onSubmit={submit}
       onKeyDown={e => { if (e.key === "Escape" && !e.defaultPrevented && !busy &&
         (!edited(e.currentTarget) || window.confirm("Discard your changes to this report?"))) onClose(); }}>
       <div className="editor-row">
@@ -166,8 +166,8 @@ export const statusLabel = (change: StatusChange) => statusForms[change].label;
 type ChangeForm = { onClose: () => void; onSaved: (message: string) => void; onConflict: () => void };
 
 // Says what a change does and asks who is making it and why.
-function ConfirmForm({ id, record, label, effect, note, choices, save, done, onClose, onSaved, onConflict }: ChangeForm & {
-  id: string; record: "report" | "message"; label: string; effect: string; note: React.ReactNode; choices?: React.ReactNode;
+function ConfirmForm({ id, displayId = id, record, label, effect, note, choices, save, done, onClose, onSaved, onConflict }: ChangeForm & {
+  id: string; displayId?: string; record: "report" | "message"; label: string; effect: string; note: React.ReactNode; choices?: React.ReactNode;
   save: (data: FormData) => object; done: string;
 }) {
   const [busy, setBusy] = useState(false);
@@ -205,7 +205,7 @@ function ConfirmForm({ id, record, label, effect, note, choices, save, done, onC
   }
 
   return (
-    <form className="report-editor" ref={form} aria-label={`${label}, ${record === "report" ? "report" : "feedback"} #${id}`}
+    <form className="report-editor" ref={form} aria-label={`${label}, ${record === "report" ? "report" : "feedback"} #${displayId}`}
       aria-describedby={`change-effect-${record}-${id}`} onSubmit={submit}
       onKeyDown={e => { if (e.key === "Escape" && !e.defaultPrevented && !busy &&
         (!edited(e.currentTarget) || window.confirm("Discard what you typed?"))) onClose(); }}>
@@ -222,7 +222,7 @@ function ConfirmForm({ id, record, label, effect, note, choices, save, done, onC
 }
 
 export function StatusForm({ id, revision, change, feedback, ...form }: ChangeForm & {
-  id: string; revision: number; change: StatusChange; feedback?: string;
+  id: string; displayId: string; revision: number; change: StatusChange; feedback?: string;
 }) {
   return <ConfirmForm {...form} {...statusForms[change]} id={id} record="report" note={<ChangeNote feedback={feedback} />}
     save={() => ({ action: "change_report_status", revision, change })} />;

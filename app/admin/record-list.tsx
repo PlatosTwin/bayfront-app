@@ -29,8 +29,8 @@ export function RecordList({ label, kind, columns, headings, select, children }:
   );
 }
 
-export function RecordRow({ id, name, startOpen, unread, select, cells, children }: {
-  id: string; name: string; startOpen: boolean; unread?: boolean; select?: ReactNode; cells: ReactNode; children: ReactNode;
+export function RecordRow({ id, displayId = id, name, startOpen, unread, select, cells, children }: {
+  id: string; displayId?: string; name: string; startOpen: boolean; unread?: boolean; select?: ReactNode; cells: ReactNode; children: ReactNode;
 }) {
   const [open, setOpen] = useState(startOpen);
   return (
@@ -39,7 +39,7 @@ export function RecordRow({ id, name, startOpen, unread, select, cells, children
         {select}
         <button type="button" className="record-line record-cells" aria-expanded={open} onClick={() => setOpen(!open)}>
           <Icon name="down" size={16} />
-          <span><span className="sr-only">{name} </span>#{id}</span>
+          <span><span className="sr-only">{name} </span>#{displayId}</span>
           {cells}
         </button>
       </div>

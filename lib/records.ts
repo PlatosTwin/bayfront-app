@@ -2,7 +2,7 @@ import "server-only";
 import { COUNT_IS_HELD, FINAL_ENTRIES, IS_TEST_VISIT, OLDER_PHOTO, POSSIBLE_TYPO, REVIEW_FLAGS, SAME_BROWSER, SAME_TIME_DOGS, WITHIN_PARK, type Query } from "./db";
 import { metersToBoundary } from "./boundary";
 import { INBOX_CATEGORIES, TEST_VISIT_MARKER } from "./park";
-import { parseRef } from "./record-ref";
+import { parseRef, reportLabel } from "./record-ref";
 import { conditionsFor, visitOf } from "./weather";
 import { isDate, isRecordId } from "./validate";
 import type { ReportSort } from "./report-sort";
@@ -55,7 +55,8 @@ export function reportFilter(params: URLSearchParams, search: string | null): Fi
   const from = params.get("from") || null, to = params.get("to") || null;
   if (search === null || !reportTypes.includes(type) || !Object.hasOwn(organizerFlags, flag) ||
     !Object.hasOwn(attachments, has) || !Object.hasOwn(locations, location) || (from && !isDate(from)) || (to && !isDate(to))) return null;
-  const ref = parseRef(search, "Report");
+  const label = reportLabel(search);
+  const exact = label && (/^(report|#)/i.test(search) || /^[A-Z]{1,2}$/.test(search));
   // Match a phone number however it was typed, but only when the search looks like one.
   const digits = /^[\d\s().+-]{4,}$/.test(search) ? search.replace(/\D/g, "") : "";
   return {
@@ -63,10 +64,10 @@ export function reportFilter(params: URLSearchParams, search: string | null): Fi
       and ($2 <> 'public' or not excluded)
       and ${organizerFlags[flag]} and ${attachments[has]} and ${locations[location]}
       and ($3::date is null or visit_date >= $3) and ($4::date is null or visit_date <= $4)
-      and ($5::text = '' or strpos(lower(concat_ws(' ', name, email, phone, notes)), lower($5)) > 0
-        or entries.id = $6::bigint
+      and ($5::text = '' or (not $8::boolean and strpos(lower(concat_ws(' ', name, email, phone, notes)), lower($5)) > 0)
+        or entries.id = (select id from report_labels where label = $6::text)
         or ($7::text <> '' and strpos(regexp_replace(coalesce(phone, ''), '\\D', '', 'g'), $7) > 0))`,
-    values: [TEST_VISIT_MARKER, type, from, to, search, ref?.kind === "Report" ? ref.id : null, digits],
+    values: [TEST_VISIT_MARKER, type, from, to, search, label, digits, !!exact],
   };
 }
 
@@ -110,7 +111,7 @@ export function reportOrder({ column, direction }: ReportSort, { ties = ["entrie
   const visit = ["visit_date", "start_time", ...ties];
   if (column === "date") return by(direction, visit);
   const first: Record<Exclude<ReportSort["column"], "date">, string> = {
-    report: by(direction, ["entries.id"]),
+    report: `(${IS_TEST_VISIT}), ${by(direction, ["coalesce(entries.undo_until, entries.created_at)", "entries.id"])}`,
     // Times are saved as 24-hour text such as 09:05, so their text order is their order in the day.
     time: by(direction, ["start_time", "end_time"]),
     people: by(direction, ["people"]),
@@ -130,7 +131,7 @@ export async function countRows(q: Query, { where, values }: Filter) {
 }
 
 // One report as Admin shows it. The order and page are the caller's own SQL, never a visitor's text.
-export async function readReports(q: Query, { where, values }: Filter, order: string, limit: number, offset = 0) {
+export async function readReports(q: Query, { where, values }: Filter, order: string, limit: number, offset = 0, matching = new Map<string, string[]>()) {
   const n = values.length;
   const rows = await q(`select id::text, created_at, visit_date::text, start_time, end_time, people,
     people_with_dogs, dogs, notes, name, email, phone, ${REVIEW_FLAGS} as flags, ${SAME_TIME_DOGS} as same_time, quality_flagged,
@@ -147,16 +148,33 @@ export async function readReports(q: Query, { where, values }: Filter, order: st
     coalesce((select json_agg(json_build_object('at', edited_at, 'editor', editor, 'reason', reason,
       'changes', changes, 'feedback', feedback_id::text) order by entry_edits.id desc) from entry_edits where entry_id = entries.id), '[]') as edits
     ${where} order by ${order} limit $${n + 1} offset $${n + 2}`, [...values, limit, offset]);
+  // Include labels for related links even when their targets are on another page.
+  const links = rows.map(row => {
+    const sameTime = row.same_time as { id: string } | null;
+    const browser = row.same_browser as { ids: string[] };
+    return [...browser.ids, ...(matching.get(String(row.id)) ?? []), ...(sameTime ? [sameTime.id] : [])];
+  });
+  const [labels, conditions] = await Promise.all([
+    labelsFor(q, [...rows.map(row => String(row.id)), ...links.flat()]),
+    conditionsFor(q, rows.map(visitOf)),
+  ]);
   // Coordinates stay on the server. Admin shows only how far outside a report was.
-  const conditions = await conditionsFor(q, rows.map(visitOf));
   return rows.map(({ lat, lng, ...row }, i): Record<string, unknown> => ({
-    ...row, conditions: conditions[i], meters_outside: row.within_park === false ? Math.round(metersToBoundary(Number(lat), Number(lng))) : null,
+    ...row, label: labels[String(row.id)], related: Object.fromEntries(links[i].map(id => [id, labels[id]])),
+    conditions: conditions[i], meters_outside: row.within_park === false ? Math.round(metersToBoundary(Number(lat), Number(lng))) : null,
   }));
 }
 
-export async function reportsById(q: Query, ids: string[]) {
+export async function labelsFor(q: Query, ids: string[]): Promise<Record<string, string>> {
+  if (!ids.length) return {};
+  const labels = await q("select id::text, label from report_labels where id = any($1::bigint[])", [ids]);
+  return Object.fromEntries(labels.map(row => [row.id, row.label]));
+}
+
+export async function reportsById(q: Query, matching: Map<string, string[]>) {
+  const ids = [...matching.keys()];
   const rows = await readReports(q, {
     where: `from ${FINAL_ENTRIES} where $1::text is not null and entries.id = any($2::bigint[])`, values: [TEST_VISIT_MARKER, ids],
-  }, "entries.id", ids.length);
+  }, "entries.id", ids.length, 0, matching);
   return ids.flatMap(id => rows.filter(row => row.id === id));
 }
